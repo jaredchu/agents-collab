@@ -158,6 +158,8 @@ Published archives matched their checksums. [Release checks](verification-histor
 - [x] Implement and package the [effort policy preview](releases/v0.2.0-preview.1.md).
 - [x] Verify the unreleased [Antigravity reviewer transport](#unreleased-antigravity-and-cursor-reviewer-transports)
   alongside a native reviewer on the same sealed packet.
+- [x] Prepare the [v0.2.0-preview.2 draft notes and downloads](releases/v0.2.0-preview.2.md)
+  with CLI v0.1.2 for macOS arm64. Publication is pending.
 - [ ] Finish the live Cursor reviewer check when account usage is available.
   It needs a successful live review through a terminal result and import.
   Offline dispatch and import tests passed. The live attempt hit the account
