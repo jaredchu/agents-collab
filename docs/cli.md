@@ -9,9 +9,15 @@ no workers and changes no profile, source checkout or global settings.
 ## Optional backend installation
 
 The skill includes a reusable adapter and offline archive installer. Installing
-the skill alone keeps the manual workflow. Download the macOS arm64 archive
-and `SHA256SUMS` from [v0.1.1](https://github.com/jaredchu/agents-collab/releases/tag/v0.1.1).
-Verify the archive digest against `SHA256SUMS` before installation.
+the skill alone keeps the manual workflow. The published
+[v0.1.1 release](https://github.com/jaredchu/agents-collab/releases/tag/v0.1.1)
+has a macOS arm64 archive and `SHA256SUMS`. Verify your chosen archive's digest
+against its `SHA256SUMS` before installation.
+
+For the Antigravity reviewer transport, or Cursor with the backend enabled, use
+a compatible CLI v0.1.2 or newer. The read-only `backend capabilities --json`
+probe must list every configured external reviewer transport. See the
+[v0.2.0-preview.2 draft downloads](releases/v0.2.0-preview.2.md#downloads).
 
 To package your own native release executable, use a selected private
 output directory:

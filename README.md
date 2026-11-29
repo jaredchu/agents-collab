@@ -14,6 +14,9 @@ plus the lab notebook of how it came about.
 > ZIP with the optional v0.1.1 macOS arm64 CLI and SHA-256 checksums.
 > [Profile migration](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
+>
+> [v0.2.0-preview.2 draft](docs/releases/v0.2.0-preview.2.md) pairs the reviewer
+> transport changes with CLI v0.1.2. Cursor is awaiting a successful live review.
 
 > **Product target and current limitation.** The goal is that a lead agent uses
 > Agents Collab for appropriate configured teamwork without the user naming the

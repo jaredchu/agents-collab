@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-preview.2 (unreleased)
 
 - Add packet-only Antigravity and Cursor CLI reviewers to profiles, the setup
   wizard and sealed review dispatch. An enabled Rust backend needs a compatible
@@ -35,6 +35,10 @@
   recorded, and `agy-dispatch` refused it afterwards. A matching effort is
   recorded as before. The guide now states that Antigravity needs an enabled
   backend whose capability probe lists `antigravity-cli`.
+- Package the skill with the optional v0.1.2 macOS arm64 CLI. Cursor is
+  awaiting a successful live review and result import.
+
+[Draft prerelease notes and downloads](docs/releases/v0.2.0-preview.2.md)
 
 ## v0.2.0-preview.1 · 2026-11-28
 
