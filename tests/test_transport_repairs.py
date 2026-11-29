@@ -1,4 +1,4 @@
-"""Transport repairs: Antigravity position witnesses, capability probe and argv. Offline, synthetic only."""
+"""Transport repairs: Antigravity position witnesses, capability probe, argv and launch intent. Offline, synthetic only."""
 import argparse
 import contextlib
 import io
@@ -261,6 +261,55 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.assertNotIn(backend.AGY_CHECKPOINT_LABEL, message)
         self.assertTrue(self.import_review(b'{"assignment":"review-1"}')['valid_review'])
         self.engine.mutation.assert_called_once()
+
+    def prepare(self, model, reasoning, transport='antigravity-cli'):
+        """Recovery shape: the assignment is prepared, but its launch intent was never recorded."""
+        assignment = self.state['assignments'][0]
+        assignment.update(state='prepared', observations=[],
+                          requested={'transport': transport, 'model': model, 'reasoning': reasoning})
+        self.engine.mutation.reset_mock()
+        self.engine.workflow_data = {'steps': []}
+        return assignment
+
+    def observe_launching(self, lead_effort):
+        args = argparse.Namespace(command='observe', assignment='review-1', state='launching',
+                                  lead_effort=lead_effort, invocation=None, process_start=None,
+                                  exit_code=None, reconciled=False, absence_established=False,
+                                  interface_model=None, interface_effort=None, reason=None,
+                                  boundary_observations='Host dispatch has not occurred')
+        return backend.run_bound(self.engine, args, self.state)
+
+    def test_recovery_launch_intent_refuses_incompatible_inherited_effort(self):
+        assignment = self.prepare('gemini-example-low', 'inherit')
+        with self.assertRaisesRegex(ValueError, 'model slug effort conflicts'):
+            self.observe_launching('high')
+        self.engine.mutation.assert_not_called()
+        self.assertNotIn('effort_resolution', self.engine.workflow_data)
+        self.assertEqual((assignment['state'], assignment['observations']), ('prepared', []))
+
+    def test_recovery_launch_intent_with_matching_effort_records_and_dispatches_it(self):
+        assignment = self.prepare('gemini-example-low', 'inherit')
+        self.observe_launching('low')
+        self.engine.mutation.assert_called_once()
+        entity, action, intent = self.engine.mutation.call_args.args
+        self.assertEqual((entity, action, intent['state']), ('assignment', 'observe', 'launching'))
+        self.assertTrue(intent['reason'].startswith(backend.LEAD_EFFORT_PREFIX + 'low\n'))
+        resolution = self.engine.workflow_data['effort_resolution']
+        self.assertEqual((resolution['requested'], resolution['resolved'], resolution['policy']),
+                         ('inherit', 'low', backend.LEAD_EFFORT_POLICY))
+        # Once the engine records the intent, dispatch reads back the same resolution.
+        assignment.update(state='launching', observations=[{'receipt': intent}])
+        result = self.dispatch()
+        self.assertEqual(result['effort_resolution'], resolution)
+        self.assertEqual(result['argv'][-2:], ['--effort', 'low'])
+
+    def test_recovery_launch_intent_keeps_interface_default_and_other_transports(self):
+        for transport, reasoning, lead in (('antigravity-cli', 'interface-default', None),
+                                           ('claude-cli', 'inherit', 'high')):
+            with self.subTest(transport=transport):
+                self.prepare('synthetic-low', reasoning, transport)
+                self.observe_launching(lead)
+                self.engine.mutation.assert_called_once()
 
 
 FAKE = """#!/bin/sh

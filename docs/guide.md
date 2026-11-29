@@ -284,9 +284,25 @@ For example, an account with Gemini 4 Hydrogen (High) can add these entries:
 
 Merge these entries into your existing fields and use the reviewer name
 already in your profile. For example, ask “Use Agents Collab and the
-`two-reviewers` recipe to review this change.” If the optional backend is
-enabled, use Agents Collab CLI 0.1.2 or newer. This transport reviews the
-frozen packet from an empty private workspace. See the
+`two-reviewers` recipe to review this change.”
+
+Antigravity review requires the [optional backend](cli.md#optional-backend-installation)
+to be enabled. Use a compatible Agents Collab CLI 0.1.2 build or newer whose
+read-only `backend capabilities --json` probe lists `antigravity-cli`. `start`
+runs this probe before it creates any task state and refuses a build that does
+not advertise the transport. Manual mode blocks this transport: `backend.py
+status` lists it under `blocked_transports`.
+
+The backend renders the review message from the sealed packet and frozen
+files. It builds launch arguments from the recorded assignment and resolved
+effort. `import-review` accepts only a result that echoes every position
+witness. The reviewer gets a
+strict per-run tool policy with denials and runs from an empty private
+workspace. The effort is bound too. If the model slug ends in an effort level,
+such as `-high`, the assignment's resolved effort must match it. With
+`inherit`, that is the lead effort the host supplies. The backend refuses a
+mismatch before it records launch intent. `interface-default` passes no
+`--effort` flag. See the
 [Antigravity review procedure](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review).
 
 ### Add a Cursor reviewer

@@ -1095,6 +1095,11 @@ def run_bound(backend, args, state, plan=None):
         if assignment is not None and args.state in {"launching", "running", "completed"}:
             effort = assignment_effort(backend, state, assignment, lead_effort=args.lead_effort,
                                        new_intent=args.state == "launching")
+            requested = assignment.get("requested") or {}
+            if args.state == "launching" and requested.get("transport") == validator.AGY_TRANSPORT:
+                # Same check as assignment and agy-dispatch: refuse an incompatible launch before
+                # recording intent or effort, so a still-prepared assignment stays prepared.
+                agy_launch_arguments(requested, effort)
             if effort is not None:
                 if args.state != "launching" and args.interface_effort != effort["resolved"]:
                     raise ValueError(f"{effort['requested']} reasoning resolved to {effort['resolved']}; record the accepted level with --interface-effort or reconcile the invocation")
