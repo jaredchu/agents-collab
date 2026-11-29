@@ -216,6 +216,12 @@ if [ "$REVIEWER_TRANSPORT" = "codex-native" ]; then
 elif [ "$REVIEWER_TRANSPORT" = "claude-cli" ]; then
   $B claude-dispatch --record "$RECORD" --assignment review-1
   # Pass its message verbatim on stdin and capture the exact terminal result.
+elif [ "$REVIEWER_TRANSPORT" = "antigravity-cli" ]; then
+  $B agy-dispatch --record "$RECORD" --assignment review-1
+  # Apply the returned argv and pass the message as one stream-json user event.
+elif [ "$REVIEWER_TRANSPORT" = "cursor-cli" ]; then
+  $B cursor-dispatch --record "$RECORD" --assignment review-1
+  # Apply the returned argv and workspace config and pass the message on stdin.
 else
   printf '%s\n' 'Unsupported reviewer transport' >&2
   exit 1
@@ -667,6 +673,20 @@ message. If it does not fit, stop and reconcile the launch intent. The renderer 
 and does not attest delivery. Use the existing writer and continuation procedures
 for their respective assignments.
 
+For an ordinary `antigravity-cli` reviewer, `agy-dispatch --record RECORD
+--assignment ID` applies the same checks. It adds an `argv` array with the
+requested model, compatible effort and packet-only launch controls. The host
+uses a fresh `agy` process and passes the exact message as one stdin user event.
+Follow the [Antigravity review procedure](review-protocol.md#fresh-antigravity-cli-review)
+to check the model, terminal response and private output path. The renderer
+does not launch a process. CLI 0.1.2 or newer is required for an Antigravity profile.
+
+For an ordinary `cursor-cli` reviewer, `cursor-dispatch --record RECORD
+--assignment ID` applies the same checks. It adds an `argv` array and a
+`workspace_config` object for an isolated working directory's `.cursor/cli.json`.
+Use the [Cursor review procedure](review-protocol.md#fresh-cursor-cli-review)
+to capture the exact terminal message. Use a compatible CLI 0.1.2 build or newer.
+
 Raw native argument fields can be opaque. An envelope-shaped message without
 visible hashes cannot establish what plaintext the caller sent or the child
 received. A local preview also proves no delivery. Preserve the original field
@@ -787,7 +807,8 @@ The reviewer's terminal final message is this complete JSON object and nothing
 else: no prose, heading or fences before or after it. Any summary belongs in
 `limits`, verification descriptions or findings. If the reviewer also writes the
 assigned output file, the file holds the same JSON object as the final message.
-For an ordinary `codex-native` or `claude-cli` reviewer, the matching renderer
+For an ordinary `codex-native`, `claude-cli`, `antigravity-cli` or `cursor-cli`
+reviewer, the matching renderer
 places this contract,
 with the exact recorded assignment, packet and artifact identities, after the
 identity header and before the frozen context (`final_output` in its result);

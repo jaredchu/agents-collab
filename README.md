@@ -109,9 +109,10 @@ Read these before relying on it:
   The manual path has no executable lifecycle enforcement. The optional Rust
   backend adds local snapshots, packets and structural gates; it supplies no
   automatic dispatcher, deadline supervisor or model/authority attestation.
-- **Codex-led pilot only.** The design targets a Codex lead with native subagents
-  and optional Claude CLI dispatch. Other lead assistants and adapters are not
-  validated; loading the Markdown elsewhere does not establish support.
+- **Codex-led pilot.** The design targets a Codex lead with native subagents,
+  Claude CLI and packet-only [Antigravity](docs/guide.md#add-an-antigravity-reviewer)
+  and [Cursor](docs/guide.md#add-a-cursor-reviewer) reviews.
+  Other lead assistants need their own validation.
 - **Accepted effort is not attested effort.** An interface accepting a requested
   model or reasoning level differs from runtime attestation. A model's claim
   about itself is not evidence.

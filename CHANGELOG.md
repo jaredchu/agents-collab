@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+- Add packet-only Antigravity and Cursor CLI reviewers to profiles, the setup
+  wizard and sealed review dispatch. An enabled Rust backend needs a compatible
+  version 0.1.2 build or newer when a profile includes either transport.
+- Check each external reviewer transport in a profile with the backend's
+  read-only `backend capabilities --json` probe before `start` creates any task
+  state. A build without the probe or a required transport fails with a rebuild
+  message. Profiles without these transports still work with older backends.
+- Place numbered position checkpoints in Antigravity review messages after
+  the sealed packet and between source files. Inside the packet and each file,
+  witnesses are at most 32 KiB apart even on a single long line, split at a
+  UTF-8 character boundary. Removing the inserted bytes restores the exact
+  source. End the message with a marker. All values derive from the frozen
+  packet. Refuse to import a result unless its verification entries echo
+  every checkpoint and the marker exactly once. Keep a refused result's
+  original bytes privately. Witnesses sample visibility only, so a deletion
+  between two of them can go undetected. Document a capacity preflight.
+- Drop the ineffective `--mode plan` from Antigravity launch arguments. Slash
+  commands stay disabled under the strict per-run tool policy and denials.
+- Block Antigravity review in manual mode. Its position witnesses need the
+  CLI renderer and import gate, and a manual packet carries neither. The
+  Antigravity procedure now requires CLI records as its first step and no
+  longer describes a manual packet. In manual mode, `backend.py status` lists
+  `antigravity-cli` under `blocked_transports` and says to block the
+  assignment before writing a packet or invoking `agy`. Other manual reviews
+  are unchanged. The guide and configuration still mention the backend
+  version conditionally, but they link to this procedure, which sets the
+  boundary.
+
 ## v0.2.0-preview.1 · 2026-11-28
 
 - Add opt-in `auto` for delegated writers and reviewers. Bounded one-file

@@ -280,11 +280,21 @@ def ask_reasoning(p: Prompter, role: str) -> str:
     return ask_text(p, "Custom level, as the interface documents it", check_custom)
 
 
-def ask_delegate(p: Prompter, role: str) -> Dict[str, str]:
+def ask_delegate(p: Prompter, role: str, *, reviewer: bool = False) -> Dict[str, str]:
     model = ask_text(p, f"Exact model ID for {role}", check_model)
-    index = choose(p, f"Transport for {role}:", [label for _, label in TRANSPORT_CHOICES])
+    choices = TRANSPORT_CHOICES
+    if reviewer:
+        choices += (
+            (vp.AGY_TRANSPORT, "antigravity-cli (installed, authenticated agy; review only)"),
+            (vp.CURSOR_TRANSPORT, "cursor-cli (installed, authenticated Cursor agent; review only)"),
+        )
+    index = choose(p, f"Transport for {role}:", [label for _, label in choices])
+    transport = choices[index][0]
+    if transport == vp.CURSOR_TRANSPORT:
+        p.say("Cursor uses the effort selected by the exact model ID.")
+        return {"model": model, "transport": transport, "reasoning": vp.INTERFACE_DEFAULT}
     reasoning = ask_reasoning(p, role)
-    return {"model": model, "transport": TRANSPORT_CHOICES[index][0], "reasoning": reasoning}
+    return {"model": model, "transport": transport, "reasoning": reasoning}
 
 
 def collect_answers(p: Prompter) -> Dict[str, Any]:
@@ -304,7 +314,7 @@ def collect_answers(p: Prompter) -> Dict[str, Any]:
     reviewers: List[Dict[str, str]] = []
     for number in range(1, count + 1):
         p.say()
-        reviewers.append(ask_delegate(p, f"reviewer {number}"))
+        reviewers.append(ask_delegate(p, f"reviewer {number}", reviewer=True))
 
     review_by_default = False
     recipe = None
