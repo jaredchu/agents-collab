@@ -26,9 +26,15 @@
   longer describes a manual packet. In manual mode, `backend.py status` lists
   `antigravity-cli` under `blocked_transports` and says to block the
   assignment before writing a packet or invoking `agy`. Other manual reviews
-  are unchanged. The guide and configuration still mention the backend
-  version conditionally, but they link to this procedure, which sets the
-  boundary.
+  are unchanged. The configuration still mentions the backend version
+  conditionally, but it links to this procedure, which sets the boundary.
+- Check Antigravity launch arguments before `observe --state launching`
+  records launch intent for a prepared assignment. An inherited lead effort
+  that conflicts with the model slug's effort suffix is now refused before
+  any launch intent or effort resolution is recorded. Previously it was
+  recorded, and `agy-dispatch` refused it afterwards. A matching effort is
+  recorded as before. The guide now states that Antigravity needs an enabled
+  backend whose capability probe lists `antigravity-cli`.
 
 ## v0.2.0-preview.1 · 2026-11-28
 

@@ -103,6 +103,16 @@ written or `agy` runs, and manual `status` reports `antigravity-cli` as
 blocked. Other manual reviews stay available. Offline tests check the status
 output, the refused renderer and the procedure text. They do not observe a
 host following that procedure.
+On commit 6374fa4, `observe --state launching` recorded launch intent for a
+prepared Antigravity reviewer whose inherited lead effort conflicted with the
+model slug's effort suffix. `agy-dispatch` then refused it, and no worker was
+launched. The source now runs the same launch-argument check first, so the
+mismatch is refused before any launch intent or effort resolution is
+recorded. The offline suite passed. A synthetic check against the real backend
+verified that a rejected request keeps the assignment prepared at the same
+revision and a matching request still renders. The repair remains unreleased.
+The guide now requires an enabled backend whose capability probe lists
+`antigravity-cli`.
 [Antigravity profile setup](guide.md#add-an-antigravity-reviewer) ·
 [Cursor profile setup](guide.md#add-a-cursor-reviewer)
 
@@ -149,6 +159,9 @@ Published archives matched their checksums. [Release checks](verification-histor
 - [x] Verify the unreleased [Antigravity reviewer transport](#unreleased-antigravity-and-cursor-reviewer-transports)
   alongside a native reviewer on the same sealed packet.
 - [ ] Finish the live Cursor reviewer check when account usage is available.
+  It needs a successful live review through a terminal result and import.
+  Offline dispatch and import tests passed. The live attempt hit the account
+  quota before a terminal result.
 - [x] Check the strict policy, `--mode` removal and end marker of the
   [transport repairs](#unreleased-antigravity-and-cursor-reviewer-transports)
   in a live agy 1.5.20 run.
