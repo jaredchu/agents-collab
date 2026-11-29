@@ -2,6 +2,10 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const AGY_TRANSPORT: &str = "antigravity-cli";
+pub const CURSOR_TRANSPORT: &str = "cursor-cli";
+pub const REVIEW_ONLY_TRANSPORTS: [&str; 2] = [AGY_TRANSPORT, CURSOR_TRANSPORT];
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Agent {
@@ -91,7 +95,14 @@ impl Profile {
                 "invalid model identifier"
             );
             ensure!(
-                ["host", "codex-native", "claude-cli"].contains(&a.transport.as_str()),
+                [
+                    "host",
+                    "codex-native",
+                    "claude-cli",
+                    AGY_TRANSPORT,
+                    CURSOR_TRANSPORT
+                ]
+                .contains(&a.transport.as_str()),
                 "invalid transport"
             );
             ensure!(
@@ -109,12 +120,24 @@ impl Profile {
                     && !["default", "current"].contains(&a.reasoning.as_str()),
                 "invalid reasoning"
             );
+            ensure!(
+                a.transport != CURSOR_TRANSPORT || a.reasoning == "interface-default",
+                "cursor-cli requires interface-default; select effort in the exact model identifier"
+            );
+            ensure!(
+                a.transport != CURSOR_TRANSPORT || a.model != "auto",
+                "cursor-cli requires an exact model identifier, not auto"
+            );
         }
         ensure!(hosts <= 1, "multiple hosts");
         for n in [&self.routing.small_writer, &self.routing.substantial_writer] {
+            let writer = self
+                .agent(n)
+                .map_err(|_| anyhow::anyhow!("unknown routing agent"))?;
             ensure!(
-                n == "current-session" || self.agents.contains_key(n),
-                "unknown routing agent"
+                !REVIEW_ONLY_TRANSPORTS.contains(&writer.transport.as_str()),
+                "{} is available only for reviewers",
+                writer.transport
             );
         }
         ensure!(

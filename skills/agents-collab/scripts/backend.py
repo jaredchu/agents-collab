@@ -269,6 +269,32 @@ class Backend:
         return raw
 
 
+def require_transports(binary, required):
+    """Read-only capability probe, run before any task record or host trace exists.
+
+    A version number alone cannot show which transports a build accepts. A missing
+    probe, unsuitable response or old binary fails closed.
+    """
+    transports = []
+    try:
+        probe = subprocess.run([str(binary), "backend", "capabilities", "--json"],
+                               capture_output=True, timeout=15)
+        data = decode_response(probe)
+        if (data.get("capabilities") == 1 and data.get("writes") is False
+                and isinstance(data.get("transports"), list)
+                and all(isinstance(name, str) for name in data["transports"])):
+            transports = data["transports"]
+    except (ValueError, OSError, AttributeError, subprocess.SubprocessError):
+        pass
+    missing = sorted(set(required) - set(transports))
+    if missing:
+        raise ValueError(
+            "configured backend does not report support for " + ", ".join(missing) +
+            " required by this profile (capability probe missing, unsuitable or old binary). "
+            "Rebuild the optional CLI from current source, reinstall and re-enable it, then retry. "
+            "Nothing was created")
+
+
 def start(backend, args):
     profile = load_profile(args.profile)  # validate before writes
     repo = repository(args.repository)
@@ -284,6 +310,9 @@ def start(backend, args):
         raise ValueError("duplicate requirement/criterion ID")
     if args.writer != "current-session" and args.writer not in profile["agents"]:
         raise ValueError("writer must resolve from the saved profile or be current-session")
+    writer_transport = profile["agents"].get(args.writer, {}).get("transport")
+    if writer_transport in validator.REVIEW_ONLY_TRANSPORTS:
+        raise ValueError(f"{writer_transport} is available only for reviewers")
     if (len(set(args.reviewer)) != len(args.reviewer)
             or any(name not in profile["agents"] or name == args.writer
                    or profile["agents"][name]["transport"] == "host" for name in args.reviewer)):
@@ -299,6 +328,10 @@ def start(backend, args):
         spec["review_required"] = True
     if not spec["authority_boundaries"] or not requirements:
         raise ValueError("at least one explicit boundary and requirement/criterion are required")
+    external_reviewers = {agent["transport"] for agent in profile["agents"].values()
+                          if agent["transport"] in validator.REVIEW_ONLY_TRANSPORTS}
+    if external_reviewers:
+        require_transports(backend.binary, external_reviewers)
     backend.record, backend.host = storage_paths(profile, args.project, args.task, repo)
     if backend.record.exists():
         raise ValueError("task record already exists; inspect it rather than restarting")
@@ -573,10 +606,11 @@ def output_contract(role, assignment, packet, artifact):
         + json.dumps(template, ensure_ascii=False, indent=2))
 
 
-def render_context(backend, packet_id, artifact):
+def context_sections(backend, packet_id, artifact):
+    """Rendered context as (prefix, content, suffix) sections: the sealed packet, then each source file."""
     sealed = safe.strict_json(backend.frozen(packet_id))
     manifest = safe.strict_json(backend.frozen(artifact))
-    body = b"# Frozen collaboration context\n\n" + encoded(sealed)
+    sections = [(b"# Frozen collaboration context\n\n", encoded(sealed), b"")]
     for entry in manifest["entries"]:
         if entry["kind"] != "file" or not entry["object"]:
             raise ValueError("frozen nonregular/deleted source cannot be rendered; inspect retained artifact")
@@ -584,8 +618,14 @@ def render_context(backend, packet_id, artifact):
         if b"\0" in raw:
             raise ValueError("frozen binary source cannot be rendered; inspect retained artifact")
         raw.decode("utf-8")
-        body += (f'\n--- Frozen source {json.dumps(entry["path"])}; SHA-256 {entry["object"]}; {len(raw)} bytes ---\n').encode() + raw + b"\n"
-    return body
+        header = f'\n--- Frozen source {json.dumps(entry["path"])}; SHA-256 {entry["object"]}; {len(raw)} bytes ---\n'
+        sections.append((header.encode(), raw, b"\n"))
+    return sections
+
+
+def render_context(backend, packet_id, artifact):
+    return b"".join(prefix + content + suffix
+                    for prefix, content, suffix in context_sections(backend, packet_id, artifact))
 
 
 def native_task_name(assignment, packet, artifact):
@@ -630,7 +670,7 @@ LEAD_EFFORT_PREFIX = "Host supplied the lead's effort for this assignment: "
 
 def resolve_assignment_effort(backend, state, requested, role, packet_id, *,
                               lead_effort=None, new_intent=False):
-    delegates = requested.get("transport") in {"codex-native", "claude-cli"}
+    delegates = requested.get("transport") in {"codex-native", "claude-cli", validator.AGY_TRANSPORT}
     if requested.get("reasoning") == validator.INHERIT and delegates:
         if lead_effort is None:
             if new_intent:
@@ -696,10 +736,192 @@ def check_replacement_output(backend, args, state):
     return result
 
 
+AGY_LEVELS = {"low", "medium", "high", "xhigh", "max"}
+AGY_PACKET_SETTINGS = {
+    "toolPermission": "strict",
+    "permissions": {
+        "deny": ["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)",
+                 "mcp(*)", "read_url(*)", "execute_url(*)"]
+    },
+}
+CURSOR_PACKET_CONFIG = {
+    "permissions": {
+        "allow": [],
+        "deny": ["Shell(*)", "Read(**)", "Write(**)", "WebFetch(*)", "Mcp(*:*)"],
+    },
+}
+
+
+AGY_END_LABEL = "Agents-Collab-End-Marker: "
+AGY_MARKER_RE = re.compile(r"agy-end-[0-9a-f]{32}")
+AGY_CHECKPOINT_LABEL = "Agents-Collab-Checkpoint "
+# Maximum frozen bytes between consecutive witnesses inside one section, whatever the line lengths.
+AGY_CHECKPOINT_SPAN = 32 * 1024
+# A verification description that claims to carry a witness. Only these entries are checked.
+AGY_WITNESS_ENTRY_RE = re.compile(r"\s*(?:checkpoint\b|end[\s-]*marker\b)|.*agy-(?:cp|end)-", re.I | re.S)
+
+
+def agy_end_marker(assignment, packet_id, artifact_id, body):
+    """Deterministic tail marker derived from the identities and full frozen context bytes."""
+    raw = json.dumps(["agents-collab-agy-end-v1", assignment, packet_id, artifact_id, safe.digest(body)],
+                     ensure_ascii=True, separators=(",", ":")).encode()
+    return "agy-end-" + safe.digest(raw)[:32]
+
+
+def agy_checkpoint(assignment, packet_id, artifact_id, body, number):
+    """Deterministic position checkpoint value for one numbered position."""
+    raw = json.dumps(["agents-collab-agy-checkpoint-v1", assignment, packet_id, artifact_id,
+                      safe.digest(body), number], ensure_ascii=True, separators=(",", ":")).encode()
+    return "agy-cp-" + safe.digest(raw)[:32]
+
+
+def agy_cut_points(content):
+    """Interior checkpoint offsets in one section's UTF-8 bytes, independent of line length.
+
+    Consecutive cuts, and the last cut and the section end, are at most AGY_CHECKPOINT_SPAN
+    bytes apart. A cut follows the last line break in the second half of its window; when that
+    half has none (a long single line), it falls on the character boundary at or before the limit.
+    """
+    cuts, start = [], 0
+    while len(content) - start > AGY_CHECKPOINT_SPAN:
+        limit = start + AGY_CHECKPOINT_SPAN
+        newline = content.rfind(b"\n", start + AGY_CHECKPOINT_SPAN // 2, limit)
+        cut = newline + 1 if newline >= 0 else limit
+        while (content[cut] & 0xC0) == 0x80:  # never split a multibyte UTF-8 character
+            cut -= 1
+        cuts.append(cut)
+        start = cut
+    return cuts
+
+
+def agy_witnessed_context(backend, assignment, packet_id, artifact_id):
+    """Frozen context with numbered checkpoint lines placed beside the content they witness.
+
+    A checkpoint follows every section except the last (the sealed packet, then each source
+    file), and agy_cut_points adds interior checkpoints at most AGY_CHECKPOINT_SPAN bytes apart,
+    splitting a long line when needed. The end marker, appended by the renderer, closes the
+    last section. Every checkpoint is inserted as exactly "\\n" + its line + "\\n", so removing
+    those inserted bytes restores render_context exactly, mid-line or not.
+    Returns (text, expected verification descriptions in order, end marker).
+    """
+    sections = context_sections(backend, packet_id, artifact_id)
+    body = b"".join(prefix + content + suffix for prefix, content, suffix in sections)
+    out, echoes = [], []
+
+    def checkpoint():
+        number = len(echoes) + 1
+        value = agy_checkpoint(assignment, packet_id, artifact_id, body, number)
+        echoes.append(f"Checkpoint {number}: {value}")
+        return f"\n{AGY_CHECKPOINT_LABEL}{number}: {value}\n".encode()
+
+    for index, (prefix, content, suffix) in enumerate(sections):
+        out.append(prefix)
+        start = 0
+        for cut in agy_cut_points(content):
+            out += [content[start:cut], checkpoint()]
+            start = cut
+        out += [content[start:], suffix]
+        if index < len(sections) - 1:
+            out.append(checkpoint())
+    end = agy_end_marker(assignment, packet_id, artifact_id, body)
+    return b"".join(out).decode("utf-8"), echoes + ["End marker: " + end], end
+
+
+def agy_witness_instructions(count):
+    return (
+        "Antigravity position check. The host placed position witnesses in the frozen context below so a "
+        "truncated message can be detected:\n"
+        f"- {count} checkpoint lines, numbered 1 to {count}, each on its own line in the form "
+        f"\"{AGY_CHECKPOINT_LABEL}<number>: <value>\".\n"
+        f"- One final line after all frozen source in the form \"{AGY_END_LABEL}<value>\".\n"
+        "Each checkpoint line was inserted with one added line break before it and its own line break "
+        "after it, sometimes inside a long line. The lines and their two added breaks are not part of "
+        "the frozen source; removing them rejoins any split line and restores its exact bytes. "
+        "For each one you can see, add one verification entry with category verified_observation, the "
+        "artifact hash as object and description exactly \"Checkpoint <number>: <value>\" or "
+        "\"End marker: <value>\", copying the value from that line. List each once, and start no other "
+        "verification description with \"Checkpoint\" or \"End marker\". Never guess a value. If any "
+        "checkpoint or the end-marker line is missing, the message was truncated: return verdict blocked "
+        "and name the missing positions in limits. A witness shows only that its position was visible, "
+        "not that every span between witnesses was read or understood.")
+
+
+def agy_marker_refusal(backend, state, raw):
+    """Reason to refuse an Antigravity result before import, or None for other results."""
+    try:
+        review = safe.strict_json(raw)
+    except (ValueError, UnicodeError):
+        try:
+            review = json.loads(raw)  # identification only; strict JSON is still required below
+        except (ValueError, UnicodeError):
+            return None  # unidentifiable; the engine records it as invalid as before
+        strict = False
+    else:
+        strict = True
+    if not isinstance(review, dict):
+        return None
+    matches = [a for a in state["assignments"] if a["spec"]["id"] == review.get("assignment")]
+    if len(matches) != 1 or (matches[0].get("requested") or {}).get("transport") != validator.AGY_TRANSPORT:
+        return None
+    if not strict:
+        return "Antigravity result is not strict JSON"
+    packet_id = matches[0]["spec"]["packet"]
+    packets = [p for p in state["packets"] if p["id"] == packet_id]
+    if len(packets) != 1:
+        return "Antigravity assignment packet is not uniquely registered"
+    artifact_id = packets[0]["spec"]["artifact"]
+    _, expected, _ = agy_witnessed_context(backend, review["assignment"], packet_id, artifact_id)
+    verification = review.get("verification")
+    if not isinstance(verification, list):
+        return "Antigravity result has no verification array carrying its position witnesses"
+    # Only designated verification entries carry witnesses; text quoted elsewhere is not checked.
+    designated = [entry for entry in verification if isinstance(entry, dict)
+                  and isinstance(entry.get("description"), str)
+                  and AGY_WITNESS_ENTRY_RE.match(entry["description"])]
+    descriptions = [entry["description"] for entry in designated]
+    wrong = [text for text in descriptions if text not in expected]
+    if wrong:
+        return ("Antigravity result carries a wrong or malformed position witness entry: " +
+                listed(wrong, 3) + "; each must be exactly \"Checkpoint N: VALUE\" or \"End marker: VALUE\"")
+    if any(entry.get("category") != "verified_observation" or entry.get("object") != artifact_id
+           for entry in designated):
+        return "Antigravity position witness entries must use category verified_observation and the artifact hash"
+    repeated = sorted({text.split(":", 1)[0] for text in descriptions if descriptions.count(text) > 1})
+    if repeated:
+        return "Antigravity result repeats position witness " + ", ".join(repeated)
+    missing = [text.split(":", 1)[0] for text in expected if text not in descriptions]
+    if missing:
+        return ("Antigravity result lacks position witness " + ", ".join(missing) +
+                "; the reviewer may have seen a truncated packet")
+    return None
+
+
+def agy_launch_arguments(requested, effort):
+    model = requested["model"]
+    level = effort["resolved"] if effort else requested["reasoning"]
+    # No --mode: agy 1.5.20 ignores --mode plan with --disable-slash-commands.
+    # The per-run strict policy and denials below are the packet-only controls.
+    argv = ["agy", "--input-format", "stream-json", "--output-format", "stream-json",
+            "--disable-slash-commands", "--model", model,
+            "--settings", json.dumps(AGY_PACKET_SETTINGS, separators=(",", ":"))]
+    if level == validator.INTERFACE_DEFAULT:
+        return argv
+    if level not in AGY_LEVELS:
+        raise ValueError("agy requires a resolved effort of low, medium, high, xhigh or max")
+    suffix = model.rsplit("-", 1)[-1]
+    if suffix in AGY_LEVELS and suffix != level:
+        raise ValueError("agy model slug effort conflicts with the assignment's resolved effort")
+    return argv + ["--effort", level]
+
+
 def render_dispatch(backend, args, state, transport):
     """Render an ordinary dispatch from registered immutable objects; never launch."""
     native = transport == "codex-native"
-    label = "native dispatch" if native else "Claude CLI dispatch"
+    agy = transport == validator.AGY_TRANSPORT
+    cursor = transport == validator.CURSOR_TRANSPORT
+    label = {validator.AGY_TRANSPORT: "Antigravity CLI dispatch",
+             validator.CURSOR_TRANSPORT: "Cursor CLI dispatch",
+             "codex-native": "native dispatch", "claude-cli": "Claude CLI dispatch"}[transport]
     assignment = launching_assignment(state, args.assignment, label)
     if assignment.get("continuation"):
         raise ValueError(f"{label} does not render quota continuations; use check-replacement-output and the documented handoff instructions")
@@ -708,7 +930,7 @@ def render_dispatch(backend, args, state, transport):
         raise ValueError(f"{label} supports only a configured {transport} assignment")
     role = assignment["spec"]["role"]
     if not native and role != "reviewer":
-        raise ValueError("Claude CLI dispatch renderer supports only reviewer assignments")
+        raise ValueError(f"{label} renderer supports only reviewer assignments")
     packet_id, packet = dispatch_packet(state, assignment)
     artifact_id = packet["artifact"]
     if backend.call("task", "check").get("integrity") != "verified":
@@ -719,6 +941,7 @@ def render_dispatch(backend, args, state, transport):
     body = render_context(backend, packet_id, artifact_id).decode("utf-8")
     contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id)
     identity = f"Assignment: {args.assignment}\nPacket-SHA256: {packet_id}\nArtifact-SHA256: {artifact_id}\n"
+    effort = assignment_effort(backend, state, assignment)
     if native:
         task_name = native_task_name(args.assignment, packet_id, artifact_id)
         title = "Agents Collab native dispatch v1"
@@ -726,6 +949,25 @@ def render_dispatch(backend, args, state, transport):
         transport_fields = {"task_name": task_name}
         launch = ("Pass task_name exactly as the native task_name and message verbatim to the native tool "
                   "with the requested controls. Transport may expose opaque text; never infer its plaintext.")
+    elif agy:
+        title = "Agents Collab Antigravity CLI dispatch v1"
+        transport_header = ""
+        transport_fields = {"argv": agy_launch_arguments(requested, effort)}
+        launch = ("Pass the exact message as the content of one agy stream-json user event on stdin, "
+                  "close stdin, and retain the terminal result response from a fresh process. "
+                  "import-review refuses a result unless its verification entries echo every position "
+                  "checkpoint and the final end marker exactly once.")
+    elif cursor:
+        title = "Agents Collab Cursor CLI dispatch v1"
+        transport_header = ""
+        transport_fields = {
+            "argv": ["agent", "--print", "--trust", "--mode", "ask", "--sandbox", "enabled",
+                     "--model", requested["model"], "--output-format", "stream-json"],
+            "workspace_config": CURSOR_PACKET_CONFIG,
+        }
+        launch = ("Write workspace_config to .cursor/cli.json in a new private working directory. "
+                  "Use the supplied argv in that directory. Pass the exact UTF-8 message on stdin "
+                  "and retain the terminal result from a fresh process.")
     else:
         title = "Agents Collab Claude CLI dispatch v1"
         transport_header = ""
@@ -733,10 +975,21 @@ def render_dispatch(backend, args, state, transport):
         launch = ("Pass message verbatim as UTF-8 on standard input to a fresh Claude CLI process "
                   "with the requested controls. Retain the CLI-reported terminal message exactly.")
     destination = backend.output_path(assignment["spec"]["output_destination"], registered=True)
-    effort = assignment_effort(backend, state, assignment)
+    if agy:
+        # Each witness value appears once, beside its position; the instructions give only the count.
+        body, echoes, marker = agy_witnessed_context(backend, args.assignment, packet_id, artifact_id)
+        instructions += "\n\n" + agy_witness_instructions(len(echoes) - 1)
     message = (f"{title}\n{identity}{transport_header}Role: {role}\n"
                f"Output destination: {destination}\n\n"
                + instructions + "\n\n" + body)
+    if agy:
+        message += AGY_END_LABEL + marker + "\n"
+        if any(message.count(echo.split(": ", 1)[1]) != 1 for echo in echoes):
+            raise ValueError("position witness collides with frozen context; inspect the packet")
+    if cursor:
+        # Cursor trims piped prompts. Preserve the boundary whitespace of the
+        # frozen source by making it interior to the supplied message.
+        message += "\nEnd of frozen collaboration context."
     return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, **transport_fields,
             "role": role, "final_output": {"contract": contract, "template": template},
             "requested": requested, **({"effort_resolution": effort} if effort is not None else {}),
@@ -813,6 +1066,8 @@ def run_bound(backend, args, state, plan=None):
         requested = state["profile"]["agents"].get(args.agent, {})
         effort = resolve_assignment_effort(backend, state, requested, args.role, args.packet,
                                            lead_effort=args.lead_effort, new_intent=True)
+        if requested.get("transport") == validator.AGY_TRANSPORT:
+            agy_launch_arguments(requested, effort)
         if effort is not None:
             backend.workflow_data["effort_resolution"] = effort
         value = {"id": args.id, "packet": args.packet, "agent": args.agent, "role": args.role,
@@ -846,7 +1101,17 @@ def run_bound(backend, args, state, plan=None):
                 backend.workflow_data["effort_resolution"] = effort
         return backend.mutation("assignment", "observe", receipt(args, state, effort=effort))
     if args.command == "import-review":
-        result = backend.mutation("review", "import", raw=safe.read_regular(args.input, MAX_INPUT))
+        raw = safe.read_regular(args.input, MAX_INPUT)
+        refusal = agy_marker_refusal(backend, state, raw)
+        if refusal:
+            kept = backend.host / ("rejected-review-" + uuid.uuid4().hex + ".json")
+            safe.atomic_write(kept, raw)
+            backend.workflow_data["rejected_original"] = {"path": str(kept), "sha256": safe.digest(raw),
+                                                          "reason": refusal}
+            backend.save_workflow()
+            raise ValueError(refusal + "; original bytes preserved at " + str(kept) +
+                             "; nothing was imported. Treat the assignment as blocked, not a completed review")
+        result = backend.mutation("review", "import", raw=raw)
         return {"result": result, "valid_review": result["result"].get("validation") == "valid_structure_only",
                 "limits": "Command success alone is not a valid review or truth attestation"}
     if args.command == "evidence":
@@ -889,6 +1154,8 @@ HELP = {
     "packet": "print one registered sealed packet",
     "native-dispatch": "read-only identity-bound message for a launching codex-native assignment; does not dispatch",
     "claude-dispatch": "read-only identity-bound message for a launching claude-cli reviewer; does not dispatch",
+    "agy-dispatch": "read-only identity-bound message and argv for a launching antigravity-cli reviewer; does not dispatch",
+    "cursor-dispatch": "read-only identity-bound message and argv for a launching cursor-cli reviewer; does not dispatch",
     "check-replacement-output": "revalidate the saved output path for a launching quota replacement; read-only",
     "command": "send a JSON file to one supported low-level command: finding resolve or task block/activate/cancel/reconcile/complete",
 }
@@ -950,7 +1217,7 @@ def parser():
             ("approval", "NAME", "required real approval; helper cannot complete such tasks"),
         ):
             task_parser.add_argument("--" + flag, action="append", default=[], metavar=metavar, help=description)
-    for name in ("context", "assignment", "native-dispatch", "claude-dispatch", "check-replacement-output",
+    for name in ("context", "assignment", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "check-replacement-output",
                  "extend-review", "handoff", "observe", "import-review", "evidence", "complete",
                  "show", "check", "packet", "command"):
         p = commands.add_parser(name, help=HELP[name])
@@ -974,7 +1241,7 @@ def parser():
             p.add_argument("--output-destination", required=True, metavar="FILE", help="new file inside task host/")
             p.add_argument("--role", choices=("writer", "reviewer"), required=True)
             p.add_argument("--lead-effort", metavar="LEVEL", help="active lead effort for a delegate using inherit")
-        elif name in ("native-dispatch", "claude-dispatch", "check-replacement-output"):
+        elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "check-replacement-output"):
             p.add_argument("--assignment", required=True, metavar="ID")
         elif name == "observe":
             p.add_argument("--assignment", required=True, metavar="ID")
@@ -1017,6 +1284,15 @@ def parser():
     return result
 
 
+# Reviewer transports that only the CLI renderer and importer can check. Manual mode has
+# neither, so an assignment on one of these transports is blocked before any packet or launch.
+MANUAL_BLOCKED_TRANSPORTS = (validator.AGY_TRANSPORT,)
+MANUAL_NEXT_ACTION = (
+    "Use the skill manual procedure; settings are absent at this selected path. "
+    "Block every antigravity-cli assignment before writing its packet or invoking agy: its position "
+    "witnesses need the CLI agy-dispatch renderer and import-review gate. Other manual reviews stay available.")
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     backend = None
@@ -1027,7 +1303,8 @@ def main(argv=None):
             binary = selected_backend(args.config)
             if binary is None:
                 value = {"mode": "manual", "config": str(safe.safe_path(args.config)),
-                         "next_action": "Use the skill manual procedure; settings are absent at this selected path."}
+                         "blocked_transports": list(MANUAL_BLOCKED_TRANSPORTS),
+                         "next_action": MANUAL_NEXT_ACTION}
             else:
                 probe = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=15)
                 if probe.returncode or not re.fullmatch(r"agents-collab [0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?\s*", probe.stdout):
@@ -1064,6 +1341,10 @@ def main(argv=None):
                     value = native_dispatch(backend, args, state)
                 elif args.command == "claude-dispatch":
                     value = render_dispatch(backend, args, state, "claude-cli")
+                elif args.command == "agy-dispatch":
+                    value = render_dispatch(backend, args, state, validator.AGY_TRANSPORT)
+                elif args.command == "cursor-dispatch":
+                    value = render_dispatch(backend, args, state, validator.CURSOR_TRANSPORT)
                 elif args.command == "check-replacement-output":
                     value = check_replacement_output(backend, args, state)
                 else:

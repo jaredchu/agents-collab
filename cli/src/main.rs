@@ -7,7 +7,8 @@ use std::path::PathBuf;
     about = "Local record-and-packet prototype. Never dispatches models."
 )]
 struct Args {
-    /// task, artifact, packet, assignment, review, or finding
+    /// task, artifact, packet, assignment, review, finding, or backend
+    /// (`backend capabilities --json` is a read-only capability probe)
     entity: String,
     /// See docs/cli.md for the version-1 command contracts
     action: String,
@@ -26,8 +27,38 @@ struct Args {
     #[arg(long)]
     json: bool,
 }
+/// Profile transports this build's engine accepts. Keep in step with the
+/// transport list in profile.rs; adapters probe this before creating tasks.
+const TRANSPORTS: [&str; 5] = [
+    "host",
+    "codex-native",
+    "claude-cli",
+    "antigravity-cli",
+    "cursor-cli",
+];
 fn main() {
     let a = Args::parse();
+    if a.entity == "backend" && a.action == "capabilities" {
+        // Read-only probe: no record, input, profile or mutation options.
+        if !a.json
+            || a.record.is_some()
+            || a.input.is_some()
+            || a.profile.is_some()
+            || a.key.is_some()
+            || a.expect.is_some()
+            || a.actor.is_some()
+        {
+            eprintln!("error: backend capabilities accepts only --json");
+            std::process::exit(2);
+        }
+        println!(
+            "{}",
+            serde_json::json!({"schema_version":1,"ok":true,"data":{
+                "capabilities":1,"version":env!("CARGO_PKG_VERSION"),
+                "transports":TRANSPORTS,"writes":false}})
+        );
+        return;
+    }
     let result = agents_collab::run(agents_collab::Request {
         command: format!("{} {}", a.entity, a.action),
         record: a.record,

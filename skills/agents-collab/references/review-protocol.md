@@ -167,6 +167,139 @@ Ordinary profile use requires fresh sessions and honest disclosure. If the user
 or project requires a stronger boundary, establish it before dispatch or stop.
 Do not describe prompt-only source-write restrictions as a sandbox.
 
+### Fresh Antigravity CLI review
+
+Use this transport for a read-only review of the supplied packet. The reviewer
+does not need a checkout. The CLI can run under an existing Antigravity login.
+
+1. **Require CLI records first.** An Antigravity review needs the enabled CLI
+   backend's `agy-dispatch` renderer and `import-review` witness gate. There is
+   no manual Antigravity path. When `backend.py status` reports `mode: manual`
+   (its `blocked_transports` lists `antigravity-cli`), block each
+   `antigravity-cli` assignment before writing its packet or invoking `agy`.
+   Report it as blocked by manual mode. Do not hand-write a packet, witnesses
+   or a substitute reviewer. Other configured reviewers, including manual
+   native, Claude CLI or Cursor reviews, can still proceed under their own
+   procedures. Enabling the backend needs the owner's explicit decision. This
+   applies wherever a guide or configuration links here.
+2. Check the installed `agy --help` and `agy models`. Confirm access to the
+   exact model and requested effort. The list can show effort-qualified slugs
+   even when the interface also accepts the base model with `--effort`.
+   Keep the existing authentication route. Check for API credential or cloud
+   overrides and resolve any billing ambiguity before dispatch. Do not sign in,
+   switch models or enable paid credits as a fallback.
+3. Run `backend.py agy-dispatch --record RECORD --assignment
+   ID` after launch intent is committed. Use the supplied `argv` with a trusted
+   `agy` executable, without a shell. The arguments disable slash-command
+   expansion and pass per-run settings with strict tool approval and denials
+   for file, shell, web and MCP operations. They request no `--mode`: agy
+   1.5.20 warned that `--mode plan` has no effect with slash commands
+   disabled. The per-run strict policy and denials are the controls intended
+   to keep a user's auto or accept-edits default from widening the review.
+   Check their support and effective settings, and treat a warning that a
+   setting was ignored as a blocker. This is a tool policy, not filesystem
+   isolation. Use an empty private working directory. Do not use resume, remote, permission
+   bypass or automatic model selection.
+
+   Capacity preflight: before launch, confirm the whole message fits the
+   selected model's usable input capacity with room for the reply. If it
+   might not, block the assignment and narrow the task or packet; never
+   trim, summarize or split frozen content. agy 1.5.20 dropped part of an
+   oversized prompt and still reported success.
+4. Encode the exact renderer message as the `content` value
+   below. Send one UTF-8 JSON line to stdin and close it. This keeps the packet
+   out of the command-line arguments and avoids argument length limits.
+
+   ```python
+   event = {"event": "user", "message": {"content": dispatch["message"]}}
+   stdin_bytes = (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8")
+   ```
+
+5. In the JSON event stream, match the initialization and terminal
+   `conversation_id` when available and verify the initialized model. The
+   initialization may report the base model without the effort suffix. Accept
+   only one terminal `result` for the invocation, with `status: SUCCESS`, a
+   nonempty `response` and process exit code 0. Refuse conflicting model,
+   conversation or result evidence. Treat a quota or access failure as an
+   unfinished assignment. A settings acknowledgement does not attest
+   runtime reasoning or establish filesystem isolation.
+   The renderer places position witnesses in the frozen context. Numbered
+   `Agents-Collab-Checkpoint` lines follow the sealed packet and each source
+   file except the last. Inside the sealed packet and each source file,
+   consecutive witnesses are at most 32 KiB of UTF-8 bytes apart, whatever
+   the line lengths. An interior checkpoint goes after the last line break
+   in the second half of each 32 KiB window. If that half has no line break,
+   as in a long single-line instructions string or change map, the
+   checkpoint splits the line at the last character boundary within the
+   window. A 72,000-byte file of short lines gets two interior checkpoints.
+   A 120,000-byte single line gets three. An `Agents-Collab-End-Marker` line
+   follows all frozen source. Each value appears once, on its own line beside
+   its position. No list of values precedes or follows the source. Values are
+   derived from the assignment, packet, artifact, full frozen context and
+   position number. Each checkpoint is inserted as one added line break, its
+   line and that line's break. Removing exactly those inserted bytes rejoins
+   any split line and restores the frozen source bytes.
+   The reviewer copies each value into its own `verification` entry, with
+   category `verified_observation`, the artifact hash and the exact
+   description `Checkpoint N: VALUE` or `End marker: VALUE`. `import-review`
+   refuses an Antigravity result before any record change when any of these
+   entries is missing, wrong or repeated. It checks only verification entries
+   that start with `Checkpoint` or `End marker` or contain a witness-shaped
+   value. Text quoted in findings is not checked.
+   It keeps the original bytes in a private `host/rejected-review-*` file.
+   Record such a result as a blocked assignment, not a completed review.
+   Availability is sampled, not proved byte by byte. A witness shows only
+   that its position was visible. A deletion that falls entirely between two
+   neighboring witnesses can go undetected, and such a gap can approach
+   32 KiB plus a short source header. The dispatch header and instructions
+   before the frozen context carry no witness. Witnesses also do not show
+   that the reviewer understood the content.
+6. Retain the terminal result and the necessary model, process and permission
+   receipts privately. Keep intermediary stream content out of the record.
+   Preserve the exact UTF-8 bytes of `result.response` in the registered
+   destination, including whitespace. Revalidate the private path and create
+   the file exclusively. Observe completion using the confirmed conversation
+   ID and actual exit and interface evidence, then import the original
+   response as with other reviewers. The advisory or required timing rules
+   remain the same.
+
+See the [Antigravity headless documentation](https://antigravity.google/docs/cli/headless/)
+and [permission rules](https://antigravity.google/docs/permissions#cli-fine-grained-permissions)
+for the transport protocol and supported rule syntax.
+
+### Fresh Cursor CLI review
+
+Use `agent --help`, `agent models` and `agent about` to check CLI support,
+the exact model and the account tier. A listed model may require a different
+plan. Keep the existing authorized login and check for API key and endpoint
+overrides. A quota or access error leaves the review unfinished. Record the
+interruption and wait for access or a separate authorized decision.
+
+1. With CLI records, run `backend.py cursor-dispatch --record RECORD
+   --assignment ID` after launch intent is committed. Create a fresh private
+   directory under the task's host directory. Write `workspace_config` as
+   `.cursor/cli.json` in that directory. This sets per-directory denials for
+   file, shell, web and MCP operations. Use the provided `argv` in that
+   directory, without a shell. Trust applies only to this new directory.
+   Ask mode and the enabled shell sandbox provide separate controls. Actual
+   tool availability and filesystem isolation must be reported as observed.
+2. Pass the exact UTF-8 `message` on stdin and close it. The renderer ends
+   the message with a marker to keep frozen-source whitespace inside the
+   message when Cursor trims the edges of piped input. Compare Cursor's
+   emitted user message when available. Never trim, summarize or omit packet
+   content to fit a model limit.
+3. Check the stream's `system`/`init` model and session ID against the launch
+   and terminal output. Accept only one matching terminal `result` with
+   `subtype: success`, `is_error: false` and process exit 0. Take the exact
+   UTF-8 bytes of its `result` string, including whitespace. Preserve
+   necessary receipts and diagnostics, and omit intermediate stream content.
+   Revalidate the registered private destination, create it exclusively,
+   observe actual completion and import the terminal review.
+
+In manual mode use a fresh private directory, equivalent permissions and the
+manual packet and result contract. See the [Cursor CLI output format](https://cursor.com/docs/cli/reference/output-format)
+and [permissions](https://cursor.com/docs/cli/reference/permissions).
+
 ## Claude CLI writer
 
 The lead runs these steps for a `claude-cli` writer. The packet-only, neutral

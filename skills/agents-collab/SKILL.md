@@ -1,14 +1,14 @@
 ---
 name: agents-collab
-description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate under a Codex lead.
+description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity and Cursor CLIs can review under a Codex lead.
 ---
 
 # Agents Collab
 
 The current session (the lead) owns scope, integration and the final report. A
 collaboration profile supplies preferences, not authority. This draft targets a
-Codex lead with native subagents and optional Claude CLI dispatch; do not claim
-other leads are supported until their adapters are tested. No bundled helper
+Codex lead with native subagents, optional Claude CLI dispatch and packet-only
+Antigravity and Cursor CLI reviews. Other leads require their own adapter validation. No bundled helper
 dispatches models, supervises workers, enforces deadlines or attests model/effort.
 If Claude Code is the lead, treat this workflow as unavailable before creating
 records or dispatching. A required Agents Collab review needs a supported lead.
@@ -142,6 +142,10 @@ permissions. Follow the
 a Claude CLI reviewer and the
 [CLI writer procedure](references/review-protocol.md#claude-cli-writer) for a
 Claude CLI writer. Similar model names do not make transports interchangeable.
+For `antigravity-cli`, verify the selected model and effort against the installed
+`agy` interface and follow the [fresh Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
+For `cursor-cli`, verify model access and follow the
+[fresh Cursor review procedure](references/review-protocol.md#fresh-cursor-cli-review).
 
 If the Codex lead is quota-unavailable, checkpoint the task and stop; never
 promote Claude automatically. If a Claude collaborator is quota-unavailable,
@@ -177,6 +181,12 @@ use the renderer for the recorded transport:
 - Ordinary `claude-cli` reviewer: run `backend.py claude-dispatch --record RECORD
   --assignment ID` and pass its **message verbatim** on stdin using the
   [CLI review procedure](references/review-protocol.md#fresh-claude-cli-review).
+- Ordinary `antigravity-cli` reviewer: run `backend.py agy-dispatch --record RECORD
+  --assignment ID`. Use its `argv` and pass its **message verbatim** in one
+  stdin user event following the [Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
+- Ordinary `cursor-cli` reviewer: run `backend.py cursor-dispatch --record RECORD
+  --assignment ID`. Apply its workspace configuration and pass its **message
+  verbatim** on stdin following the [Cursor review procedure](references/review-protocol.md#fresh-cursor-cli-review).
 
 The renderers construct immutable context. The host still owns launch and receipt
 checks. Reconcile an uncertain invocation before retrying. Claude writers, manual
@@ -207,7 +217,7 @@ task work and changes hidden by index flags are outside it
 
 With the CLI backend, a reviewer's terminal final message is the complete review
 JSON object. The matching renderer supplies this contract with the recorded
-identities for ordinary native and Claude CLI reviewers. Quota continuations
+identities for ordinary native, Claude CLI, Antigravity CLI and Cursor CLI reviewers. Quota continuations
 receive the full JSON contract through the
 [quota continuation dispatch procedure](references/backend.md#dispatch-the-quota-replacement).
 The manual packet uses prose.

@@ -45,7 +45,10 @@ BOUNDS_KEYS = (
     "enforcement", "writer_minutes", "reviewer_minutes", "review_output_words",
 )
 
-TRANSPORTS = ("host", "codex-native", "claude-cli")
+AGY_TRANSPORT = "antigravity-cli"
+CURSOR_TRANSPORT = "cursor-cli"
+REVIEW_ONLY_TRANSPORTS = (AGY_TRANSPORT, CURSOR_TRANSPORT)
+TRANSPORTS = ("host", "codex-native", "claude-cli", *REVIEW_ONLY_TRANSPORTS)
 REVIEW_MODES = ("single", "none")
 EFFORT_CHECKS = ("supported-control", "runtime-attestation")
 ACCESS_MODES = ("existing-subscriptions", "existing-authorized-access")
@@ -309,6 +312,8 @@ def _check_agents(data: Dict[str, Any], issues: List[Issue]) -> Dict[str, Option
                 issues.append(Issue(path + ".reasoning", "ambiguous value; use 'inherit', 'interface-default', or an exact level"))
             elif reasoning == "auto" and transport == "host":
                 issues.append(Issue(path + ".reasoning", "'auto' applies to delegated agents; use 'inherit' to keep the lead session's setting"))
+            elif transport == CURSOR_TRANSPORT and reasoning != INTERFACE_DEFAULT:
+                issues.append(Issue(path + ".reasoning", "cursor-cli requires interface-default; select effort in the exact model identifier"))
             elif reasoning != INHERIT and not LEVEL_RE.match(reasoning):
                 issues.append(Issue(path + ".reasoning", f"must be '{INHERIT}' or a lowercase named level such as the interface documents it"))
 
@@ -316,6 +321,8 @@ def _check_agents(data: Dict[str, Any], issues: List[Issue]) -> Dict[str, Option
             issues.append(Issue(path + ".model", "transport 'host' is the existing lead session and cannot switch models; use 'current' and state any required lead model in task/project instructions"))
         if model == CURRENT_MODEL and transport is not None and transport != "host":
             issues.append(Issue(path + ".model", "'current' is defined only with transport 'host'; a delegated agent needs an exact model identifier"))
+        if transport == CURSOR_TRANSPORT and model == "auto":
+            issues.append(Issue(path + ".model", "cursor-cli requires an exact model identifier, not auto"))
         configured[name] = transport
 
     hosts = [name for name, transport in configured.items() if transport == "host"]
@@ -337,6 +344,9 @@ def _check_reference(value: Any, path: str, configured: Dict[str, Optional[str]]
         return False
     if reviewer and configured[value] == "host":
         issues.append(Issue(path, "the current lead (transport 'host') cannot serve as a fresh independent reviewer"))
+        return False
+    if not reviewer and configured[value] in REVIEW_ONLY_TRANSPORTS:
+        issues.append(Issue(path, f"{configured[value]} is available only for reviewers"))
         return False
     return True
 

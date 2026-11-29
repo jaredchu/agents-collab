@@ -16,7 +16,7 @@ python3 path/to/agents-collab/scripts/setup_profile.py [--output PATH] [--dry-ru
 
 The wizard keeps the lead as `host`/`current`/`inherit` and asks for a writer
 (current lead or a delegated model ID with `codex-native` or `claude-cli`), zero
-or more reviewers, each agent's reasoning request, a profile label and
+or more reviewers (including `antigravity-cli` and `cursor-cli`), each agent's reasoning request, a profile label and
 `records_root`. The delegated reasoning menus include an explicit `auto` option. The wizard uses
 `supported-control`, `existing-authorized-access`, advisory example bounds and
 one follow-up round; edit the file to change them. With reviewers, default
@@ -108,9 +108,14 @@ In v1 `current` is valid only with `host`, and `host` requires `current`: the
 skill cannot switch the lead's model. State a required lead model in task or
 project instructions instead. At most one agent may use `host`. Model
 identifiers contain no whitespace and cannot start with `-`.
-Allowed transports are `host`, `codex-native`, `claude-cli`. The first design
-targets a Codex lead: `codex-native` requires native delegation tools, and
-`claude-cli` requires the installed authenticated CLI. Unsupported transports
+Allowed transports are `host`, `codex-native`, `claude-cli`, `antigravity-cli`
+and `cursor-cli`.
+The workflow targets a Codex lead. `codex-native` requires native delegation
+tools. The remaining delegates require their authenticated CLIs.
+`antigravity-cli` and `cursor-cli` are available for packet-only reviewers.
+An enabled backend needs a compatible build of Agents Collab CLI 0.1.2 or newer
+for profiles that contain either transport.
+Unsupported transports
 block the affected assignment; do not silently substitute an adapter.
 Codex-led is the first pilot target, not an already validated runtime. Loading
 the Markdown from another lead does not establish adapter support.
@@ -122,9 +127,17 @@ are ambiguous and rejected. The wizard defaults delegates to `interface-default`
 - `inherit` keeps the host lead on the current session's effort and gives a
   delegate the [lead's captured effort](#lead-effort-inheritance).
 - `interface-default` uses the delegate interface's own setting. For Claude
-  CLI, omit the per-invocation effort option. Use `interface-default` to retain
+  CLI and Antigravity CLI, omit the per-invocation effort option. An Antigravity
+  model slug with an effort suffix pins that effort. Use a base model ID when
+  configuring Antigravity with `auto` or `inherit`, or a suffix matching the
+  resolved effort. Use `interface-default` to retain
   the behavior of older profiles that used `inherit` to omit an effort override.
 - `auto` selects Medium or High from the [sealed assignment scope](#opt-in-automatic-effort).
+
+For `cursor-cli`, set `reasoning` to `interface-default` and choose the effort
+in the exact model ID listed by `agent models`, for example an effort-qualified
+slug. Access still depends on the signed-in plan. Cursor's `auto` routing
+does not supply an exact model identity.
 
 Check support and acceptance of any concrete level. With `supported-control`,
 record unavailable runtime effort as unknown. With `runtime-attestation`, stop

@@ -16,8 +16,9 @@ invocation remains the supported fallback.
 
 - The MIT-licensed [skill package](../skills/agents-collab/SKILL.md)
   includes the profile wizard, workflow and optional backend helpers. The
-  verified workflow uses a Codex lead, with Claude CLI available as a review
-  transport. Other leads and adapters remain unvalidated. [License](../LICENSE) · [Installation](guide.md)
+  verified workflow uses a Codex lead, with Claude CLI and unreleased
+  packet-only Antigravity and Cursor CLI transports for reviewers. Other leads need
+  validation. [License](../LICENSE) · [Installation](guide.md)
 - The optional Rust backend records sealed packets, reviews and task state.
   The host owns dispatch, worker supervision, deadline enforcement and receipt
   reconciliation. Interface-accepted effort does not attest runtime effort,
@@ -48,6 +49,62 @@ the sealed source and High for broader assignments. Delegates can inherit the
 active lead's captured level or use `interface-default` to keep their interface's
 setting. The preview pairs the updated skill with the existing optional v0.1.1
 backend. [Migration and downloads](releases/v0.2.0-preview.1.md)
+
+### Unreleased Antigravity and Cursor reviewer transports
+
+Profiles can select packet-only reviewers through Antigravity and Cursor CLI.
+Antigravity review requires the CLI backend, and manual mode blocks it.
+The local backend source build is v0.1.2. A synthetic review pair using native
+Astra and Antigravity CLI 1.5.19 returned two passing terminal reviews on the
+same frozen packet. In a separate paired check, Antigravity returned an
+importable review and Cursor acknowledged the selected model and exact packet.
+Cursor's account quota blocked that turn, so the original paired record is
+unfinished. Offline checks cover Cursor's renderer and result import.
+Review quality, runtime reasoning and filesystem isolation remain unmeasured.
+
+Later checks with Antigravity CLI 1.5.20 found three problems, now repaired
+in source with offline regression tests.
+The CLI dropped 265,249 bytes of a 456,827-byte prompt and still reported
+success with a valid pass. A single end marker can't detect a dropped start
+or middle when the tail survives. Antigravity messages now carry numbered
+checkpoints after the sealed packet and between source files, plus the final
+end marker. Inside the packet and each file, witnesses are at most 32 KiB
+apart even when a single line is longer. Import refuses a result unless it
+echoes every one exactly once. Availability is sampled: a deletion entirely
+between two witnesses can go undetected, and the witnesses do not show that
+the reviewer understood the content. Hosts must block a packet that may
+exceed usable capacity.
+An Antigravity-only backend fixture with the same 0.1.2 version passed the old
+version probe, then rejected Cursor after host traces existed. `start` now
+checks a read-only capability probe for every external transport in the
+profile before creating state. agy also warned that `--mode plan` has no effect
+with slash commands disabled, so the arguments omit it and rely on the strict
+per-run tool policy and denials. A live agy 1.5.20 run on a 161,175-byte
+packet, before the checkpoints were added, acknowledged the strict policy and
+emitted no ignored-mode warning. The reviewer reported reading all six repair
+files in full and the end marker. That reading claim is its own report.
+A later live agy 1.5.20 follow-up used the first checkpoint revision on a
+172,309-byte packet with the strict settings. The reviewer echoed all nine
+witnesses, reported reading all six files and the full change map in full,
+and stderr stayed quiet. Review then found that this revision placed
+checkpoints only at line breaks, and the sealed packet renders the
+instructions and change map as one line. A lead reproduction removed 50,000
+bytes inside a 100,000-character instructions line, kept all seven
+witnesses, and import accepted the result. Checkpoints now split long lines
+at byte intervals. Offline tests cover single-line instructions and source.
+A live agy 1.5.20 run on a 179,976-byte packet then checked this revision with
+the strict settings. stderr stayed quiet, and the reviewer reported all six
+frozen files and the full change map visible and echoed all nine witnesses.
+Import accepted the result after its finding IDs were adapted. That review
+found that the documented manual procedure could still send an ordinary,
+unwitnessed packet to Antigravity. Antigravity review now requires CLI
+records. The procedure blocks a manual-mode assignment before any packet is
+written or `agy` runs, and manual `status` reports `antigravity-cli` as
+blocked. Other manual reviews stay available. Offline tests check the status
+output, the refused renderer and the procedure text. They do not observe a
+host following that procedure.
+[Antigravity profile setup](guide.md#add-an-antigravity-reviewer) ·
+[Cursor profile setup](guide.md#add-a-cursor-reviewer)
 
 ### v0.1.1 release
 
@@ -89,6 +146,18 @@ Published archives matched their checksums. [Release checks](verification-histor
 
 - [x] Publish and verify the [experimental skill and optional CLI](releases/v0.1.1.md).
 - [x] Implement and package the [effort policy preview](releases/v0.2.0-preview.1.md).
+- [x] Verify the unreleased [Antigravity reviewer transport](#unreleased-antigravity-and-cursor-reviewer-transports)
+  alongside a native reviewer on the same sealed packet.
+- [ ] Finish the live Cursor reviewer check when account usage is available.
+- [x] Check the strict policy, `--mode` removal and end marker of the
+  [transport repairs](#unreleased-antigravity-and-cursor-reviewer-transports)
+  in a live agy 1.5.20 run.
+- [x] Check the first, line-based position checkpoints in a live agy 1.5.20
+  follow-up.
+- [x] Rerun a live Antigravity review with a rebuilt backend to check the
+  byte-interval position checkpoints.
+- [x] Block manual-mode Antigravity review in the canonical procedure and
+  status output.
 - [x] Run the [initial routing gate](../evals/automatic-routing/2026-11-09/report.md).
   The gate failed, so all 36 planned comparison runs stayed unstarted.
 - [ ] Reconcile current source and prior exploratory exposure before freezing and

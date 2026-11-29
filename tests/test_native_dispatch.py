@@ -190,6 +190,85 @@ class NativeDispatchEngineTests(unittest.TestCase):
                 self.assertIn(context['packet'],result['message']);self.assertIn(context['artifact'],result['message'])
                 self.assertNotIn('workflow',result);self.assertEqual(before,inventory(self.root))
 
+    def test_antigravity_renderer_uses_frozen_packet_and_read_only_argv(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["reviewer"] = {
+            "model": "gemini-example", "transport": "antigravity-cli", "reasoning": "auto",
+        }
+        self.profile.write_text(json.dumps(profile))
+        record, context, output, _ = self.prepared("reviewer")
+        before = inventory(self.root)
+        code, out, err = self.invoke("agy-dispatch", "--record", record, "--assignment", "job-1")
+        self.assertEqual(code, 0, err)
+        dispatch = json.loads(out)
+        self.assertEqual(dispatch["packet"], context["packet"])
+        self.assertEqual(dispatch["artifact"], context["artifact"])
+        self.assertIn("immutable original source", dispatch["message"])
+        self.assertNotIn(dispatch["message"], dispatch["argv"])
+        self.assertEqual(dispatch["argv"][:5], [
+            "agy", "--input-format", "stream-json", "--output-format", "stream-json",
+        ])
+        self.assertEqual(dispatch["argv"][-2:], ["--effort", "medium"])
+        settings = json.loads(dispatch["argv"][dispatch["argv"].index("--settings") + 1])
+        self.assertEqual(settings["toolPermission"], "strict")
+        self.assertIn("write_file(*)", settings["permissions"]["deny"])
+        self.assertEqual(dispatch["dispatch"], "none")
+        self.assertFalse((output.parent / "result.json").exists())
+        self.assertEqual(inventory(self.root), before)
+
+    def test_antigravity_reviewer_cannot_be_selected_as_writer(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["writer"].update(transport="antigravity-cli")
+        self.profile.write_text(json.dumps(profile))
+        code, out, err = self.invoke(
+            "start", "--repository", str(self.repo), "--project", "fixture",
+            "--task", "agy-writer", "--writer", "writer", "--reviewer", "reviewer",
+            "--scope", "source.txt", "--criterion", "C1=Check", "--boundary", "Local review",
+        )
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("only for reviewers", err)
+        self.assertFalse((self.root / "records" / "fixture").exists())
+
+    def test_cursor_dispatch_and_offline_result_import(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["reviewer"] = {
+            "model": "grok-example-medium", "transport": "cursor-cli",
+            "reasoning": "interface-default",
+        }
+        self.profile.write_text(json.dumps(profile))
+        record, context, output, _ = self.prepared("reviewer")
+        before = inventory(self.root)
+        code, out, err = self.invoke("cursor-dispatch", "--record", record, "--assignment", "job-1")
+        self.assertEqual(code, 0, err)
+        dispatch = json.loads(out)
+        self.assertEqual((dispatch["packet"], dispatch["artifact"]), (context["packet"], context["artifact"]))
+        self.assertEqual(dispatch["argv"], [
+            "agent", "--print", "--trust", "--mode", "ask", "--sandbox", "enabled",
+            "--model", "grok-example-medium", "--output-format", "stream-json",
+        ])
+        self.assertEqual(dispatch["workspace_config"]["permissions"]["allow"], [])
+        self.assertIn("Shell(*)", dispatch["workspace_config"]["permissions"]["deny"])
+        self.assertIn("Write(**)", dispatch["workspace_config"]["permissions"]["deny"])
+        self.assertIn("immutable original source\n", dispatch["message"])
+        self.assertTrue(dispatch["message"].endswith("\nEnd of frozen collaboration context."))
+        self.assertEqual(inventory(self.root), before)
+
+        result = dispatch["final_output"]["template"]
+        result.update(verdict="pass", limits="Offline fixture", fresh_session="Synthetic session",
+                      automatic_context="None", tool_boundary="Review only")
+        result["verification"][0]["description"] = "Read the synthetic case"
+        result_file = output.parent / "result.json"
+        result_file.write_text(json.dumps(result))
+        code, _, err = self.invoke(
+            "observe", "--record", record, "--assignment", "job-1", "--state", "completed",
+            "--invocation", "synthetic-cursor-session", "--interface-model", "grok-example-medium",
+            "--exit-code", "0", "--boundary-observations", "Synthetic terminal envelope",
+        )
+        self.assertEqual(code, 0, err)
+        code, out, err = self.invoke("import-review", "--record", record, "--input", str(result_file))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(json.loads(out)["valid_review"])
+
     def test_real_auto_intent_records_medium_and_requires_matching_interface_receipt(self):
         profile = json.loads(self.profile.read_text())
         profile['agents']['reviewer']['reasoning'] = 'auto'

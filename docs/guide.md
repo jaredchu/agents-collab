@@ -126,7 +126,8 @@ Adjust the path if you installed the skill elsewhere. The wizard:
   and for a delegate its exact model ID and transport (`codex-native` or
   `claude-cli`);
 - asks how many independent reviewers to configure (zero or more), with the same
-  details for each;
+  details for each and the additional `antigravity-cli` and `cursor-cli`
+  transports;
 - offers `interface-default`, `inherit`, `auto`, common named levels, and custom
   lowercase levels for each delegate. The wizard checks the profile structure.
   Model and interface support are checked before dispatch;
@@ -256,6 +257,56 @@ Notes on the fields that cause the most confusion:
 
 The full contract is in
 [`references/configuration.md`](../skills/agents-collab/references/configuration.md).
+
+### Add an Antigravity reviewer
+
+With an authenticated Antigravity CLI, check `agy models` for accessible model
+slugs. In an existing profile, add an `agents` entry and an explicit
+`review.recipes` entry that references your existing independent reviewer.
+For example, an account with Gemini 4 Hydrogen (High) can add these entries:
+
+```json
+{
+  "agents": {
+    "hydrogen": {
+      "model": "gemini-4-hydrogen-high",
+      "transport": "antigravity-cli",
+      "reasoning": "interface-default"
+    }
+  },
+  "review": {
+    "recipes": {
+      "two-reviewers": ["astra", "hydrogen"]
+    }
+  }
+}
+```
+
+Merge these entries into your existing fields and use the reviewer name
+already in your profile. For example, ask “Use Agents Collab and the
+`two-reviewers` recipe to review this change.” If the optional backend is
+enabled, use Agents Collab CLI 0.1.2 or newer. This transport reviews the
+frozen packet from an empty private workspace. See the
+[Antigravity review procedure](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review).
+
+### Add a Cursor reviewer
+
+Use `agent models` to select an exact ID and `agent about` to check account
+access. Add an agent entry like this to an existing profile:
+
+```json
+"cursor-reviewer": {
+  "model": "grok-4.7-medium",
+  "transport": "cursor-cli",
+  "reasoning": "interface-default"
+}
+```
+
+For an explicit comparison, add a recipe such as
+`"two-cli-reviewers": ["hydrogen", "cursor-reviewer"]` to `review.recipes`.
+Use a compatible CLI 0.1.2 build or newer if the backend is enabled.
+The [Cursor review procedure](../skills/agents-collab/references/review-protocol.md#fresh-cursor-cli-review)
+describes packet delivery, temporary workspace controls and terminal receipts.
 
 ## 3. Validate the structure
 

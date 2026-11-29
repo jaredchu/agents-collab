@@ -354,7 +354,12 @@ fn validate_task(t: &TaskSpec, p: &Profile) -> Result<()> {
             "invalid requirement category"
         );
     }
-    p.agent(&t.writer)?;
+    let writer = p.agent(&t.writer)?;
+    ensure!(
+        !profile::REVIEW_ONLY_TRANSPORTS.contains(&writer.transport.as_str()),
+        "{} is available only for reviewers",
+        writer.transport
+    );
     list_unique(&t.editable_scope, "writer scope")?;
     for x in &t.editable_scope {
         relative(x)?;

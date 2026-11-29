@@ -1,0 +1,412 @@
+"""Transport repairs: Antigravity position witnesses, capability probe and argv. Offline, synthetic only."""
+import argparse
+import contextlib
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPTS = REPO / 'skills/agents-collab/scripts'
+sys.path.insert(0, str(SCRIPTS))
+import backend
+
+WITNESS_LINE = re.compile(r'^(?:Agents-Collab-Checkpoint (\d+)|Agents-Collab-End-Marker): '
+                          r'(agy-(?:cp|end)-[0-9a-f]{32})$', re.M)
+# The exact bytes inserted for each checkpoint: an added break, the checkpoint line and its break.
+CHECKPOINT_FRAME = re.compile(r'\nAgents-Collab-Checkpoint \d+: agy-cp-[0-9a-f]{32}\n')
+TAIL = b'last file\ntail end\n'
+
+
+class AntigravityMarkerTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        (self.root / 'objects').mkdir()
+        self.engine = backend.Backend.__new__(backend.Backend)
+        self.engine.record = self.engine.host = self.root
+        self.engine.call = mock.Mock(return_value={'integrity': 'verified'})
+        self.engine.mutation = mock.Mock(return_value={'result': {'validation': 'valid_structure_only'}})
+        self.engine.workflow = self.root / 'workflow.json'
+        self.engine.workflow_data = {'steps': []}
+        # 72,000 bytes of short lines: more than two checkpoint spans, so two interior checkpoints.
+        large = ''.join(f'line {i:05d} ' + 'y' * 60 + '\n' for i in range(1000)).encode()
+        self.use('Neutral review', [('source.txt', ('frozen head\n' + 'x' * 2000 + '\nfrozen tail\n').encode()),
+                                    ('large.txt', large), ('tail.txt', TAIL)])
+
+    def store(self, value):
+        raw = backend.encoded(value) if isinstance(value, dict) else value
+        key = backend.safe.digest(raw)
+        (self.root / 'objects' / key).write_bytes(raw)
+        return key
+
+    def use(self, instructions, files):
+        """Register a synthetic sealed packet and artifact for the one Antigravity assignment."""
+        self.artifact = self.store({'entries': [{'path': path, 'kind': 'file', 'object': self.store(raw)}
+                                                for path, raw in files]})
+        packet = {'purpose': 'review', 'artifact': self.artifact, 'instructions': instructions}
+        self.packet = self.store({'packet': packet})
+        self.state = {'state': 'active', 'current_artifact': self.artifact,
+                      'packets': [{'id': self.packet, 'spec': packet}],
+                      'assignments': [{'spec': {'id': 'review-1', 'packet': self.packet, 'role': 'reviewer',
+                                                'output_destination': str(self.root / 'result.json')},
+                                       'state': 'launching', 'observations': [{'receipt': {'invocation': None}}],
+                                       'requested': {'transport': 'antigravity-cli', 'model': 'gemini-example',
+                                                     'reasoning': 'medium'}}]}
+
+    def frozen_text(self, message):
+        return message[message.index('# Frozen collaboration context'):message.rindex(backend.AGY_END_LABEL)]
+
+    def assert_exact_and_bounded(self, message):
+        """Removing the inserted frames restores the exact bytes; witnesses are never far apart."""
+        frozen = self.frozen_text(message)
+        expected = backend.render_context(self.engine, self.packet, self.artifact)
+        self.assertEqual(CHECKPOINT_FRAME.sub('', frozen).encode('utf-8'), expected)
+        # Each run between witnesses holds at most one span plus a short section header.
+        for segment in CHECKPOINT_FRAME.split(frozen):
+            self.assertLessEqual(len(segment.encode('utf-8')), backend.AGY_CHECKPOINT_SPAN + 200)
+        for echo in self.visible_echoes(message):
+            self.assertEqual(message.count(echo.split(': ')[1]), 1)
+
+    def dispatch(self):
+        return backend.render_dispatch(self.engine, argparse.Namespace(assignment='review-1'),
+                                       self.state, 'antigravity-cli')
+
+    def review(self, *entries, findings=()):
+        """Review whose verification holds the given descriptions (or complete entry dicts)."""
+        result = self.dispatch()['final_output']['template']
+        result.update(verdict='pass', limits='Synthetic', fresh_session='Synthetic',
+                      automatic_context='None', tool_boundary='None', findings=list(findings))
+        result['verification'] = [e if isinstance(e, dict) else
+                                  {'category': 'verified_observation', 'description': e, 'object': self.artifact}
+                                  for e in entries]
+        return json.dumps(result).encode()
+
+    @staticmethod
+    def visible_echoes(message):
+        """What a faithful reviewer would echo from the witness lines it can see."""
+        return [f'Checkpoint {number}: {value}' if number else 'End marker: ' + value
+                for number, value in WITNESS_LINE.findall(message)]
+
+    def import_review(self, raw):
+        path = self.root / 'candidate.json'
+        path.write_bytes(raw)
+        args = argparse.Namespace(command='import-review', input=str(path))
+        return backend.run_bound(self.engine, args, self.state)
+
+    def assert_refused(self, reason, raw):
+        with self.assertRaisesRegex(ValueError, reason) as caught:
+            self.import_review(raw)
+        kept = Path(str(caught.exception).split('preserved at ')[1].split(';')[0])
+        self.assertEqual(kept.read_bytes(), raw)
+        self.assertEqual(json.loads(self.engine.workflow.read_text())['rejected_original']['path'], str(kept))
+
+    def test_marker_follows_all_frozen_source_and_argv_drops_plan_mode(self):
+        result = self.dispatch()
+        message, argv = result['message'], result['argv']
+        marker, = backend.AGY_MARKER_RE.findall(message)
+        self.assertTrue(message.endswith(backend.AGY_END_LABEL + marker + '\n'))
+        self.assertGreater(message.index(marker), message.index('tail end'))
+        self.assertEqual(marker, self.dispatch()['message'][-41:-1])  # deterministic
+        self.assertEqual(result['message'], self.dispatch()['message'])
+        self.assertNotIn('--mode', argv)
+        self.assertIn('--disable-slash-commands', argv)
+        settings = json.loads(argv[argv.index('--settings') + 1])
+        self.assertEqual(settings['toolPermission'], 'strict')
+        self.assertIn('read_file(*)', settings['permissions']['deny'])
+
+    def test_checkpoints_sit_beside_their_content_and_strip_to_exact_context(self):
+        message = self.dispatch()['message']
+        start = message.index('# Frozen collaboration context')
+        head, frozen = message[:start], message[start:message.rindex(backend.AGY_END_LABEL)]
+        # Instructions give only the count; no value is listed before the frozen source.
+        self.assertIn('5 checkpoint lines, numbered 1 to 5', head)
+        self.assertNotRegex(head, r'agy-(?:cp|end)-[0-9a-f]')
+        lines = {int(n): message.index(f'{backend.AGY_CHECKPOINT_LABEL}{n}: ')
+                 for n, _ in WITNESS_LINE.findall(message) if n}
+        self.assertEqual(sorted(lines), [1, 2, 3, 4, 5])
+        header = {name: message.index(f'--- Frozen source "{name}"') for name in ('source.txt', 'large.txt', 'tail.txt')}
+        self.assertLess(message.index('"instructions": "Neutral review"'), lines[1])
+        self.assertLess(lines[1], header['source.txt'])
+        self.assertLess(message.index('frozen tail'), lines[2])
+        self.assertLess(lines[2], header['large.txt'])
+        # Short lines: each interior checkpoint follows the last line break within 32 KiB.
+        self.assertLess(message.index('line 00454'), lines[3])  # bytes 32,760 of large.txt
+        self.assertLess(lines[3], message.index('line 00455'))
+        self.assertLess(message.index('line 00909'), lines[4])  # bytes 65,520
+        self.assertLess(lines[4], message.index('line 00910'))
+        self.assertLess(message.index('line 00999'), lines[5])
+        self.assertLess(lines[5], header['tail.txt'])
+        self.assertNotIn('Agents-Collab-Checkpoint', CHECKPOINT_FRAME.sub('', frozen))
+        self.assert_exact_and_bounded(message)
+
+    def test_cut_points_are_bounded_utf8_safe_and_prefer_line_breaks(self):
+        span = backend.AGY_CHECKPOINT_SPAN
+        self.assertEqual(backend.agy_cut_points(b'x' * span), [])
+        self.assertEqual(backend.agy_cut_points(b'x' * (span + 1)), [span])
+        self.assertEqual(backend.agy_cut_points(b'x' * 20000 + b'\n' + b'y' * 30000), [20001])
+        # A line break only in the first half of the window does not stretch the interval.
+        self.assertEqual(backend.agy_cut_points(b'x' * 1000 + b'\n' + b'y' * 60000), [span])
+        # Three-byte characters: each limit falls inside a character and moves back to its start.
+        euro = ('€' * 40000).encode()
+        cuts = backend.agy_cut_points(euro)
+        self.assertEqual(cuts, [32766, 65532, 98298])
+        for begin, end in zip([0] + cuts, cuts + [len(euro)]):
+            self.assertLessEqual(end - begin, span)
+            euro[begin:end].decode('utf-8')
+
+    def test_single_line_sealed_instructions_are_witnessed_and_restore_exactly(self):
+        # Lead reproduction shape: one 100,100-character instructions line, multibyte, no hard breaks.
+        instructions = 'Review é€\U0001F600 ' * 9100
+        self.use(instructions, [('tail.txt', TAIL)])
+        packet_bytes = (self.root / 'objects' / self.packet).read_bytes()  # the rendered packet section
+        self.assertEqual(backend.context_sections(self.engine, self.packet, self.artifact)[0][1], packet_bytes)
+        line, = [row for row in packet_bytes.split(b'\n') if b'"instructions"' in row]
+        self.assertGreaterEqual(len(line), 64 * 1024)
+        cuts = backend.agy_cut_points(packet_bytes)
+        self.assertGreaterEqual(len(cuts), 4)
+        self.assertTrue(all(packet_bytes[cut - 1:cut] != b'\n' for cut in cuts))  # all mid-line
+        message = self.dispatch()['message']
+        self.assert_exact_and_bounded(message)
+        before_source = message[:message.index('--- Frozen source "tail.txt"')]
+        self.assertEqual(len([n for n, _ in WITNESS_LINE.findall(before_source) if n]), len(cuts) + 1)
+        # Remove 50,000 characters from the middle of the instructions line; the tail survives.
+        begin = message.index('"instructions": "') + 30000
+        visible = message[:begin] + message[begin + 50000:]
+        echoes = self.visible_echoes(visible)
+        self.assertTrue(visible.endswith(backend.AGY_END_LABEL + echoes[-1].split(': ')[1] + '\n'))
+        self.assertIn('tail end', visible)
+        self.assertLess(len(echoes), len(self.visible_echoes(message)))
+        self.assert_refused(r'lacks position witness (?:Checkpoint \d+, )*Checkpoint \d+;', self.review(*echoes))
+        self.engine.mutation.assert_not_called()
+
+    def test_single_line_source_is_witnessed_and_restores_exactly(self):
+        euro = ('€' * 40000).encode()  # 120,000 bytes, one line, no line break at all
+        self.use('Neutral review', [('long.txt', euro), ('tail.txt', TAIL)])
+        message = self.dispatch()['message']
+        self.assert_exact_and_bounded(message)
+        echoes = self.visible_echoes(message)
+        # 1 after the packet, 2-4 inside long.txt, 5 after long.txt, then the end marker.
+        self.assertEqual(len(echoes), 6)
+        long_start = message.index('€')
+        long_end = message.index('--- Frozen source "tail.txt"')
+        inside = [int(n) for n, _ in WITNESS_LINE.findall(message[long_start:long_end]) if n]
+        self.assertEqual(inside, [2, 3, 4, 5])
+        # Drop about 44,600 bytes from inside the line, across checkpoints 2 and 3; the tail survives.
+        visible = message[:long_start + 8000] + message[long_start + 23000:]
+        echoes = self.visible_echoes(visible)
+        self.assertTrue(visible.endswith(backend.AGY_END_LABEL + echoes[-1].split(': ')[1] + '\n'))
+        self.assertIn('tail end', visible)
+        self.assert_refused('lacks position witness Checkpoint 2, Checkpoint 3;', self.review(*echoes))
+        self.engine.mutation.assert_not_called()
+
+    def test_valid_witnesses_import_and_missing_wrong_or_repeated_refuse(self):
+        echoes = self.visible_echoes(self.dispatch()['message'])
+        self.assertEqual(len(echoes), 6)
+        # Marker-like text quoted outside the verification array is not a witness entry.
+        quoted = {'id': 'review-1-note', 'location': 'backend.py', 'scenario': 'Quotes agy-end-' + '0' * 32,
+                  'evidence': 'Also agy-cp-' + '1' * 32, 'uncertainty': 'Low', 'recommendation': 'None',
+                  'material': False}
+        self.assertTrue(self.import_review(self.review('Read all sections', *echoes,
+                                                       findings=[quoted]))['valid_review'])
+        self.assertEqual(self.engine.mutation.call_count, 1)
+        self.engine.mutation.reset_mock()
+        marker = echoes[-1].split(': ')[1]
+        wrong = next(m for m in ('agy-end-' + '0' * 32, 'agy-end-' + '1' * 32) if m != marker)
+        wrong_category = {'category': 'reviewer_opinion', 'description': echoes[0], 'object': self.artifact}
+        cases = {'lacks position witness End marker;': self.review(*echoes[:-1]),
+                 'lacks position witness Checkpoint 3;': self.review(*echoes[:2], *echoes[3:]),
+                 'lacks position witness Checkpoint 1, .*End marker': self.review('Read the packet'),
+                 'wrong or malformed position witness': self.review(*echoes[:-1], 'End marker: ' + wrong),
+                 r'entry: \["Checkpoint 1: agy-cp-[0-9a-f]{32}\."\]': self.review(echoes[0] + '.', *echoes[1:]),
+                 'wrong or malformed position witness entry: .*Again': self.review(*echoes, 'Again ' + marker),
+                 'category verified_observation': self.review(wrong_category, *echoes[1:]),
+                 'repeats position witness Checkpoint 1;': self.review(*echoes, echoes[0]),
+                 'no verification array': json.dumps({'assignment': 'review-1', 'verification': 'none'}).encode(),
+                 'not strict JSON': b'{"assignment":"review-1","assignment":"review-1"}'}
+        for reason, raw in cases.items():
+            with self.subTest(reason=reason):
+                self.assert_refused(reason, raw)
+        self.engine.mutation.assert_not_called()
+
+    def test_dropped_start_or_middle_with_tail_retained_refuses(self):
+        message = self.dispatch()['message']
+        frozen = message.index('# Frozen collaboration context')
+
+        def line(number):
+            return message.index(f'{backend.AGY_CHECKPOINT_LABEL}{number}: ')
+        drops = {'Checkpoint 1': (frozen, line(2)),  # packet start through checkpoint 1
+                 'Checkpoint 3': (message.index('line 00200'), message.index('line 00500'))}
+        for missing, (begin, end) in drops.items():
+            with self.subTest(missing=missing):
+                visible = message[:begin] + message[end:]
+                echoes = self.visible_echoes(visible)
+                # The tail survives, so a single end marker would have passed.
+                self.assertTrue(visible.endswith(backend.AGY_END_LABEL + echoes[-1].split(': ')[1] + '\n'))
+                self.assertEqual(len(echoes), 5)
+                self.assert_refused(f'lacks position witness {missing};', self.review(*echoes))
+        self.engine.mutation.assert_not_called()
+
+    def test_other_transports_keep_existing_import_and_message(self):
+        self.state['assignments'][0]['requested']['transport'] = 'claude-cli'
+        message = backend.render_dispatch(self.engine, argparse.Namespace(assignment='review-1'),
+                                          self.state, 'claude-cli')['message']
+        self.assertNotIn(backend.AGY_END_LABEL, message)
+        self.assertNotIn(backend.AGY_CHECKPOINT_LABEL, message)
+        self.assertTrue(self.import_review(b'{"assignment":"review-1"}')['valid_review'])
+        self.engine.mutation.assert_called_once()
+
+
+FAKE = """#!/bin/sh
+echo "$*" >> '{log}'
+if [ "$1 $2" = "backend capabilities" ]; then
+{capabilities}
+fi
+echo '{{"schema_version":1,"ok":true,"data":{{"revision":0,"result":{{}}}}}}'
+"""
+OLD = ('echo \'{"schema_version":1,"ok":false,"error":{"kind":"operation_rejected",'
+       '"message":"--record required"}}\'; exit 1')
+
+
+def caps(*transports):
+    data = {'capabilities': 1, 'version': '0.1.2', 'transports': list(transports), 'writes': False}
+    return "echo '" + json.dumps({'schema_version': 1, 'ok': True, 'data': data}) + "'; exit 0"
+
+
+class CapabilityProbeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.repo = self.root / 'repo'
+        self.repo.mkdir()
+        subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
+        (self.repo / 'source.txt').write_text('source\n')
+        subprocess.run(['git', '-C', str(self.repo), 'add', '.'], check=True)
+        subprocess.run(['git', '-C', str(self.repo), '-c', 'user.name=Fixture', '-c',
+                        'user.email=fixture@example.invalid', 'commit', '-qm', 'base'], check=True)
+        (self.root / 'records').mkdir()
+        self.log = self.root / 'calls.log'
+        self.binary = self.root / 'fake-cli'
+        self.config = self.root / 'backend.json'
+        self.config.write_text(json.dumps({'version': 1, 'mode': 'cli', 'binary': str(self.binary)}))
+        self.profile = self.root / 'profile.json'
+
+    def run_start(self, capabilities, reviewers, task):
+        self.binary.write_text(FAKE.format(log=self.log, capabilities=capabilities))
+        self.binary.chmod(0o755)
+        self.log.write_text('')
+        p = json.loads((SCRIPTS.parent / 'examples/profile.example.json').read_text())
+        p['records_root'] = str(self.root / 'records')
+        p['agents']['writer'] = {'model': 'synthetic', 'transport': 'codex-native', 'reasoning': 'medium'}
+        p['agents'].update(reviewers)
+        p['review']['candidates'] = ['reviewer']
+        self.profile.write_text(json.dumps(p))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = backend.main(['--config', str(self.config), '--profile', str(self.profile), 'start',
+                                 '--repository', str(self.repo), '--project', 'fixture', '--task', task,
+                                 '--writer', 'writer', '--reviewer', 'reviewer', '--scope', 'source.txt',
+                                 '--criterion', 'C1=Check', '--boundary', 'Offline'])
+        return code, err.getvalue(), self.log.read_text()
+
+    EXTERNAL = {'reviewer': {'model': 'gemini-example', 'transport': 'antigravity-cli', 'reasoning': 'medium'},
+                'second': {'model': 'cursor-example', 'transport': 'cursor-cli', 'reasoning': 'interface-default'}}
+
+    def test_missing_transport_or_probe_fails_before_any_state(self):
+        for name, capabilities in (('same-version-agy-only',
+                                    caps('host', 'codex-native', 'claude-cli', 'antigravity-cli')),
+                                   ('old-binary', OLD), ('unsuitable', "echo 'agents-collab 0.1.2'; exit 0")):
+            with self.subTest(name=name):
+                code, err, calls = self.run_start(capabilities, self.EXTERNAL, name)
+                self.assertEqual(code, 1)
+                self.assertIn('cursor-cli', err)
+                self.assertIn('Rebuild', err)
+                self.assertNotIn('task create', calls)
+                self.assertEqual(list((self.root / 'records').iterdir()), [])
+
+    def test_supported_backends_proceed(self):
+        everything = caps('host', 'codex-native', 'claude-cli', 'antigravity-cli', 'cursor-cli')
+        code, err, calls = self.run_start(everything, self.EXTERNAL, 'full')
+        self.assertEqual(code, 0, err)
+        self.assertIn('task create', calls)
+        native = {'reviewer': {'model': 'synthetic', 'transport': 'codex-native', 'reasoning': 'medium'}}
+        code, err, calls = self.run_start(OLD, native, 'previous-profile')
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('capabilities', calls)
+        self.assertIn('task create', calls)
+
+
+PROTOCOL = SCRIPTS.parent / 'references/review-protocol.md'
+
+
+class ManualAntigravityBlockTests(unittest.TestCase):
+    """Manual mode has no witness renderer or import gate, so it must block Antigravity review.
+
+    These check the status entry point, the refused CLI renderer and the canonical procedure text.
+    They do not observe a host following the procedure.
+    """
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.config = self.root / 'absent-backend.json'  # absent selector: manual mode
+
+    def invoke(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = backend.main(['--config', str(self.config), *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_manual_status_blocks_antigravity_only_without_writes(self):
+        code, out, err = self.invoke('status')
+        self.assertEqual(code, 0, err)
+        status = json.loads(out)
+        self.assertEqual(status['mode'], 'manual')
+        self.assertEqual(status['blocked_transports'], ['antigravity-cli'])
+        self.assertIn('settings are absent', status['next_action'])
+        self.assertIn('antigravity-cli', status['next_action'])
+        self.assertIn('before writing its packet or invoking agy', status['next_action'])
+        for kept in ('codex-native', 'claude-cli', 'cursor-cli'):
+            self.assertNotIn(kept, status['blocked_transports'])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_manual_mode_refuses_the_antigravity_renderer_before_any_write(self):
+        code, out, err = self.invoke('agy-dispatch', '--record', str(self.root / 'record'),
+                                     '--assignment', 'review-1')
+        self.assertEqual((code, out), (1, ''))
+        error = json.loads(err)
+        self.assertIn('manual mode', error['error'])
+        self.assertEqual(error['fallback'], 'none')
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_procedure_blocks_manual_antigravity_at_its_first_action(self):
+        text = PROTOCOL.read_text()
+        agy = text[text.index('### Fresh Antigravity CLI review'):text.index('### Fresh Cursor CLI review')]
+        steps = re.split(r'\n(?=\d+\. )', agy)
+        first = ' '.join(steps[1].split())
+        self.assertTrue(first.startswith('1. **Require CLI records first.**'))
+        for required in ('agy-dispatch', 'import-review', 'mode: manual', 'blocked_transports',
+                         'before writing its packet or invoking `agy`'):
+            self.assertIn(required, first)
+        self.assertLess(agy.index('mode: manual'), agy.index('agy --help'))
+        # No later text suggests an unwitnessed manual packet can be sent or imported.
+        rest = ' '.join(''.join(steps[2:]).split())
+        self.assertNotRegex(rest, r'(?i)manual')
+        self.assertEqual([s.split('.', 1)[0] for s in steps[1:]], ['1', '2', '3', '4', '5', '6'])
+        # Manual Claude CLI and Cursor reviews remain documented.
+        claude = text[text.index('### Fresh Claude CLI review'):text.index('### Fresh Antigravity CLI review')]
+        cursor = text[text.index('### Fresh Cursor CLI review'):text.index('## Claude CLI writer')]
+        self.assertIn('manual output contract', ' '.join(claude.split()))
+        self.assertIn('In manual mode use a fresh private directory', ' '.join(cursor.split()))
+
+
+if __name__ == '__main__':
+    unittest.main()
