@@ -257,6 +257,8 @@ Notes on the fields that cause the most confusion:
 
 The full contract is in
 [`references/configuration.md`](../skills/agents-collab/references/configuration.md).
+Use the [model reference](model-reference.md) to compare published capabilities
+and decide which eligible models to evaluate for each role.
 
 ### Add an Antigravity reviewer
 
