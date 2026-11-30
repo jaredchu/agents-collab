@@ -7,17 +7,36 @@ on the active interface and account. Provider specifications checked on
 
 ## Models and roles
 
-The last column suggests roles to evaluate with an eligible transport. Profile
-entries and task requirements determine the actual assignments.
+The capabilities column describes the named provider API. For a task in
+Agents Collab, check the [transport's supported inputs and tools](#agents-collab-transport-capabilities)
+before choosing a model. Profile entries and task requirements determine the
+actual assignments.
 
-| Model | Published specification and focus | Role to evaluate in Agents Collab |
+| Model | Published specification and focus | Published capabilities | Role to evaluate in Agents Collab |
+| --- | --- | --- | --- |
+| GPT-6.2 Sol | OpenAI API has a 1,050,000-token context window and a 128,000-token output limit. OpenAI positions Sol for everyday coding and workflows. [Model selection](https://developers.openai.com/api/docs/guides/model-selection) | Text and image input, text output, function calling and structured outputs. The Responses API can pass PDF text and page images to image-capable models. [Sol specification](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [OpenAI file inputs](https://developers.openai.com/api/docs/guides/file-inputs#how-it-works) | Lead an ordinary implementation or integration task when the host uses Sol. Use a fresh reviewer when independent review is required. |
+| GPT-6.2 Astra | OpenAI API has a 1,050,000-token context window and a 128,000-token output limit. OpenAI positions Astra for demanding engineering and analysis. [Model selection](https://developers.openai.com/api/docs/guides/model-selection) | Text and image input, text output, function calling and structured outputs. The Responses API can pass PDF text and page images. [Astra specification](https://developers.openai.com/api/docs/models/gpt-6.2-astra) · [OpenAI file inputs](https://developers.openai.com/api/docs/guides/file-inputs#how-it-works) | Review cross-file behavior, regression risks and interacting constraints using native delegation when available. |
+| Claude Opus 5.5 | Claude API has a 1M-token context window and a 128K-token standard output limit. Anthropic highlights long-running coding and large refactors. [Claude Platform specification](https://platform.claude.com/docs/en/models/opus-5-5/overview) | Text and image input, text output, PDF processing and tool use in the Claude API. [Claude models](https://platform.claude.com/docs/en/models/overview#latest-models) · [PDF support](https://platform.claude.com/docs/en/build-with-claude/pdf-support#supported-platforms-and-models) | Implement or repair substantial changes through Claude CLI, then assign independent review separately. |
+| Claude Fable 5.2 | Claude API has a 1M-token context window and a 128K-token standard output limit. Anthropic lists long-running research and finished documents among its uses. [Claude Platform specification](https://platform.claude.com/docs/en/models/fable-5-2/overview) | Text and image input, text output, PDF processing and tool use in the Claude API. [Claude models](https://platform.claude.com/docs/en/models/overview#latest-models) · [PDF support](https://platform.claude.com/docs/en/build-with-claude/pdf-support#supported-platforms-and-models) | Evaluate for demanding synthesis or prose where house style matters. Grade factual accuracy, voice and editing effort on representative samples. |
+| Gemini 4 Neon | Google documents a shared 1,048,576-token context for input and output and thinking levels from Low through XHigh. [Google Cloud specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon) | Text output and input for text, images, audio, video, PDFs, and supported Office and OpenDocument files. The Google API supports native video understanding, including video with audio, plus function calling and structured output. [Neon modalities and tools](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon) | Add a packet-only second opinion through Antigravity. Verify the packet fits the interface and the result passes the import checks. |
+| Grok 4.7 | Cursor lists a 256K standard context and a 500K long-context option. Cursor Plus uses the 256K variant at fixed Medium and standard speed, with shared included usage across Cursor and Grok. [Cursor model specification](https://cursor.com/docs/models/grok-4-7) · [Plan and usage details](https://cursor.com/docs/models-and-pricing#included-usage) | The xAI API supports text and image input, text output, function calling and structured outputs. [Grok specification](https://docs.x.ai/developers/models/grok-4.7) | Evaluate as an explicit packet-only reviewer for a bounded change. Use the account's exact available model ID and `interface-default` reasoning for `cursor-cli`. |
+
+## Agents Collab transport capabilities
+
+Delegated handoffs carry instructions and UTF-8 source text. The workflow has
+no attachment field for images, audio, video or binary documents. A transcript
+or other text extract can travel in the packet, with its source and limitations
+recorded. For authorized supporting files inspected outside the packet, record
+their revisions or hashes in the review evidence. CLI-backed reviews prompt
+for JSON in the terminal reply and validate it in Agents Collab after delivery.
+
+| Configured transport | Roles | Inputs and tools available to the assignment |
 | --- | --- | --- |
-| GPT-6.2 Sol | OpenAI API has a 1,050,000-token context window and a 128,000-token output limit. OpenAI positions Sol for everyday coding and workflows. [Model documentation](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Model selection](https://developers.openai.com/api/docs/guides/model-selection) | Lead an ordinary implementation or integration task when the host uses Sol. Use a fresh reviewer when independent review is required. |
-| GPT-6.2 Astra | OpenAI API has a 1,050,000-token context window and a 128,000-token output limit. OpenAI positions Astra for demanding engineering and analysis. [Model documentation](https://developers.openai.com/api/docs/models/gpt-6.2-astra) · [Model selection](https://developers.openai.com/api/docs/guides/model-selection) | Review cross-file behavior, regression risks and interacting constraints using native delegation when available. |
-| Claude Opus 5.5 | Claude API has a 1M-token context window and a 128K-token standard output limit. Anthropic highlights long-running coding and large refactors. [Claude Platform specification](https://platform.claude.com/docs/en/models/opus-5-5/overview) | Implement or repair substantial changes through Claude CLI, then assign independent review separately. |
-| Claude Fable 5.2 | Claude API has a 1M-token context window and a 128K-token standard output limit. Anthropic lists long-running research and finished documents among its uses. [Claude Platform specification](https://platform.claude.com/docs/en/models/fable-5-2/overview) | Evaluate for demanding synthesis or prose where house style matters. Grade factual accuracy, voice and editing effort on representative samples. |
-| Gemini 4 Neon | Google documents a shared 1,048,576-token context for input and output and thinking levels from Low through XHigh. [Google Cloud specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon) | Add a packet-only second opinion through Antigravity. Verify the packet fits the interface and the result passes the import checks. |
-| Grok 4.7 | Cursor lists a 256K standard context and a 500K long-context option. Cursor Plus uses the 256K variant at fixed Medium and standard speed, with shared included usage across Cursor and Grok. [Cursor model specification](https://cursor.com/docs/models/grok-4-7) · [Plan and usage details](https://cursor.com/docs/models-and-pricing#included-usage) | Evaluate as an explicit packet-only reviewer for a bounded change. Use the account's exact available model ID and `interface-default` reasoning for `cursor-cli`. |
+| `host` | Current lead and, when selected, writer | Uses the active Codex session's own context, attachments and tools as available there. An attachment in the lead's session is outside the delegated packet, and the lead does not count as an independent reviewer. [Profile fields](../skills/agents-collab/references/configuration.md#fields) |
+| `codex-native` | Writer or independent reviewer | Receives a text dispatch. The native host can expose file and shell tools for authorized inspection, focused checks and scoped writer edits. An image-viewing tool, where available and permitted, can inspect a local supporting image. [Native context and permissions](../skills/agents-collab/references/review-protocol.md#context-and-permission-boundary) |
+| `claude-cli` | Writer or independent reviewer | Review receives UTF-8 text on stdin. A review can stay packet-only or inspect a frozen snapshot or project. When permitted, Claude Code's `Read` tool can inspect supported local images and PDFs. A writer can use permitted edit and test tools in the assigned checkout. [Claude review](../skills/agents-collab/references/review-protocol.md#fresh-claude-cli-review) · [Claude writer](../skills/agents-collab/references/review-protocol.md#claude-cli-writer) · [Claude Code Read tool](https://code.claude.com/docs/en/tools-reference#read-tool-behavior) |
+| `antigravity-cli` | Packet-only reviewer with the CLI backend | Sends one text `content` field in a JSON stdin event and configures per-run denials for file, shell, web and MCP operations. Neon can review source text or a supplied transcript through this path. Native video, audio, image and document inputs are outside the handoff. [Antigravity review](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) |
+| `cursor-cli` | Packet-only reviewer | Sends a UTF-8 text packet on stdin using Ask mode and a fresh workspace with file, shell, web and MCP denials. Grok can review the supplied text. Image inputs and the provider API's tool features are outside this handoff. [Cursor review](../skills/agents-collab/references/review-protocol.md#fresh-cursor-cli-review) |
 
 API context windows and output limits describe the documented interface. A CLI
 can impose tighter controls or deliver a smaller packet. Agents Collab tracks
@@ -43,10 +62,10 @@ and incremental value of findings on your own packets.
 1. **Classify the work.** Identify the writer or reviewer job, the scope and
    the required checks. Apply binding requirements and explicit assignments or
    recipes before using profile defaults.
-2. **Check eligibility.** Confirm the configured transport supports the role,
-   the model is accessible, the packet can cover the relevant source, and the
-   assignment meets any independence and timing requirements. The writer's
-   own session does not count as independent review.
+2. **Check eligibility.** Confirm the configured transport supports the role
+   and the required input types, the model is accessible, the packet can cover
+   the relevant source, and the assignment meets any independence and timing
+   requirements. The writer's own session does not count as independent review.
 3. **Choose among eligible models.** Use first choice and alternate within each
    job, with opt-in for an explicit assignment or recipe. In v1, keep the
    default order in `review.candidates` and put deliberate pairs in
