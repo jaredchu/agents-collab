@@ -17,7 +17,7 @@ against its `SHA256SUMS` before installation.
 For the Antigravity reviewer transport, or Cursor with the backend enabled, use
 a compatible CLI v0.1.2 or newer. The read-only `backend capabilities --json`
 probe must list every configured external reviewer transport. See the
-[v0.2.0-preview.2 draft downloads](releases/v0.2.0-preview.2.md#downloads).
+[v0.2.0-preview.2 downloads](releases/v0.2.0-preview.2.md#downloads).
 
 To package your own native release executable, use a selected private
 output directory:

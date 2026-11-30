@@ -16,9 +16,9 @@ invocation remains the supported fallback.
 
 - The MIT-licensed [skill package](../skills/agents-collab/SKILL.md)
   includes the profile wizard, workflow and optional backend helpers. The
-  verified workflow uses a Codex lead, with Claude CLI and unreleased
-  packet-only Antigravity and Cursor CLI transports for reviewers. Other leads need
-  validation. [License](../LICENSE) · [Installation](guide.md)
+  workflow targets a Codex lead, with Claude CLI and packet-only Antigravity
+  and Cursor CLI reviewer transports. Cursor is awaiting a successful live
+  review. Other leads need validation. [License](../LICENSE) · [Installation](guide.md)
 - The optional Rust backend records sealed packets, reviews and task state.
   The host owns dispatch, worker supervision, deadline enforcement and receipt
   reconciliation. Interface-accepted effort does not attest runtime effort,
@@ -50,14 +50,18 @@ active lead's captured level or use `interface-default` to keep their interface'
 setting. The preview pairs the updated skill with the existing optional v0.1.1
 backend. [Migration and downloads](releases/v0.2.0-preview.1.md)
 
-### Unreleased Antigravity and Cursor reviewer transports
+<a name="unreleased-antigravity-and-cursor-reviewer-transports"></a>
 
+### Antigravity and Cursor reviewer transports
+
+The [v0.2.0-preview.2 experimental prerelease](releases/v0.2.0-preview.2.md)
+pairs these transports with the optional v0.1.2 macOS arm64 backend.
 Profiles can select packet-only reviewers through Antigravity and Cursor CLI.
 Antigravity review requires the CLI backend, and manual mode blocks it.
-The local backend source build is v0.1.2. A synthetic review pair using native
-Astra and Antigravity CLI 1.5.19 returned two passing terminal reviews on the
-same frozen packet. In a separate paired check, Antigravity returned an
-importable review and Cursor acknowledged the selected model and exact packet.
+A synthetic review pair using native Astra and Antigravity CLI 1.5.19 returned
+two passing terminal reviews on the same frozen packet. In a separate paired
+check, Antigravity returned an importable review and Cursor acknowledged the
+selected model and exact packet.
 Cursor's account quota blocked that turn, so the original paired record is
 unfinished. Offline checks cover Cursor's renderer and result import.
 Review quality, runtime reasoning and filesystem isolation remain unmeasured.
@@ -110,7 +114,7 @@ launched. The source now runs the same launch-argument check first, so the
 mismatch is refused before any launch intent or effort resolution is
 recorded. The offline suite passed. A synthetic check against the real backend
 verified that a rejected request keeps the assignment prepared at the same
-revision and a matching request still renders. The repair remains unreleased.
+revision and a matching request still renders.
 The guide now requires an enabled backend whose capability probe lists
 `antigravity-cli`.
 [Antigravity profile setup](guide.md#add-an-antigravity-reviewer) ·
@@ -156,16 +160,16 @@ Published archives matched their checksums. [Release checks](verification-histor
 
 - [x] Publish and verify the [experimental skill and optional CLI](releases/v0.1.1.md).
 - [x] Implement and package the [effort policy preview](releases/v0.2.0-preview.1.md).
-- [x] Verify the unreleased [Antigravity reviewer transport](#unreleased-antigravity-and-cursor-reviewer-transports)
+- [x] Verify the [Antigravity reviewer transport](#antigravity-and-cursor-reviewer-transports)
   alongside a native reviewer on the same sealed packet.
-- [x] Prepare the [v0.2.0-preview.2 draft notes and downloads](releases/v0.2.0-preview.2.md)
-  with CLI v0.1.2 for macOS arm64. Publication is pending.
+- [x] Publish the [v0.2.0-preview.2 experimental prerelease](releases/v0.2.0-preview.2.md)
+  with CLI v0.1.2 for macOS arm64.
 - [ ] Finish the live Cursor reviewer check when account usage is available.
   It needs a successful live review through a terminal result and import.
   Offline dispatch and import tests passed. The live attempt hit the account
   quota before a terminal result.
 - [x] Check the strict policy, `--mode` removal and end marker of the
-  [transport repairs](#unreleased-antigravity-and-cursor-reviewer-transports)
+  [transport repairs](#antigravity-and-cursor-reviewer-transports)
   in a live agy 1.5.20 run.
 - [x] Check the first, line-based position checkpoints in a live agy 1.5.20
   follow-up.

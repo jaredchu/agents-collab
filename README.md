@@ -9,14 +9,13 @@ plus the lab notebook of how it came about.
 > Licensed under the [MIT License](LICENSE).
 > [Source](https://github.com/jaredchu/agents-collab) ·
 > [Website and experiment journal](https://agents-collab.com).
-> [v0.2.0-preview.1](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.1)
-> is an experimental prerelease with opt-in effort selection. It pairs the skill
-> ZIP with the optional v0.1.1 macOS arm64 CLI and SHA-256 checksums.
-> [Profile migration](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
+> [v0.2.0-preview.2](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.2)
+> is an experimental prerelease with Antigravity and Cursor reviewer transports.
+> It pairs the skill ZIP with CLI v0.1.2 for macOS arm64 and SHA-256 checksums.
+> Cursor is awaiting a successful live review.
+> [Release notes and downloads](docs/releases/v0.2.0-preview.2.md) ·
+> [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
->
-> [v0.2.0-preview.2 draft](docs/releases/v0.2.0-preview.2.md) pairs the reviewer
-> transport changes with CLI v0.1.2. Cursor is awaiting a successful live review.
 
 > **Product target and current limitation.** The goal is that a lead agent uses
 > Agents Collab for appropriate configured teamwork without the user naming the
