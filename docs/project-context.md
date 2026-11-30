@@ -203,6 +203,9 @@ Published archives matched their checksums. [Release checks](verification-histor
   status output.
 - [x] Run the [initial routing gate](../evals/automatic-routing/2026-11-09/report.md).
   The gate failed, so all 36 planned comparison runs stayed unstarted.
+- [x] Build the [Rust subscription-status CLI](plans/live-subscription-status-cli.md).
+  The source build passed offline checks and returned complete coverage across
+  all four installed CLIs. [Verification](tickets/subscription-status-verification.md)
 - [ ] Reconcile current source and prior exploratory exposure before freezing and
   preregistering the proposed 18-run implicit-activation study. Earlier method
   review applies to the prior draft. Execution still requires owner approval

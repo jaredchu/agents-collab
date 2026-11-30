@@ -2,6 +2,7 @@
 mod profile;
 mod snapshot;
 mod storage;
+pub mod subscription;
 use anyhow::{Context, Result, bail, ensure};
 use profile::Profile;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};

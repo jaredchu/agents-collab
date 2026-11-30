@@ -1,0 +1,1326 @@
+{
+  "complete": {
+    "schema_version": 1,
+    "ok": true,
+    "data": {
+      "coverage": "complete",
+      "providers": [
+        {
+          "provider": "codex",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "codex.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.account",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.rate_limits",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.login_status",
+              "outcome": "skipped",
+              "reason": "fallback_not_needed"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "codex.version",
+            "value": "0.171.0-alpha.13.2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": {
+              "status": "signed_in",
+              "mode": "chatgpt"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": "pro"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "codex.rate_limits",
+            "value": [
+              {
+                "scope": "codex",
+                "window": "primary",
+                "percentage": {
+                  "basis": "used",
+                  "value": 35
+                },
+                "reset_at": {
+                  "state": "observed",
+                  "source": "codex.rate_limits",
+                  "value": "2030-01-02T00:00:00Z"
+                },
+                "exhausted": {
+                  "state": "unknown",
+                  "reason": "not_reported",
+                  "source": "codex.rate_limits"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "provider": "claude",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "claude.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "claude.auth_status",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "claude.version",
+            "value": "2.1.332"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": {
+              "status": "signed_in",
+              "mode": "claude_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": "max"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "cursor",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "cursor.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.status",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.about",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.models",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "cursor.version",
+            "value": "2026.11.22-e9042b2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "cursor.status",
+            "value": {
+              "status": "signed_in",
+              "mode": "cursor_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "cursor.about",
+            "value": "plus"
+          },
+          "catalog": {
+            "state": "observed",
+            "source": "cursor.models",
+            "value": [
+              "composer-2.5"
+            ]
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "antigravity",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "agy.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "agy.usage",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "agy.version",
+            "value": "1.5.20"
+          },
+          "authentication": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "agy.usage",
+            "value": [
+              {
+                "scope": "gemini_models",
+                "window": "weekly",
+                "percentage": {
+                  "basis": "remaining",
+                  "value": 0
+                },
+                "reset_at": {
+                  "state": "unknown",
+                  "reason": "invalid_reset",
+                  "source": "agy.usage"
+                },
+                "exhausted": {
+                  "state": "unknown",
+                  "reason": "not_reported",
+                  "source": "agy.usage"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "mixed": {
+    "schema_version": 1,
+    "ok": true,
+    "data": {
+      "coverage": "partial",
+      "providers": [
+        {
+          "provider": "codex",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "codex.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.account",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.rate_limits",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.login_status",
+              "outcome": "skipped",
+              "reason": "fallback_not_needed"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "codex.version",
+            "value": "0.171.0-alpha.13.2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": {
+              "status": "signed_in",
+              "mode": "chatgpt"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": "pro"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "codex.rate_limits",
+            "value": []
+          }
+        },
+        {
+          "provider": "claude",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "claude.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "claude.auth_status",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "claude.version",
+            "value": "2.1.332"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": {
+              "status": "signed_in",
+              "mode": "claude_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": "max"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "cursor",
+          "outcome": "partial",
+          "probes": [
+            {
+              "surface": "cursor.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.status",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.about",
+              "outcome": "failed",
+              "reason": "timeout"
+            },
+            {
+              "surface": "cursor.models",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "cursor.version",
+            "value": "2026.11.22-e9042b2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "cursor.status",
+            "value": {
+              "status": "signed_in",
+              "mode": "cursor_account"
+            }
+          },
+          "plan": {
+            "state": "unavailable",
+            "reason": "timeout",
+            "source": "cursor.about"
+          },
+          "catalog": {
+            "state": "observed",
+            "source": "cursor.models",
+            "value": [
+              "composer-2.5"
+            ]
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "antigravity",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "agy.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "agy.usage",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "agy.version",
+            "value": "1.5.20"
+          },
+          "authentication": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "agy.usage",
+            "value": [
+              {
+                "scope": "gemini_models",
+                "window": "weekly",
+                "percentage": {
+                  "basis": "remaining",
+                  "value": 0
+                },
+                "reset_at": {
+                  "state": "unknown",
+                  "reason": "invalid_reset",
+                  "source": "agy.usage"
+                },
+                "exhausted": {
+                  "state": "unknown",
+                  "reason": "not_reported",
+                  "source": "agy.usage"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "unavailable": {
+    "schema_version": 1,
+    "ok": true,
+    "data": {
+      "coverage": "unavailable",
+      "providers": [
+        {
+          "provider": "codex",
+          "outcome": "unavailable",
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": false
+          },
+          "probes": [
+            {
+              "surface": "local.executable_lookup",
+              "outcome": "failed",
+              "reason": "executable_missing"
+            }
+          ],
+          "version": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "authentication": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "plan": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          }
+        },
+        {
+          "provider": "claude",
+          "outcome": "unavailable",
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": false
+          },
+          "probes": [
+            {
+              "surface": "local.executable_lookup",
+              "outcome": "failed",
+              "reason": "executable_missing"
+            }
+          ],
+          "version": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "authentication": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "plan": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "cursor",
+          "outcome": "unavailable",
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": false
+          },
+          "probes": [
+            {
+              "surface": "local.executable_lookup",
+              "outcome": "failed",
+              "reason": "executable_missing"
+            }
+          ],
+          "version": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "authentication": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "plan": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "catalog": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "antigravity",
+          "outcome": "unavailable",
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": false
+          },
+          "probes": [
+            {
+              "surface": "local.executable_lookup",
+              "outcome": "failed",
+              "reason": "executable_missing"
+            }
+          ],
+          "version": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "authentication": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "plan": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unavailable",
+            "reason": "executable_missing",
+            "source": "local.executable_lookup"
+          }
+        }
+      ]
+    }
+  },
+  "signed_out": {
+    "schema_version": 1,
+    "ok": true,
+    "data": {
+      "coverage": "complete",
+      "providers": [
+        {
+          "provider": "codex",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "codex.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.account",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.rate_limits",
+              "outcome": "skipped",
+              "reason": "not_applicable"
+            },
+            {
+              "surface": "codex.login_status",
+              "outcome": "skipped",
+              "reason": "fallback_not_needed"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "codex.version",
+            "value": "0.171.0-alpha.13.2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": {
+              "status": "signed_out"
+            }
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "codex.account"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unknown",
+            "reason": "not_applicable",
+            "source": "codex.rate_limits"
+          }
+        },
+        {
+          "provider": "claude",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "claude.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "claude.auth_status",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "claude.version",
+            "value": "2.1.332"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": {
+              "status": "signed_in",
+              "mode": "claude_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": "max"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "cursor",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "cursor.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.status",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.about",
+              "outcome": "skipped",
+              "reason": "not_applicable"
+            },
+            {
+              "surface": "cursor.models",
+              "outcome": "skipped",
+              "reason": "not_applicable"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "cursor.version",
+            "value": "2026.11.22-e9042b2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "cursor.status",
+            "value": {
+              "status": "signed_out"
+            }
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_applicable",
+            "source": "cursor.about"
+          },
+          "catalog": {
+            "state": "unknown",
+            "reason": "not_applicable",
+            "source": "cursor.models"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "antigravity",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "agy.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "agy.usage",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "agy.version",
+            "value": "1.5.20"
+          },
+          "authentication": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "agy.usage",
+            "value": [
+              {
+                "scope": "gemini_models",
+                "window": "weekly",
+                "percentage": {
+                  "basis": "remaining",
+                  "value": 0
+                },
+                "reset_at": {
+                  "state": "unknown",
+                  "reason": "invalid_reset",
+                  "source": "agy.usage"
+                },
+                "exhausted": {
+                  "state": "unknown",
+                  "reason": "not_reported",
+                  "source": "agy.usage"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "malformed_quota": {
+    "schema_version": 1,
+    "ok": true,
+    "data": {
+      "coverage": "partial",
+      "providers": [
+        {
+          "provider": "codex",
+          "outcome": "partial",
+          "probes": [
+            {
+              "surface": "codex.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.account",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.rate_limits",
+              "outcome": "failed",
+              "reason": "invalid_response"
+            },
+            {
+              "surface": "codex.login_status",
+              "outcome": "skipped",
+              "reason": "fallback_not_needed"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "codex.version",
+            "value": "0.171.0-alpha.13.2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": {
+              "status": "signed_in",
+              "mode": "chatgpt"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "codex.account",
+            "value": "pro"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unavailable",
+            "reason": "invalid_response",
+            "source": "codex.rate_limits"
+          }
+        },
+        {
+          "provider": "claude",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "claude.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "claude.auth_status",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "claude.version",
+            "value": "2.1.332"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": {
+              "status": "signed_in",
+              "mode": "claude_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": "max"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "cursor",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "cursor.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.status",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.about",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.models",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "cursor.version",
+            "value": "2026.11.22-e9042b2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "cursor.status",
+            "value": {
+              "status": "signed_in",
+              "mode": "cursor_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "cursor.about",
+            "value": "plus"
+          },
+          "catalog": {
+            "state": "observed",
+            "source": "cursor.models",
+            "value": [
+              "composer-2.5"
+            ]
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "antigravity",
+          "outcome": "partial",
+          "probes": [
+            {
+              "surface": "agy.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "agy.usage",
+              "outcome": "partial",
+              "reason": "invalid_response"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "agy.version",
+            "value": "1.5.20"
+          },
+          "authentication": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "agy.usage",
+            "value": [
+              {
+                "scope": "gemini_models",
+                "window": "weekly",
+                "percentage": {
+                  "basis": "remaining",
+                  "value": 0
+                },
+                "reset_at": {
+                  "state": "unknown",
+                  "reason": "invalid_reset",
+                  "source": "agy.usage"
+                },
+                "exhausted": {
+                  "state": "unknown",
+                  "reason": "not_reported",
+                  "source": "agy.usage"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "codex_login_fallback": {
+    "schema_version": 1,
+    "ok": true,
+    "data": {
+      "coverage": "partial",
+      "providers": [
+        {
+          "provider": "codex",
+          "outcome": "partial",
+          "probes": [
+            {
+              "surface": "codex.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "codex.account",
+              "outcome": "failed",
+              "reason": "protocol_error"
+            },
+            {
+              "surface": "codex.rate_limits",
+              "outcome": "skipped",
+              "reason": "prerequisite_failed"
+            },
+            {
+              "surface": "codex.login_status",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "codex.version",
+            "value": "0.171.0-alpha.13.2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "codex.login_status",
+            "value": {
+              "status": "signed_out"
+            }
+          },
+          "plan": {
+            "state": "unavailable",
+            "reason": "protocol_error",
+            "source": "codex.account"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unavailable",
+            "reason": "prerequisite_failed",
+            "source": "codex.rate_limits"
+          }
+        },
+        {
+          "provider": "claude",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "claude.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "claude.auth_status",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "claude.version",
+            "value": "2.1.332"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": {
+              "status": "signed_in",
+              "mode": "claude_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "claude.auth_status",
+            "value": "max"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "cursor",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "cursor.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.status",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.about",
+              "outcome": "success"
+            },
+            {
+              "surface": "cursor.models",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "cursor.version",
+            "value": "2026.11.22-e9042b2"
+          },
+          "authentication": {
+            "state": "observed",
+            "source": "cursor.status",
+            "value": {
+              "status": "signed_in",
+              "mode": "cursor_account"
+            }
+          },
+          "plan": {
+            "state": "observed",
+            "source": "cursor.about",
+            "value": "plus"
+          },
+          "catalog": {
+            "state": "observed",
+            "source": "cursor.models",
+            "value": [
+              "composer-2.5"
+            ]
+          },
+          "quota": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          }
+        },
+        {
+          "provider": "antigravity",
+          "outcome": "complete",
+          "probes": [
+            {
+              "surface": "agy.version",
+              "outcome": "success"
+            },
+            {
+              "surface": "agy.usage",
+              "outcome": "success"
+            }
+          ],
+          "executable": {
+            "state": "observed",
+            "source": "local.executable_lookup",
+            "value": true
+          },
+          "version": {
+            "state": "observed",
+            "source": "agy.version",
+            "value": "1.5.20"
+          },
+          "authentication": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "plan": {
+            "state": "unknown",
+            "reason": "not_reported",
+            "source": "agy.usage"
+          },
+          "catalog": {
+            "state": "unsupported",
+            "reason": "no_unattended_surface"
+          },
+          "quota": {
+            "state": "observed",
+            "source": "agy.usage",
+            "value": [
+              {
+                "scope": "gemini_models",
+                "window": "weekly",
+                "percentage": {
+                  "basis": "remaining",
+                  "value": 0
+                },
+                "reset_at": {
+                  "state": "unknown",
+                  "reason": "invalid_reset",
+                  "source": "agy.usage"
+                },
+                "exhausted": {
+                  "state": "unknown",
+                  "reason": "not_reported",
+                  "source": "agy.usage"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
