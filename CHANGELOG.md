@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Recover a single assignment-bound review JSON object after plain leading
+  prose in a completed Cursor terminal result. Keep the full original in
+  private host storage and report the byte offset and both hashes. Ambiguous
+  framing and mismatched review identities still fail import.
+
 ## v0.2.0-preview.2 · 2026-11-30
 
 - Add packet-only Antigravity and Cursor CLI reviewers to profiles, the setup

@@ -295,6 +295,15 @@ interruption and wait for access or a separate authorized decision.
    necessary receipts and diagnostics, and omit intermediate stream content.
    Revalidate the registered private destination, create it exclusively,
    observe actual completion and import the terminal review.
+   Cursor can concatenate assistant narration with a final review object in
+   the terminal `result`. After observing completion with the invocation ID
+   and exit code `0`, import the full saved string from the registered output
+   destination. For a completed Cursor reviewer, `import-review` can use a
+   single strict JSON review after plain leading prose when the assignment,
+   packet and current artifact match. It keeps the complete original privately
+   and reports the original and imported hashes and removed byte count under
+   `cursor_recovery`. Results with fenced output, separate leading JSON values,
+   or mismatched identities still fail import.
 
 In manual mode use a fresh private directory, equivalent permissions and the
 manual packet and result contract. See the [Cursor CLI output format](https://cursor.com/docs/cli/reference/output-format)

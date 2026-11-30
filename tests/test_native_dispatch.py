@@ -132,6 +132,80 @@ class NativeDispatchTests(unittest.TestCase):
         self.assertEqual(before,inventory(self.root))
 
 
+class CursorRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path('/fixture/host/terminal.json')
+        self.artifact = 'a' * 64
+        self.packet = 'b' * 64
+        self.assignment = {
+            'spec': {'id': 'review-1', 'role': 'reviewer', 'packet': self.packet,
+                     'output_destination': str(self.path)},
+            'requested': {'transport': 'cursor-cli'},
+            'state': 'completed',
+            'observations': [{'receipt': {'state': 'completed', 'invocation': 'cursor-session', 'exit_code': 0}}],
+        }
+        self.state = {'assignments': [self.assignment], 'current_artifact': self.artifact,
+                      'packets': [{'id': self.packet, 'spec': {'purpose': 'review', 'artifact': self.artifact}}]}
+        self.review = backend.review_output_template('review-1', self.packet, self.artifact)
+        self.payload = json.dumps(self.review, indent=2).encode() + b'\n'
+
+    def test_accepts_plain_progress_prefix_and_preserves_the_json_bytes(self):
+        for prose in ("I'll read the complete diff.", 'I’ll check 2 files.\n'):
+            with self.subTest(prose=prose):
+                prefix = prose.encode('utf-8')
+                raw = prefix + self.payload
+                offset = backend.cursor_review_offset(self.state, self.path, raw)
+                self.assertEqual(offset, len(prefix))
+                self.assertEqual(raw[offset:], self.payload)
+
+    def test_leaves_clean_json_and_rejects_ambiguous_framing(self):
+        malformed = (self.payload, b' \n'+self.payload, b'another {object} '+self.payload,
+                     b'null '+self.payload, b'null\ntrue\n'+self.payload, b'Progress.\nnull\n'+self.payload,
+                     b'Progress.\r 1 true\r'+self.payload,
+                     b'Progress.\n"separate string"\n'+self.payload, b'9'*5000+b' progress '+self.payload,
+                     b'[note] '+self.payload, b'\x00note '+self.payload,
+                     b'Note: ```json\n'+self.payload+b'```', b'Progress.'+self.payload+b' more',
+                     b'Progress.'+self.payload+self.payload, b'Progress.'+self.payload[:-2],
+                     b'Progress.'+self.payload.replace(b'"schema_version": 1',
+                                                        b'"schema_version": 1, "schema_version": 1'),
+                     b'Progress.'+self.payload.replace(b'"schema_version": 1', b'"schema_version": NaN'),
+                     b'Progress.'+self.payload.replace(b'"schema_version": 1', b'"schema_version": true'))
+        for raw in malformed:
+            with self.subTest(raw=raw[:65]):
+                self.assertEqual(backend.cursor_review_offset(self.state, self.path, raw), 0)
+
+    def test_requires_matching_review_identities_and_registered_output(self):
+        for key in ('assignment', 'packet', 'artifact'):
+            with self.subTest(key=key):
+                raw = b'Leading prose.' + json.dumps(dict(self.review, **{key: 'other'})).encode()
+                self.assertEqual(backend.cursor_review_offset(self.state, self.path, raw), 0)
+        for path in (self.path.with_name('copied.json'), self.path):
+            with self.subTest(path=path):
+                state = copy.deepcopy(self.state)
+                if path == self.path:
+                    state['current_artifact'] = 'c'*64
+                self.assertEqual(backend.cursor_review_offset(state, path, b'Leading prose.' + self.payload), 0)
+
+    def test_requires_a_successful_completed_cursor_review_receipt(self):
+        changes = (
+            lambda a: a['requested'].update(transport='antigravity-cli'),
+            lambda a: a['requested'].update(transport='codex-native'),
+            lambda a: a['requested'].update(transport='claude-cli'),
+            lambda a: a['spec'].update(role='writer'),
+            lambda a: a.update(state='launching'),
+            lambda a: a.update(observations=[]),
+            lambda a: a['observations'][-1]['receipt'].update(state='running'),
+            lambda a: a['observations'][-1]['receipt'].update(exit_code=None),
+            lambda a: a['observations'][-1]['receipt'].update(exit_code=1),
+            lambda a: a['observations'][-1]['receipt'].update(invocation=None),
+        )
+        for change in changes:
+            with self.subTest(change=change):
+                state = copy.deepcopy(self.state)
+                change(state['assignments'][0])
+                self.assertEqual(backend.cursor_review_offset(state, self.path, b'Leading prose.' + self.payload), 0)
+
+
 @unittest.skipUnless(os.environ.get('AGENTS_COLLAB_TEST_BINARY'),'set explicit real CLI for offline engine tests')
 class NativeDispatchEngineTests(unittest.TestCase):
     def setUp(self):
@@ -268,6 +342,67 @@ class NativeDispatchEngineTests(unittest.TestCase):
         code, out, err = self.invoke("import-review", "--record", record, "--input", str(result_file))
         self.assertEqual(code, 0, err)
         self.assertTrue(json.loads(out)["valid_review"])
+
+    def test_cursor_import_recovers_one_review_and_preserves_the_original(self):
+        profile = json.loads(self.profile.read_text())
+        profile['agents']['reviewer'] = {'model': 'grok-example-medium', 'transport': 'cursor-cli',
+                                        'reasoning': 'interface-default'}
+        self.profile.write_text(json.dumps(profile))
+        record, context, context_file, _ = self.prepared('reviewer')
+        output = context_file.with_name('result.json')
+        review = backend.review_output_template('job-1', context['packet'], context['artifact'])
+        review.update(verdict='pass', limits='Synthetic', fresh_session='Fresh',
+                      automatic_context='None', tool_boundary='Read only')
+        review['verification'][0]['description'] = 'The frozen source was read.'
+        payload = json.dumps(review, indent=2).encode() + b'\n'
+        prefix = 'I’ll compare 2 versions before reporting.'.encode()
+        raw = prefix + payload
+        output.write_bytes(raw)
+        code, _, err = self.invoke('observe', '--record', record, '--assignment', 'job-1', '--state', 'completed',
+                                   '--invocation', 'synthetic-cursor-session', '--exit-code', '0',
+                                   '--boundary-observations', 'Synthetic completed terminal envelope')
+        self.assertEqual(code, 0, err)
+
+        refused = ((output.with_name('copied.json'), raw),
+                   (output, b'null\ntrue\n' + payload),
+                   (output, b'Progress.\nnull\n' + payload),
+                   (output, b'9' * 5000 + b' progress ' + payload))
+        for path, content in refused:
+            with self.subTest(path=path.name, prefix=content[:10]):
+                path.write_bytes(content)
+                code, out, err = self.invoke('import-review', '--record', record, '--input', str(path))
+                self.assertEqual(code, 1, err)
+                value = json.loads(out)
+                self.assertNotIn('cursor_recovery', value)
+                original = value['result']['result']['original']
+                self.assertEqual((Path(record) / 'objects' / original).read_bytes(), content)
+
+        invalid_payload = payload.replace(b'"verdict": "pass"', b'"verdict": "invalid"')
+        output.write_bytes(prefix + invalid_payload)
+        code, out, err = self.invoke('import-review', '--record', record, '--input', str(output))
+        self.assertEqual(code, 1, err)
+        rejected = json.loads(out)
+        self.assertFalse(rejected['valid_review'])
+        recovery = rejected['cursor_recovery']
+        self.assertEqual(Path(recovery['original_path']).read_bytes(), prefix + invalid_payload)
+        self.assertEqual(recovery['original_sha256'], backend.safe.digest(prefix + invalid_payload))
+        self.assertEqual(recovery['review_sha256'], backend.safe.digest(invalid_payload))
+        self.assertEqual((Path(record) / 'objects' / recovery['review_sha256']).read_bytes(), invalid_payload)
+        self.assertEqual(json.loads(Path(rejected['workflow']).read_text())['cursor_recovery'], recovery)
+
+        output.write_bytes(raw)
+        code, out, err = self.invoke('import-review', '--record', record, '--input', str(output))
+        self.assertEqual(code, 0, err or out)
+        result = json.loads(out)
+        self.assertTrue(result['valid_review'])
+        recovery = result['cursor_recovery']
+        self.assertEqual(recovery['removed_prefix_bytes'], len(prefix))
+        self.assertEqual(recovery['original_sha256'], backend.safe.digest(raw))
+        self.assertEqual(recovery['review_sha256'], backend.safe.digest(payload))
+        self.assertEqual(output.read_bytes(), raw)
+        self.assertEqual(Path(recovery['original_path']).read_bytes(), raw)
+        self.assertEqual(json.loads(Path(result['workflow']).read_text())['cursor_recovery'], recovery)
+        self.assertEqual((Path(record) / 'objects' / recovery['review_sha256']).read_bytes(), payload)
 
     def test_real_auto_intent_records_medium_and_requires_matching_interface_receipt(self):
         profile = json.loads(self.profile.read_text())

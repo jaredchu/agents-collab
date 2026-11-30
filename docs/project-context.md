@@ -75,6 +75,14 @@ JSON imported with structural validation and a `pass` verdict. No tools were
 observed in the Cursor stream, and the host's three local fixture checks passed.
 [Cursor's documented Plus settings](https://cursor.com/docs/models/grok-4-7#effort-levels)
 
+In a later three-case synthetic pilot, two Cursor terminal results prepended
+assistant narration to the review JSON. The unchanged v0.1.2 parser rejected
+both, and a private replay recovered the trailing objects while preserving
+the original bytes and rejections. The unreleased helper now handles this
+framing at import for the registered output of a completed Cursor invocation
+with exit code 0 and matching review identities. The helper records the
+recovery in its private workflow receipt. [Cursor output format](https://cursor.com/docs/cli/reference/output-format)
+
 Review quality, runtime reasoning and filesystem isolation remain unmeasured.
 
 Later checks with Antigravity CLI 1.5.20 found three problems, now repaired
