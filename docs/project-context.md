@@ -200,6 +200,7 @@ Published archives matched their checksums. [Release checks](verification-histor
 | Document | Role |
 | --- | --- |
 | [README](../README.md) and [guide](guide.md) | Status, installation, profiles and invocation |
+| [Model reference](model-reference.md) | Published model specifications and evaluation results, with guidance for choosing reviewers |
 | [Changelog](../CHANGELOG.md) | Version history, release notes and migration |
 | [Research](research.md) and [experiments](experiments.md) | Design evidence, pilot outcomes and limits |
 | [History](history.md) and [verification history](verification-history.md) | Project origins and dated implementation evidence |

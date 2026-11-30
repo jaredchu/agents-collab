@@ -142,6 +142,7 @@ Read these before relying on it:
 | [`skills/agents-collab/`](skills/agents-collab/SKILL.md) | Workflow files, configuration/backend helpers and `LICENSE` |
 | [`LICENSE`](LICENSE) | MIT License for the repository |
 | [`docs/guide.md`](docs/guide.md) | Installation, profile setup, invocation and limits |
+| [`docs/model-reference.md`](docs/model-reference.md) | Model specifications, benchmark evidence and routing priorities |
 | [`docs/examples/`](docs/examples/writer-review.profile.example.json) | Illustrative profile with deliberate placeholders |
 | [`docs/research.md`](docs/research.md) | Sanitized research notes |
 | [`docs/experiments.md`](docs/experiments.md) | Validation, earlier pilots and the public routing gate |
