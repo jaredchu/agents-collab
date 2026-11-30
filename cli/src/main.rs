@@ -1,14 +1,20 @@
+use agents_collab::subscription::{
+    Provider, Report, antigravity, claude, codex, cursor, runner::SystemRunner,
+};
 use clap::Parser;
-use std::path::PathBuf;
+use std::{
+    io::{self, Write},
+    path::PathBuf,
+};
 
 #[derive(Parser)]
 #[command(
     version,
-    about = "Local record-and-packet prototype. Never dispatches models."
+    about = "Local collaboration records and read-only subscription checks. Never dispatches models."
 )]
 struct Args {
-    /// task, artifact, packet, assignment, review, finding, or backend
-    /// (`backend capabilities --json` is a read-only capability probe)
+    /// task, artifact, packet, assignment, review, finding, backend, or subscription
+    /// (`subscription status [--json]` checks the installed provider CLIs)
     entity: String,
     /// See docs/cli.md for the version-1 command contracts
     action: String,
@@ -27,6 +33,18 @@ struct Args {
     #[arg(long)]
     json: bool,
 }
+
+impl Args {
+    fn has_record_options(&self) -> bool {
+        self.record.is_some()
+            || self.input.is_some()
+            || self.profile.is_some()
+            || self.key.is_some()
+            || self.expect.is_some()
+            || self.actor.is_some()
+    }
+}
+
 /// Profile transports this build's engine accepts. Keep in step with the
 /// transport list in profile.rs; adapters probe this before creating tasks.
 const TRANSPORTS: [&str; 5] = [
@@ -38,16 +56,17 @@ const TRANSPORTS: [&str; 5] = [
 ];
 fn main() {
     let a = Args::parse();
+    if a.entity == "subscription" {
+        if a.action != "status" || a.has_record_options() {
+            eprintln!("error: expected subscription status [--json]");
+            std::process::exit(2);
+        }
+        subscription_status(a.json);
+        return;
+    }
     if a.entity == "backend" && a.action == "capabilities" {
         // Read-only probe: no record, input, profile or mutation options.
-        if !a.json
-            || a.record.is_some()
-            || a.input.is_some()
-            || a.profile.is_some()
-            || a.key.is_some()
-            || a.expect.is_some()
-            || a.actor.is_some()
-        {
+        if !a.json || a.has_record_options() {
             eprintln!("error: backend capabilities accepts only --json");
             std::process::exit(2);
         }
@@ -90,5 +109,33 @@ fn main() {
             }
             std::process::exit(1);
         }
+    }
+}
+
+fn subscription_status(json: bool) {
+    let report = Report::collect(|provider| {
+        let mut runner = SystemRunner::new();
+        match provider {
+            Provider::Codex => codex::probe(&mut runner),
+            Provider::Claude => claude::probe(&mut runner),
+            Provider::Cursor => cursor::probe(&mut runner),
+            Provider::Antigravity => antigravity::probe(&mut runner),
+        }
+    });
+    let (body, failed) = match report {
+        Ok(report) if json => (format!("{}\n", report.json()), false),
+        Ok(report) => (report.human(), false),
+        Err(error) if json => (format!("{}\n", Report::json_error(error)), true),
+        Err(error) => {
+            eprintln!("error: {error}");
+            std::process::exit(1);
+        }
+    };
+    if io::stdout().write_all(body.as_bytes()).is_err() {
+        eprintln!("error: could not write subscription status report");
+        std::process::exit(1);
+    }
+    if failed {
+        std::process::exit(1);
     }
 }

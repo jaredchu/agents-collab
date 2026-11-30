@@ -2,9 +2,9 @@
 
 **Experimental local backend, 9 November 2026.** The separate `cli/` crate
 builds `agents-collab`; its executable is packaged separately from the skill.
-It stores local records and frozen inputs. An authorized host still performs all
-writing, dispatch, supervision and review. This binary calls no models, launches
-no workers and changes no profile, source checkout or global settings.
+It stores local records and frozen inputs and can check installed provider CLIs.
+An authorized host still dispatches and supervises collaboration workers.
+The binary leaves provider authentication and model dispatch to their hosts.
 
 ## Optional backend installation
 
@@ -186,7 +186,7 @@ Callers must inspect the current
 record and reconcile, rather than overwriting on conflict. Distinct input
 formatting counts as distinct bytes. No automatic retries occur.
 
-`--json` returns `{ "schema_version": 1, "ok": true, "data": ... }`, or
+For record operations, `--json` returns `{ "schema_version": 1, "ok": true, "data": ... }`, or
 `{ "schema_version": 1, "ok": false, "error": { "kind":
 "operation_rejected", "message": "..." } }` with exit 1. Human output is indented
 JSON. Mutation data contains `revision`, `state`, `result`, and `blockers`.
@@ -200,6 +200,44 @@ preserves malformed or invalid originals and returns exit 0 with
 `result.validation: "rejected"` or `"incomplete"`. Only
 `"valid_structure_only"` counts toward review coverage. No exit code or imported
 claim establishes truthful evidence, identity, independence or authority.
+
+## Subscription status
+
+Build the current source and run either output mode:
+
+```sh
+agents-collab subscription status
+agents-collab subscription status --json
+```
+
+The command looks up `codex`, `claude`, `agent`, and `agy` on `PATH` and
+uses their existing sessions. It accepts only the optional `--json` flag.
+The four provider checks run independently. Child I/O and waits have
+deadlines and output caps. Synchronous executable lookup and OS process
+creation can delay the overall report.
+
+| Provider | Observations available through the selected surface |
+| --- | --- |
+| Codex | Authentication, recognized ChatGPT plan, quota used and reset times |
+| Claude CLI | Authentication, credential mode, and a recognized subscription plan |
+| Cursor CLI | Authentication, recognized plan, and advertised model IDs |
+| Antigravity | Group quota remaining and reset times on verified CLI 1.5.20 |
+
+Both formats report the installed executable and version where available.
+`observed` has a validated value and source. `unknown` means the source
+omitted the value or the value could not be interpreted. `unsupported` marks
+fields outside the selected interface. `unavailable` means a probe failed
+or could not run. A complete report can contain unknown or unsupported fields.
+The Cursor catalog shows known public model IDs. It uses
+`unrecognized_model_N` placeholders for other advertised entries. Use
+disclosed IDs as model arguments.
+
+Exit 0 means the command produced a report. The aggregate `coverage` and
+each provider's `outcome` indicate whether probe results were complete,
+partial, or unavailable. A failure to produce the report exits 1.
+Argument errors exit 2. JSON uses the version 1 envelope. See the
+[result contract](subscription-status-contract.md) and
+[synthetic examples](subscription-status-examples.json).
 
 ## Task creation and profile
 

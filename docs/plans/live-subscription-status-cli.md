@@ -1,0 +1,56 @@
+# Build a Rust CLI for live subscription status
+
+## Status
+
+Completed in the current source build. The command returns one report for
+all four providers and passed [offline and live verification](../tickets/subscription-status-verification.md).
+[Provider discovery](../subscription-status-sources.md).
+
+## Scope
+
+Build a local Rust command-line tool that checks the currently authorized
+subscription through Codex, Claude CLI, Cursor CLI, and the Antigravity CLI
+(`agy`). A single invocation should report the four providers independently.
+Use each CLI's supported local status surface where one exists.
+
+Separate these observations in the result.
+
+- CLI availability and version.
+- Authentication status for the existing session.
+- Subscription or entitlement status when the provider exposes it.
+- Usage, quota and reset information when the provider exposes it.
+
+Treat authentication, subscription entitlement, remaining quota and access to
+a particular model as separate observations. Keep unavailable or unknown fields
+explicit and identify the source of each reported value.
+
+The existing [profile validator](../../skills/agents-collab/scripts/validate_profile.py)
+checks structure. The new command should report runtime observations separately
+from profile validation.
+
+## Done when
+
+- A human can scan all four results and an agent can consume the same facts in
+  a stable JSON format.
+- A missing CLI, signed-out session, timeout or unexpected response produces a
+  provider-specific result without discarding results from the other CLIs.
+- Checks use existing authorized access. Probe results omit credentials,
+  account identifiers, and raw authentication output.
+- Offline fixtures cover success, missing information and failures across the
+  four providers. Live verification uses the installed CLIs and states exactly
+  which entitlement and usage signals were observable.
+
+## Work tickets
+
+1. [Verify provider status sources](../tickets/subscription-status-discovery.md).
+   Completed. [Discovery matrix](../subscription-status-sources.md).
+2. [Define the Rust CLI contract and shared runner](../tickets/subscription-status-core.md).
+   Completed.
+3. Implement the provider adapters against the shared contract. These tickets
+   can proceed independently once the contract is ready.
+   - [Codex](../tickets/subscription-status-codex.md). Completed.
+   - [Claude CLI](../tickets/subscription-status-claude-cli.md). Completed.
+   - [Cursor CLI](../tickets/subscription-status-cursor-cli.md). Completed.
+   - [Antigravity CLI](../tickets/subscription-status-agy.md). Completed.
+4. [Integrate and verify the command](../tickets/subscription-status-verification.md).
+   Completed.
