@@ -896,6 +896,53 @@ def agy_marker_refusal(backend, state, raw):
     return None
 
 
+# A scalar at the start of a line could be a separate JSON value.
+CURSOR_PREFIX_VALUE = re.compile(
+    r'(?:^|[\r\n])[ \t]*(?:true|false|null|NaN|-?Infinity|'
+    r'-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)(?=\s|$)'
+)
+
+
+def cursor_review_offset(state, input_path, raw):
+    """Locate one strict review after plain prose from a completed Cursor run."""
+    start = raw.find(b"{")
+    if start <= 0:
+        return 0
+    prefix = raw[:start].strip(b" \t\r\n")
+    if not prefix:
+        return 0
+    try:
+        prose = prefix.decode("utf-8")
+        review = safe.strict_json(raw[start:].decode("utf-8"))
+    except (ValueError, RecursionError):
+        return 0
+    if (not prose[0].isalpha() or any(char in prose for char in ('[', ']', '"', '```', '~~~')) or
+            any(not char.isprintable() and char not in "\t\r\n" for char in prose) or
+            CURSOR_PREFIX_VALUE.search(prose)):
+        return 0
+    if (not isinstance(review, dict) or set(review) != set(REVIEW_FIELDS) or
+            type(review["schema_version"]) is not int or review["schema_version"] != 1):
+        return 0
+    matches = [a for a in state["assignments"] if a["spec"]["id"] == review["assignment"]]
+    if len(matches) != 1:
+        return 0
+    assignment = matches[0]
+    spec = assignment["spec"]
+    if ((assignment.get("requested") or {}).get("transport") != validator.CURSOR_TRANSPORT or
+            spec["role"] != "reviewer" or assignment["state"] != "completed" or
+            spec["output_destination"] != str(input_path) or spec["packet"] != review["packet"]):
+        return 0
+    observations = assignment.get("observations") or []
+    receipt = observations[-1]["receipt"] if observations else {}
+    if receipt.get("state") != "completed" or receipt.get("exit_code") != 0 or not receipt.get("invocation"):
+        return 0
+    try:
+        _, packet = dispatch_packet(state, assignment)
+    except ValueError:
+        return 0
+    return start if review["artifact"] == packet["artifact"] else 0
+
+
 def agy_launch_arguments(requested, effort):
     model = requested["model"]
     level = effort["resolved"] if effort else requested["reasoning"]
@@ -1106,7 +1153,8 @@ def run_bound(backend, args, state, plan=None):
                 backend.workflow_data["effort_resolution"] = effort
         return backend.mutation("assignment", "observe", receipt(args, state, effort=effort))
     if args.command == "import-review":
-        raw = safe.read_regular(args.input, MAX_INPUT)
+        input_path = safe.safe_path(args.input)
+        raw = safe.read_regular(input_path, MAX_INPUT)
         refusal = agy_marker_refusal(backend, state, raw)
         if refusal:
             kept = backend.host / ("rejected-review-" + uuid.uuid4().hex + ".json")
@@ -1116,8 +1164,20 @@ def run_bound(backend, args, state, plan=None):
             backend.save_workflow()
             raise ValueError(refusal + "; original bytes preserved at " + str(kept) +
                              "; nothing was imported. Treat the assignment as blocked, not a completed review")
+        recovery = None
+        offset = cursor_review_offset(state, input_path, raw) if backend.host in input_path.parents else 0
+        if offset:
+            kept = backend.host / ("cursor-terminal-" + uuid.uuid4().hex + ".txt")
+            safe.atomic_write(kept, raw)
+            review_raw = raw[offset:]
+            recovery = {"original_path": str(kept), "original_sha256": safe.digest(raw),
+                        "removed_prefix_bytes": offset, "review_sha256": safe.digest(review_raw)}
+            backend.workflow_data["cursor_recovery"] = recovery
+            backend.save_workflow()
+            raw = review_raw
         result = backend.mutation("review", "import", raw=raw)
         return {"result": result, "valid_review": result["result"].get("validation") == "valid_structure_only",
+                **({"cursor_recovery": recovery} if recovery is not None else {}),
                 "limits": "Command success alone is not a valid review or truth attestation"}
     if args.command == "evidence":
         if any(a["state"] == "launching" for a in state["assignments"]):

@@ -862,8 +862,10 @@ findings. The assignment must first be observed `completed`.
 
 `import-review` retains original bytes and exits 1 unless `valid_review` is true
 (`validation: "valid_structure_only"`); rejected or incomplete results stay as
-evidence. Disclose any explicit host adaptation; do not silently rewrite a result
-to make it valid. Structural validity attests neither truth nor authority.
+evidence. For [Cursor terminal recovery](review-protocol.md#fresh-cursor-cli-review),
+the helper retains the complete terminal string in private host storage and
+passes the exact recovered JSON bytes to the CLI. Disclose any explicit host
+adaptation. Structural validity attests neither truth nor authority.
 
 ## Dispositions and completion
 
