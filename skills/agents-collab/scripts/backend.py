@@ -133,11 +133,15 @@ def storage_paths(profile, project, task, repo):
 
 
 def load_profile(path):
+    return load_profile_document(path)[0]
+
+
+def load_profile_document(path):
     text = validator.read_profile_text(str(path))
     issues = validator.check_text(text)
     if issues:
         raise ValueError("invalid saved profile: " + "; ".join(str(issue) for issue in issues))
-    return validator.parse_text(text)
+    return validator.parse_text(text), safe.digest(text.encode("utf-8"))
 
 
 def selected_backend(config):
@@ -269,13 +273,14 @@ class Backend:
         return raw
 
 
-def require_transports(binary, required):
+def require_transports(binary, required, *, writer_recipes=False):
     """Read-only capability probe, run before any task record or host trace exists.
 
     A version number alone cannot show which transports a build accepts. A missing
     probe, unsuitable response or old binary fails closed.
     """
     transports = []
+    supports_writer_recipes = False
     try:
         probe = subprocess.run([str(binary), "backend", "capabilities", "--json"],
                                capture_output=True, timeout=15)
@@ -284,6 +289,7 @@ def require_transports(binary, required):
                 and isinstance(data.get("transports"), list)
                 and all(isinstance(name, str) for name in data["transports"])):
             transports = data["transports"]
+            supports_writer_recipes = data.get("writer_recipes") is True
     except (ValueError, OSError, AttributeError, subprocess.SubprocessError):
         pass
     missing = sorted(set(required) - set(transports))
@@ -293,10 +299,46 @@ def require_transports(binary, required):
             " required by this profile (capability probe missing, unsuitable or old binary). "
             "Rebuild the optional CLI from current source, reinstall and re-enable it, then retry. "
             "Nothing was created")
+    if writer_recipes and not supports_writer_recipes:
+        raise ValueError("configured backend does not report writer recipe support. "
+                         "Build and enable a compatible CLI before using this profile. Nothing was created")
+
+
+def writer_plan(profile, args):
+    name = args.writer_recipe
+    members = profile["routing"].get("writer_recipes", {}).get(name)
+    if members is None:
+        raise ValueError("unknown writer recipe")
+    effort = args.writer_effort
+    if effort is not None and (not validator.LEVEL_RE.fullmatch(effort) or
+                               effort in {"auto", "inherit", "interface-default", "default", "current"}):
+        raise ValueError("writer recipe effort must be a concrete level such as high")
+    unavailable = []
+    for index, value in enumerate(args.writer_unavailable):
+        agent, sep, reason = value.partition("=")
+        if not sep or index >= len(members) or members[index] != agent:
+            raise ValueError("--writer-unavailable must name the leading recipe candidates in order as AGENT=REASON")
+        unavailable.append({"agent": agent, "reason": nonempty(reason)})
+    if len(unavailable) == len(members):
+        raise ValueError("writer recipe exhausted; no task was created")
+    candidates = []
+    for agent in members:
+        selection = dict(profile["agents"][agent])
+        if effort is not None:
+            selection["reasoning"] = effort
+        candidates.append({"agent": agent, **selection})
+    return {"writer": members[len(unavailable)], "candidates": candidates,
+            "run": {"name": name, "effort": effort, "unavailable": unavailable},
+            "writes": False, "limits": "Ordered plan only. Host verifies access, effort and authorization before dispatch."}
 
 
 def start(backend, args):
-    profile = load_profile(args.profile)  # validate before writes
+    profile, profile_hash = load_profile_document(args.profile)  # validate before writes
+    recipe_name = getattr(args, "writer_recipe", None)
+    recipe = writer_plan(profile, args) if recipe_name else None
+    if recipe is None and (getattr(args, "writer_effort", None) is not None or getattr(args, "writer_unavailable", [])):
+        raise ValueError("--writer-effort and --writer-unavailable require --writer-recipe")
+    writer = recipe["writer"] if recipe else args.writer
     repo = repository(args.repository)
     requirements = []
     for kind, values in (("requirement", args.requirement), ("criterion", args.criterion)):
@@ -308,37 +350,43 @@ def start(backend, args):
                                  "source": "explicit host task input"})
     if len({r["id"] for r in requirements}) != len(requirements):
         raise ValueError("duplicate requirement/criterion ID")
-    if args.writer != "current-session" and args.writer not in profile["agents"]:
+    if writer != "current-session" and writer not in profile["agents"]:
         raise ValueError("writer must resolve from the saved profile or be current-session")
-    writer_transport = profile["agents"].get(args.writer, {}).get("transport")
+    writer_transport = profile["agents"].get(writer, {}).get("transport")
     if writer_transport in validator.REVIEW_ONLY_TRANSPORTS:
         raise ValueError(f"{writer_transport} is available only for reviewers")
     if (len(set(args.reviewer)) != len(args.reviewer)
-            or any(name not in profile["agents"] or name == args.writer
+            or any(name not in profile["agents"] or name == writer
                    or profile["agents"][name]["transport"] == "host" for name in args.reviewer)):
         raise ValueError("reviewer must be a distinct saved non-host agent")
     if profile["review"]["on_consequential_work"] == "single" and not args.reviewer:
         raise ValueError("saved profile requires an independent reviewer")
     spec = {"schema_version": 1, "project": project_component(args.project), "task": component(args.task),
             "repository": str(repo), "requirements": requirements,
-            "authority_boundaries": [nonempty(x) for x in args.boundary], "writer": args.writer,
+            "authority_boundaries": [nonempty(x) for x in args.boundary], "writer": writer,
             "editable_scope": [relative(x) for x in args.scope], "reviewers": args.reviewer,
             "required_checks": args.check, "required_approvals": args.approval, "decision_authorities": [args.actor]}
     if args.command == "route":
         spec["review_required"] = True
+    if recipe:
+        spec["writer_recipe"] = {**recipe["run"], "profile_hash": profile_hash}
     if not spec["authority_boundaries"] or not requirements:
         raise ValueError("at least one explicit boundary and requirement/criterion are required")
     external_reviewers = {agent["transport"] for agent in profile["agents"].values()
                           if agent["transport"] in validator.REVIEW_ONLY_TRANSPORTS}
-    if external_reviewers:
-        require_transports(backend.binary, external_reviewers)
+    writer_recipes = "writer_recipes" in profile["routing"]
+    if external_reviewers or writer_recipes:
+        require_transports(backend.binary, external_reviewers, writer_recipes=writer_recipes)
     backend.record, backend.host = storage_paths(profile, args.project, args.task, repo)
     if backend.record.exists():
         raise ValueError("task record already exists; inspect it rather than restarting")
     backend.begin("start")
     created = backend.mutation("task", "create", spec, create=True)
     activated = backend.mutation("task", "activate", {"reason": "Host explicitly started the bounded task"})
-    return {"record": str(backend.record), "host": str(backend.host), "created": created, "activated": activated}
+    result = {"record": str(backend.record), "host": str(backend.host), "created": created, "activated": activated}
+    if recipe:
+        result.update(writer=writer, writer_recipe=spec["writer_recipe"])
+    return result
 
 
 def storage(args):
@@ -976,7 +1024,7 @@ def render_dispatch(backend, args, state, transport):
     if requested.get("transport") != transport:
         raise ValueError(f"{label} supports only a configured {transport} assignment")
     role = assignment["spec"]["role"]
-    if not native and role != "reviewer":
+    if (agy or cursor) and role != "reviewer":
         raise ValueError(f"{label} renderer supports only reviewer assignments")
     packet_id, packet = dispatch_packet(state, assignment)
     artifact_id = packet["artifact"]
@@ -1037,6 +1085,9 @@ def render_dispatch(backend, args, state, transport):
         # Cursor trims piped prompts. Preserve the boundary whitespace of the
         # frozen source by making it interior to the supplied message.
         message += "\nEnd of frozen collaboration context."
+    terminal = (" A reviewer's terminal final message must itself be the complete review JSON; import that retained message, "
+                "and treat a result file, preview, wait summary or self-report as no terminal evidence."
+                if role == "reviewer" else " Retain the writer's final report and observe actual completion before freezing a review packet.")
     return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, **transport_fields,
             "role": role, "final_output": {"contract": contract, "template": template},
             "requested": requested, **({"effort_resolution": effort} if effort is not None else {}),
@@ -1044,9 +1095,7 @@ def render_dispatch(backend, args, state, transport):
             "writes": False, "dispatch": "none",
             "limits": "Read-only message construction, not permission, a lease, delivery evidence or a worker-liveness check. "
                       "The host must verify authorized launch state. " + launch + " "
-                      "Do not replace the message with a file path or retry an uncertain invocation. "
-                      "A reviewer's terminal final message must itself be the complete review JSON; import that retained message, "
-                      "and treat a result file, preview, wait summary or self-report as no terminal evidence."}
+                      "Do not replace the message with a file path or retry an uncertain invocation." + terminal}
 
 
 def native_dispatch(backend, args, state):
@@ -1106,11 +1155,33 @@ def check_command(args):
         raise ValueError("generic mutation limited to finding resolve and task block/activate/cancel/reconcile/complete")
 
 
+def assignment_request(state, agent, role):
+    recipe = state["spec"].get("writer_recipe")
+    if role != "writer" or not recipe:
+        return state["profile"]["agents"].get(agent, {})
+    # The writer slot retains its original agent name. A completed handoff
+    # changes the actual writer used for subsequent repair assignments.
+    members = state["profile"]["routing"]["writer_recipes"][recipe["name"]]
+    index = len(recipe["unavailable"]) + len(state.get("writer_preflight_unavailable", []))
+    if index >= len(members):
+        raise ValueError("writer recipe exhausted before launch")
+    writer = next((row["continuation"]["handoff"]["agent"]
+                   for row in reversed(state["assignments"])
+                   if row["spec"]["role"] == "writer" and row.get("continuation")),
+                  members[index])
+    requested = dict(state["profile"]["agents"][writer])
+    if recipe["effort"] is not None:
+        requested["reasoning"] = recipe["effort"]
+    return requested
+
+
 def run_bound(backend, args, state, plan=None):
     if args.command == "context":
         return context(backend, args, state, plan)
+    if args.command == "writer-next":
+        return backend.mutation("task", "advance-writer", {"agent": args.unavailable, "reason": nonempty(args.reason)})
     if args.command == "assignment":
-        requested = state["profile"]["agents"].get(args.agent, {})
+        requested = assignment_request(state, args.agent, args.role)
         effort = resolve_assignment_effort(backend, state, requested, args.role, args.packet,
                                            lead_effort=args.lead_effort, new_intent=True)
         if requested.get("transport") == validator.AGY_TRANSPORT:
@@ -1203,6 +1274,7 @@ def run_bound(backend, args, state, plan=None):
 
 
 HELP = {
+    "writer-next": "record pre-launch unavailability and advance to the next frozen candidate; never dispatches",
     "extend-review": "record an explicit task-only review ceiling amendment; never changes the profile or approves work",
     "context": ("freeze selected source and seal a writer_context or review packet; a review first requires every "
                 "changed path in the editable scope since HEAD (staged, unstaged, untracked) to be selected"),
@@ -1218,7 +1290,7 @@ HELP = {
     "check": "verify record integrity and list completion blockers",
     "packet": "print one registered sealed packet",
     "native-dispatch": "read-only identity-bound message for a launching codex-native assignment; does not dispatch",
-    "claude-dispatch": "read-only identity-bound message for a launching claude-cli reviewer; does not dispatch",
+    "claude-dispatch": "read-only identity-bound message for a launching claude-cli writer or reviewer; does not dispatch",
     "agy-dispatch": "read-only identity-bound message and argv for a launching antigravity-cli reviewer; does not dispatch",
     "cursor-dispatch": "read-only identity-bound message and argv for a launching cursor-cli reviewer; does not dispatch",
     "check-replacement-output": "revalidate the saved output path for a launching quota replacement; read-only",
@@ -1252,7 +1324,7 @@ class BackendArgumentParser(argparse.ArgumentParser):
 def parser():
     result = BackendArgumentParser(description=__doc__, allow_abbrev=False)
     result.add_argument("--config", default=str(safe.DEFAULT_CONFIG), metavar="FILE", help="backend selector only; accepted before or after the command")
-    result.add_argument("--profile", default=str(DEFAULT_PROFILE), metavar="FILE", help="collaboration profile, read by storage/start; never a backend selector")
+    result.add_argument("--profile", default=str(DEFAULT_PROFILE), metavar="FILE", help="collaboration profile, read by storage/start/writer-plan; never a backend selector")
     result.add_argument("--actor", default="lead", metavar="NAME",
                         help="attribution on each mutation, declared as decision authority at start; not authentication or human approval")
     commands = result.add_subparsers(dest="command", required=True)
@@ -1262,6 +1334,15 @@ def parser():
     storage_parser.add_argument("--project", required=True, metavar="ID")
     storage_parser.add_argument("--task", required=True, metavar="ID")
     start_parser = commands.add_parser("start", help="validate unchanged profile, create and activate bounded task")
+    writer_parser = commands.add_parser("writer-plan", help="preview an ordered writer recipe without creating a record or dispatching")
+    writers = start_parser.add_mutually_exclusive_group(required=True)
+    writers.add_argument("--writer", metavar="AGENT", help="profile agent or current-session")
+    writers.add_argument("--writer-recipe", metavar="NAME", help="named ordered list in routing.writer_recipes")
+    writer_parser.add_argument("--writer-recipe", required=True, metavar="NAME")
+    for writer_options in (start_parser, writer_parser):
+        writer_options.add_argument("--writer-effort", metavar="LEVEL", help="concrete effort for the recipe run, e.g. high")
+        writer_options.add_argument("--writer-unavailable", action="append", default=[], metavar="AGENT=REASON",
+                                    help="verified unavailable candidate before task creation; repeat in recipe order")
     route_parser = commands.add_parser("route", allow_abbrev=False,
                                       help="select the routine solo route or explicitly require one independent review")
     route_parser.add_argument("--review-required", action="store_true",
@@ -1271,7 +1352,8 @@ def parser():
         task_parser.add_argument("--repository", required=required, metavar="DIR", help="canonical absolute Git root")
         task_parser.add_argument("--project", required=required, metavar="ID")
         task_parser.add_argument("--task", required=required, metavar="ID", help="unique task ID; never reused to reset rounds")
-        task_parser.add_argument("--writer", required=required, metavar="AGENT", help="profile agent or current-session")
+        if task_parser is route_parser:
+            task_parser.add_argument("--writer", metavar="AGENT", help="profile agent or current-session")
         for flag, metavar, description in (
             ("reviewer", "AGENT", "fixed reviewer; opt-in route requires exactly one"),
             ("scope", "PATH", "exact editable relative path; repeat"),
@@ -1282,12 +1364,15 @@ def parser():
             ("approval", "NAME", "required real approval; helper cannot complete such tasks"),
         ):
             task_parser.add_argument("--" + flag, action="append", default=[], metavar=metavar, help=description)
-    for name in ("context", "assignment", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "check-replacement-output",
+    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "check-replacement-output",
                  "extend-review", "handoff", "observe", "import-review", "evidence", "complete",
                  "show", "check", "packet", "command"):
         p = commands.add_parser(name, help=HELP[name])
         p.add_argument("--record", required=True, metavar="DIR", help="collaboration record returned by start")
-        if name == "context":
+        if name == "writer-next":
+            p.add_argument("--unavailable", required=True, metavar="AGENT", help="current recipe candidate that did not launch")
+            p.add_argument("--reason", required=True, help="host evidence of unavailability before launch")
+        elif name == "context":
             p.add_argument("--purpose", choices=("writer_context", "review"), required=True)
             p.add_argument("--paths", action="append", required=True, metavar="PATH", help="one exact source path per flag")
             p.add_argument("--omit-other-paths", metavar="REASON", help="explicit reason applying to all unselected inventory")
@@ -1364,6 +1449,8 @@ def main(argv=None):
     try:
         if args.command == "route" and not args.review_required:
             value = {"route": "solo", "review_required": False, "record": None}
+        elif args.command == "writer-plan":
+            value = writer_plan(load_profile(args.profile), args)
         elif args.command == "status":
             binary = selected_backend(args.config)
             if binary is None:

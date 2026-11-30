@@ -39,6 +39,39 @@ struct Requirement {
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct UnavailableWriter {
+    agent: String,
+    reason: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WriterRecipeRun {
+    name: String,
+    effort: Option<String>,
+    unavailable: Vec<UnavailableWriter>,
+    profile_hash: String,
+}
+
+impl WriterRecipeRun {
+    fn members<'a>(&self, profile: &'a Profile) -> Result<&'a [String]> {
+        Ok(profile
+            .routing
+            .writer_recipes
+            .get(&self.name)
+            .context("unknown writer recipe")?)
+    }
+
+    fn selection(&self, profile: &Profile, agent: &str) -> Result<profile::Agent> {
+        let mut selection = profile.agent(agent)?;
+        if let Some(effort) = &self.effort {
+            selection.reasoning = effort.clone();
+        }
+        Ok(selection)
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TaskSpec {
     schema_version: u64,
     project: String,
@@ -47,6 +80,8 @@ struct TaskSpec {
     requirements: Vec<Requirement>,
     authority_boundaries: Vec<String>,
     writer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    writer_recipe: Option<WriterRecipeRun>,
     editable_scope: Vec<String>,
     reviewers: Vec<String>,
     #[serde(default, skip_serializing_if = "flag_is_off")]
@@ -299,6 +334,8 @@ struct State {
     current_commit_acceptance: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     opt_in_capture: Option<OptInCapture>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    writer_preflight_unavailable: Vec<UnavailableWriter>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -360,6 +397,28 @@ fn validate_task(t: &TaskSpec, p: &Profile) -> Result<()> {
         "{} is available only for reviewers",
         writer.transport
     );
+    if let Some(recipe) = &t.writer_recipe {
+        ensure!(!t.review_required, "opt-in route permits no writer recipe");
+        if let Some(effort) = &recipe.effort {
+            ensure!(
+                profile::effort_name(effort)
+                    && !["auto", "inherit", "interface-default"].contains(&effort.as_str()),
+                "writer recipe effort must be a concrete level"
+            );
+        }
+        let members = recipe.members(p)?;
+        for (index, unavailable) in recipe.unavailable.iter().enumerate() {
+            ensure!(
+                members.get(index) == Some(&unavailable.agent),
+                "unavailable writers must match the recipe prefix in order"
+            );
+            nonempty(&unavailable.reason, "writer unavailability reason")?;
+        }
+        ensure!(
+            members.get(recipe.unavailable.len()) == Some(&t.writer),
+            "registered writer must be the first candidate after the unavailable prefix"
+        );
+    }
     list_unique(&t.editable_scope, "writer scope")?;
     for x in &t.editable_scope {
         relative(x)?;
@@ -821,8 +880,12 @@ fn next_permitted_operations(state: &str, review_required: bool) -> Vec<&'static
 }
 
 fn summary(s: &State) -> Value {
+    let mut operations = next_permitted_operations(&s.state, s.spec.review_required);
+    if s.spec.writer_recipe.is_some() && before_writer_launch(s) {
+        operations.push("task advance-writer");
+    }
     json!({"schema_version":1,"task":s.spec.task,"revision":s.revision,"state":s.state,"blockers":blockers(s),
-        "next_permitted_operations":next_permitted_operations(&s.state, s.spec.review_required),
+        "next_permitted_operations":operations,
         "baseline_review_limit":s.profile.review.max_followup_rounds,"effective_review_limit":effective_review_limit(s),
         "review_extensions":s.review_extensions,"record":s,"live_source":live_source(s)})
 }
@@ -962,6 +1025,19 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
         .iter()
         .position(|a| a.spec.id == r.assignment)
         .ok_or_else(|| anyhow::anyhow!("unknown assignment"))?;
+    if s.assignments[assignment_index].spec.role == "writer"
+        && matches!(r.state.as_str(), "running" | "completed")
+        && let Some(effort) = s
+            .spec
+            .writer_recipe
+            .as_ref()
+            .and_then(|recipe| recipe.effort.as_ref())
+    {
+        ensure!(
+            r.interface_effort.as_ref() == Some(effort),
+            "writer recipe observation must record the accepted run effort"
+        );
+    }
     if s.spec.review_required {
         let assignment = &s.assignments[assignment_index];
         ensure!(
@@ -1257,8 +1333,30 @@ fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Val
         s.packets.last().is_some_and(|p| p.id == h.packet),
         "handoff must continue the current sealed stage"
     );
-    let requested = match &h.selection {
-        Some(selection) => {
+    let writer_recipe = s
+        .spec
+        .writer_recipe
+        .as_ref()
+        .filter(|_| old.spec.role == "writer");
+    let requested = match (&h.selection, writer_recipe) {
+        (selection, Some(recipe)) => {
+            let actual = current_writer(s)?;
+            let members = recipe.members(&s.profile)?;
+            let index = members
+                .iter()
+                .position(|agent| agent == actual)
+                .context("current writer is absent from frozen recipe")?;
+            ensure!(
+                selection.is_none() && members.get(index + 1) == Some(&h.agent),
+                "writer recipe handoff requires the next frozen candidate"
+            );
+            ensure!(
+                !s.spec.reviewers.contains(&h.agent),
+                "writer fallback is a fixed independent reviewer"
+            );
+            recipe.selection(&s.profile, &h.agent)?
+        }
+        (Some(selection), None) => {
             ensure!(
                 !s.profile.agents.contains_key(&h.agent),
                 "task-local selection cannot redefine a frozen profile alias"
@@ -1275,7 +1373,7 @@ fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Val
             validation.validate()?;
             selection.clone()
         }
-        None => s.profile.agent(&h.agent)?,
+        (None, None) => s.profile.agent(&h.agent)?,
     };
     ensure!(
         requested.transport == "codex-native",
@@ -1359,6 +1457,85 @@ fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Val
         "dispatch": "not performed; host must use retained continuation instructions and fresh session"}),
     )
 }
+fn current_writer(s: &State) -> Result<&str> {
+    if let Some(continuation) = s
+        .assignments
+        .iter()
+        .rev()
+        .filter(|assignment| assignment.spec.role == "writer")
+        .find_map(|assignment| assignment.continuation.as_ref())
+    {
+        return Ok(&continuation.handoff.agent);
+    }
+    match &s.spec.writer_recipe {
+        Some(recipe) => recipe
+            .members(&s.profile)?
+            .get(recipe.unavailable.len() + s.writer_preflight_unavailable.len())
+            .map(String::as_str)
+            .context("writer recipe exhausted"),
+        None => Ok(&s.spec.writer),
+    }
+}
+
+fn advance_writer(s: &mut State, input: &Value, actor: &str) -> Result<Value> {
+    let recipe = s
+        .spec
+        .writer_recipe
+        .as_ref()
+        .context("record has no writer recipe")?;
+    ensure!(
+        s.state == "active" && s.spec.decision_authorities.iter().any(|name| name == actor),
+        "active task and declared decision authority required"
+    );
+    let unavailable: UnavailableWriter = decode(input)?;
+    nonempty(&unavailable.reason, "host preflight unavailability reason")?;
+    ensure!(
+        current_writer(s)? == unavailable.agent,
+        "unavailable agent must be the current writer candidate"
+    );
+    ensure!(
+        before_writer_launch(s),
+        "writer preflight fallback is available only before any launch intent or reviewer assignment"
+    );
+    let mut skipped = vec![unavailable];
+    let mut next = None;
+    let offset = recipe.unavailable.len() + s.writer_preflight_unavailable.len() + 1;
+    for candidate in recipe.members(&s.profile)?.iter().skip(offset) {
+        if s.spec.reviewers.contains(candidate) {
+            skipped.push(UnavailableWriter {
+                agent: candidate.clone(),
+                reason: "candidate is a fixed independent reviewer".into(),
+            });
+        } else {
+            next = Some(candidate.clone());
+            break;
+        }
+    }
+    let requested = next
+        .as_deref()
+        .map(|name| recipe.selection(&s.profile, name))
+        .transpose()?;
+    for assignment in &mut s.assignments {
+        assignment.state = "superseded".into();
+    }
+    s.writer_preflight_unavailable.extend(skipped);
+    if next.is_none() {
+        s.state = "blocked".into();
+        s.reason = "writer recipe exhausted before launch".into();
+    }
+    Ok(json!({"writer": s.spec.writer, "execution_agent": next,
+              "requested": requested, "state": s.state}))
+}
+
+fn before_writer_launch(s: &State) -> bool {
+    s.state == "active"
+        && s.assignments.iter().all(|assignment| {
+            assignment.spec.role == "writer"
+                && matches!(assignment.state.as_str(), "prepared" | "superseded")
+                && assignment.launch_at.is_none()
+                && assignment.observations.is_empty()
+        })
+}
 fn mutate(
     s: &mut State,
     root: &Path,
@@ -1368,6 +1545,7 @@ fn mutate(
     actor: &str,
 ) -> Result<Value> {
     match command {
+        "task advance-writer" => advance_writer(s, input, actor),
         "task extend-review" => extend_review(s, input, actor),
         "task accept-commit" => accept_commit(s, root, input, actor),
         "artifact freeze" => {
@@ -1500,12 +1678,20 @@ fn mutate(
                 );
             }
             ensure!(
-                !s.assignments
-                    .iter()
-                    .any(|a| a.spec.packet == spec.packet && a.spec.agent == spec.agent),
+                !s.assignments.iter().any(|a| a.spec.packet == spec.packet
+                    && a.spec.agent == spec.agent
+                    && !(s.spec.writer_recipe.is_some()
+                        && a.spec.role == "writer"
+                        && a.state == "superseded"
+                        && a.launch_at.is_none())),
                 "reviewer/writer slot already prepared; reconcile it instead of duplicate"
             );
-            let requested = s.profile.agent(&spec.agent)?;
+            let requested = match &s.spec.writer_recipe {
+                Some(recipe) if spec.role == "writer" => {
+                    recipe.selection(&s.profile, current_writer(s)?)?
+                }
+                _ => s.profile.agent(&spec.agent)?,
+            };
             let id = spec.id.clone();
             s.assignments.push(Assignment {
                 spec,
@@ -1616,6 +1802,9 @@ fn mutate(
                 s.state == "prepared" || s.state == "blocked",
                 "only prepared/blocked task can activate"
             );
+            if s.spec.writer_recipe.is_some() {
+                current_writer(s)?;
+            }
             s.state = "active".into();
             s.reason = reason.reason;
             Ok(json!({"state":s.state}))
@@ -1724,6 +1913,12 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
     let profile: Profile = parse(&profile_raw)?;
     profile.validate()?;
     validate_task(&spec, &profile)?;
+    if let Some(recipe) = &spec.writer_recipe {
+        ensure!(
+            recipe.profile_hash == hash(&profile_raw),
+            "writer recipe profile changed after selection; check the current profile"
+        );
+    }
     let expanded = if let Some(t) = profile.records_root.strip_prefix("~/") {
         PathBuf::from(std::env::var_os("HOME").context("cannot expand owner home")?).join(t)
     } else {
@@ -1815,6 +2010,7 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
         commit_acceptances: vec![],
         current_commit_acceptance: None,
         opt_in_capture: None,
+        writer_preflight_unavailable: vec![],
     };
     let id = put(&root, &profile_raw)?;
     register(&mut s, id, "profile/private-resolved-preferences");

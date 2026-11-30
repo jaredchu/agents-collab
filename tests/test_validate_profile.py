@@ -90,6 +90,17 @@ class ShippedProfiles(ValidatorCase):
     def test_base_fixture_is_valid(self):
         self.assertValid(base_profile())
 
+    def test_writer_recipe_requires_ordered_distinct_delegates(self):
+        data = base_profile()
+        data["agents"]["cursor"] = {"model": "synthetic-medium", "transport": "cursor-cli", "reasoning": "interface-default"}
+        recipes = data["routing"]["writer_recipes"] = {"E-Team": ["writer", "rev1"]}
+        self.assertValid(data)
+        for members, suffix in (([], ""), (["writer", "writer"], "[1]"), (["lead"], "[0]"),
+                                (["current-session"], "[0]"), (["cursor"], "[0]"), (["missing"], "[0]")):
+            with self.subTest(members=members):
+                recipes["E-Team"] = members
+                self.assertOnlyIssuesAt(data, "routing.writer_recipes.E-Team" + suffix)
+
 
 class NoMutation(ValidatorCase):
     def test_inherit_and_named_levels_are_not_rewritten(self):
