@@ -35,8 +35,8 @@
   recorded, and `agy-dispatch` refused it afterwards. A matching effort is
   recorded as before. The guide now states that Antigravity needs an enabled
   backend whose capability probe lists `antigravity-cli`.
-- Package the skill with the optional v0.1.2 macOS arm64 CLI. Cursor is
-  awaiting a successful live review and result import.
+- Package the skill with the optional v0.1.2 macOS arm64 CLI. At publication,
+  Cursor was awaiting a successful live review and result import.
 
 [Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.2.md)
 

@@ -17,8 +17,8 @@ invocation remains the supported fallback.
 - The MIT-licensed [skill package](../skills/agents-collab/SKILL.md)
   includes the profile wizard, workflow and optional backend helpers. The
   workflow targets a Codex lead, with Claude CLI and packet-only Antigravity
-  and Cursor CLI reviewer transports. Cursor is awaiting a successful live
-  review. Other leads need validation. [License](../LICENSE) · [Installation](guide.md)
+  and Cursor CLI reviewer transports. Other leads need validation.
+  [License](../LICENSE) · [Installation](guide.md)
 - The optional Rust backend records sealed packets, reviews and task state.
   The host owns dispatch, worker supervision, deadline enforcement and receipt
   reconciliation. Interface-accepted effort does not attest runtime effort,
@@ -64,6 +64,17 @@ check, Antigravity returned an importable review and Cursor acknowledged the
 selected model and exact packet.
 Cursor's account quota blocked that turn, so the original paired record is
 unfinished. Offline checks cover Cursor's renderer and result import.
+
+On 30 November 2026, a separate single-file synthetic review completed using
+the installed preview.2 skill, backend v0.1.2 and Cursor CLI 2026.11.22-e9042b2
+on Plus. Cursor echoed the 4,228-byte message byte-for-byte and returned one
+successful terminal result for the same session with exit 0. The host
+reconciled Cursor's `Grok 4.7` display label with the requested
+`grok-4.7-medium` and the fixed Medium setting on Plus. The original terminal
+JSON imported with structural validation and a `pass` verdict. No tools were
+observed in the Cursor stream, and the host's three local fixture checks passed.
+[Cursor's documented Plus settings](https://cursor.com/docs/models/grok-4-7#effort-levels)
+
 Review quality, runtime reasoning and filesystem isolation remain unmeasured.
 
 Later checks with Antigravity CLI 1.5.20 found three problems, now repaired
@@ -164,10 +175,8 @@ Published archives matched their checksums. [Release checks](verification-histor
   alongside a native reviewer on the same sealed packet.
 - [x] Publish the [v0.2.0-preview.2 experimental prerelease](releases/v0.2.0-preview.2.md)
   with CLI v0.1.2 for macOS arm64.
-- [ ] Finish the live Cursor reviewer check when account usage is available.
-  It needs a successful live review through a terminal result and import.
-  Offline dispatch and import tests passed. The live attempt hit the account
-  quota before a terminal result.
+- [x] Complete one [live Cursor review and result import](#antigravity-and-cursor-reviewer-transports)
+  on a synthetic change.
 - [x] Check the strict policy, `--mode` removal and end marker of the
   [transport repairs](#antigravity-and-cursor-reviewer-transports)
   in a live agy 1.5.20 run.
