@@ -174,6 +174,62 @@ The host owns the flag, launch and observations. The CLI checks structural
 identity and completion. It does not infer the flag from the ticket, launch a
 model, or attest runtime identity or independence.
 
+## Writer recipe runs
+
+Use the profile's `routing.writer_recipes` when the task explicitly selects a
+writer recipe. First run the read-only planner, which works with either backend
+mode. Model access, launcher isolation and effort support are host checks.
+
+```sh
+$B writer-plan --writer-recipe E-Team --writer-effort high
+$B start --repository "$REPO" --project demo --task editorial-1 \
+  --writer-recipe E-Team --writer-effort high --reviewer independent-reviewer \
+  --scope article.md --criterion "C1=Draft satisfies the source brief" \
+  --boundary "Only the assigned draft is editable"
+```
+
+Omit `--writer-effort` to keep the selected agent's configured request. If a
+leading candidate is unavailable before task creation, supply
+`--writer-unavailable 'primary-writer=REASON'` in both previews and `start`.
+Repeat only for consecutive unavailable candidates from the beginning of the
+list. Report an exhausted recipe as blocked. `start` freezes the recipe name,
+run effort, unavailable prefix and selected writer with the validated profile.
+An enabled CLI must advertise `writer_recipes` support in `backend capabilities`
+before the helper creates a task from a profile containing this field.
+
+If the selected candidate becomes unavailable after `start` but before launch
+intent, keep the record and run:
+
+```sh
+$B writer-next --record "$RECORD" --unavailable primary-writer \
+  --reason "Host verified this candidate has no authorized access and no invocation began"
+```
+
+This records the reason and advances to the next eligible candidate, recording
+any candidates it skips because they are fixed reviewers. The returned `writer`
+is the original logical slot and `execution_agent` is the actual fallback.
+Prepare-only assignments are superseded. If the recipe is exhausted, the same
+operation retains the last reason and records a `blocked` task with no
+execution agent. A recorded launch intent requires the liveness and handoff
+checks below.
+
+Use the returned `writer` as `--agent` in the ordinary writer assignment. Read
+the actual `requested` selection from the dispatch or record, and obtain the
+host's acceptance of the run effort. Record it using `observe --interface-effort`
+for running and completed receipts when a run effort was set. `claude-dispatch`
+supports a launching Claude writer and returns its report contract. Follow the
+[Claude writer permissions procedure](review-protocol.md#claude-cli-writer).
+
+If a Claude writer already started, use the [recorded continuation](#quota-aware-continuation)
+after the host confirms it ended and retains explicit authorization. Supply
+the next configured Codex agent as `agent` with `selection: null`. The engine
+requires that candidate to be next in the frozen recipe and distinct from the
+fixed reviewers. The handoff preserves the run effort, partial work, deadline
+and logical writer slot. If the next candidate cannot use this continuation,
+leave the task interrupted. Later repairs still use the original logical
+`--agent` slot and the execution model that took over. Always check `requested`
+for the effective model and effort before dispatch.
+
 ## Initial cycle
 
 ```sh

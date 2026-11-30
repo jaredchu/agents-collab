@@ -317,6 +317,10 @@ directory and read-only reviewer settings above do not apply to writers.
 1. Scope: use the project (or assigned worktree) root as the working directory.
    Give editable paths, read-only areas, acceptance criteria, applicable project
    instructions, expected test commands and the bound.
+   For an ordinary CLI-backed writer, send the exact message from
+   `backend.py claude-dispatch --record RECORD --assignment ID` on stdin after
+   recording launch intent. Its final contract is a writer report. Use the
+   recorded continuation procedure if an earlier writer already started.
 2. Check the installed CLI help for non-interactive, model, effort and
    per-invocation tool and permission options. Pass the configured exact model.
    Pass the configured concrete effort, or for `auto` or `inherit` use
@@ -324,6 +328,8 @@ directory and read-only reviewer settings above do not apply to writers.
    mode resolve [automatic](configuration.md#opt-in-automatic-effort) or
    [inherited](configuration.md#lead-effort-inheritance) effort, record the level
    before launch and pass it to the CLI. Omit the effort option for `interface-default`.
+   For a writer recipe with run-level effort, use the assignment's effective
+   `requested.reasoning` and record the interface's acceptance.
    If a required effort option is unavailable, follow `effort_check`.
 3. Access: preflight as in step 2 of the reviewer recipe above. Check only whether
    an API key override is present; never print its value, login output or tokens.

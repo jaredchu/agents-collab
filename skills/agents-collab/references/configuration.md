@@ -61,6 +61,7 @@ to fall back elsewhere. Avoid personal/account identifiers in project outputs.
 | `agents` | Named entries: exact model, transport, reasoning selection |
 | `routing.small_writer` | Agent name or `current-session` |
 | `routing.substantial_writer` | Agent name or `current-session` |
+| `routing.writer_recipes` | Optional named lists of delegated writers in preference order, used only on explicit request |
 | `review.on_consequential_work` | `single` or `none`; project/task requirements still apply |
 | `review.candidates` | Ordered configured agents for default review selection |
 | `review.prefer_different_model` | Choose an available different model by default; never replace explicit names |
@@ -177,6 +178,42 @@ discoverable Git metadata, choose private storage outside that worktree.
 Create the task record only when collaboration actually begins. The
 [task-state template](../assets/task-state.json) is a starting point, not a
 schema or a requirement to record solo work.
+
+## Writer recipes
+
+Add `writer_recipes` inside `routing`. Its values are nonempty ordered lists of
+distinct configured `claude-cli` or `codex-native` agents. For example, this
+fragment uses two agent names already defined in `agents`.
+
+```json
+{
+  "routing": {
+    "small_writer": "current-session",
+    "substantial_writer": "primary-writer",
+    "writer_recipes": {"E-Team": ["primary-writer", "fallback-writer"]}
+  }
+}
+```
+
+“Use E-Team to write at High” selects one writer and requests `high` for this
+run, including any authorized fallback. Without an explicit effort, use the
+selected agent's normal effort. The saved agent settings and `review.recipes`
+keep their usual meanings. Review the finished artifact in fresh assignments.
+An explicit review team includes all of its named reviewers.
+
+The host checks each candidate's approved access, model and effort before launch.
+Select the first available writer in order and record why any earlier candidate
+is unavailable. If a writer already started, retain its receipts and partial
+work and establish that its invocation ended before handing off. Falling back
+after launch in CLI mode uses the existing authorized Claude-to-Codex
+continuation and the next candidate in the frozen recipe. An unfavorable review
+goes through the ordinary repair cycle with the active writer. Recipe membership
+grants no new access, spending, isolation or publication authority.
+
+Use the [writer recipe procedure](backend.md#writer-recipe-runs) with an enabled
+backend that advertises `writer_recipes` support. In manual mode use the read-only
+planner, record the resulting recipe and run effort in the private task state,
+and apply the ordinary manual assignment, timing and handoff rules.
 
 ## Choice resolution
 

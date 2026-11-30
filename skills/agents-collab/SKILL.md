@@ -16,7 +16,7 @@ records or dispatching. A required Agents Collab review needs a supported lead.
 ## 1. Classify
 
 Decide: solo work, implementation with review, review of an existing artifact, or
-a named review recipe. No separate architect by default. Unless task/project rules
+a named writer or review recipe. No separate architect by default. Unless task/project rules
 define it: small work is a localized mechanical change with clear acceptance
 criteria; substantial work needs sustained implementation/investigation or
 coordination across logic or interfaces; consequential work affects production
@@ -117,6 +117,13 @@ writer or review stays blocked until an authorized path exists. Do not request
 delegation only for an optional preference when solo completion is allowed.
 Explicit reviewer names override default selection, not independence.
 
+For an explicit writer recipe, resolve the ordered candidates and optional
+run effort with [writer-plan](references/backend.md#writer-recipe-runs) before
+dispatch. Assign one writer. Verify approved access and controls before launch.
+Record earlier candidates as unavailable only with host evidence. An approved
+handoff preserves the slot, its partial work, timing and run effort. Use the
+existing quota continuation checks after a worker has started.
+
 ## 4. Check access, effort and timing
 
 Before launching, confirm the selected model, supported reasoning control,
@@ -178,9 +185,10 @@ use the renderer for the recorded transport:
 - Ordinary `codex-native` writer or reviewer: run `backend.py native-dispatch
   --record RECORD --assignment ID`. Pass its **message verbatim** and **task_name
   exactly** to the native tool with the recorded model, concrete effort and session controls.
-- Ordinary `claude-cli` reviewer: run `backend.py claude-dispatch --record RECORD
+- Ordinary `claude-cli` writer or reviewer: run `backend.py claude-dispatch --record RECORD
   --assignment ID` and pass its **message verbatim** on stdin using the
-  [CLI review procedure](references/review-protocol.md#fresh-claude-cli-review).
+  [writer procedure](references/review-protocol.md#claude-cli-writer) or
+  [review procedure](references/review-protocol.md#fresh-claude-cli-review), as applicable.
 - Ordinary `antigravity-cli` reviewer: run `backend.py agy-dispatch --record RECORD
   --assignment ID`. Use its `argv` and pass its **message verbatim** in one
   stdin user event following the [Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
@@ -189,8 +197,8 @@ use the renderer for the recorded transport:
   verbatim** on stdin following the [Cursor review procedure](references/review-protocol.md#fresh-cursor-cli-review).
 
 The renderers construct immutable context. The host still owns launch and receipt
-checks. Reconcile an uncertain invocation before retrying. Claude writers, manual
-records and quota continuations use their own packet and handoff procedures.
+checks. Reconcile an uncertain invocation before retrying. Manual records and
+quota continuations use their own packet and handoff procedures.
 
 Scope review to the whole change. At `start`, give `--scope` every path the
 writer may create or change, including docs, CLI entry points and tests; a

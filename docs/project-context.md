@@ -40,6 +40,13 @@ and reviewer verdict to the same final artifact. One fresh isolated install
 completed this path with a passing independent review and a verified format 6
 record. [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
+The unreleased profile accepts [named writer recipes](../skills/agents-collab/references/configuration.md#writer-recipes)
+with ordered delegated candidates and an optional run-level effort request.
+The host checks availability before launch. An interrupted Claude writer can
+hand off to the next configured Codex writer through the existing recorded
+continuation, retaining the original slot, deadline and partial work. The
+feature requires a compatible CLI build when executable records are enabled.
+
 ### v0.2.0-preview.1 experimental prerelease
 
 The [v0.2.0-preview.1 prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.1)

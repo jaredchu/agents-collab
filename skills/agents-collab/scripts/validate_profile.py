@@ -36,7 +36,8 @@ TOP_KEYS = (
     "effort_check", "access", "bounds", "records_root",
 )
 AGENT_KEYS = ("model", "transport", "reasoning")
-ROUTING_KEYS = ("small_writer", "substantial_writer")
+WRITER_KEYS = ("small_writer", "substantial_writer")
+ROUTING_KEYS = (*WRITER_KEYS, "writer_recipes")
 REVIEW_KEYS = (
     "on_consequential_work", "candidates", "prefer_different_model",
     "recipes", "max_followup_rounds",
@@ -215,12 +216,12 @@ def _collect_duplicates(value: Any, path: str, issues: List[Issue]) -> None:
             _collect_duplicates(child, f"{path}[{index}]", issues)
 
 
-def _check_keys(obj: Dict[str, Any], path: str, allowed: tuple, issues: List[Issue]) -> None:
+def _check_keys(obj: Dict[str, Any], path: str, allowed: tuple, issues: List[Issue], optional=()) -> None:
     for key in obj:
         if key not in allowed:
             issues.append(Issue(_join(path, key), "unknown key (not part of the v1 contract)"))
     for key in allowed:
-        if key not in obj:
+        if key not in obj and key not in optional:
             issues.append(Issue(_join(path, key), "missing required key"))
 
 
@@ -374,10 +375,28 @@ def _check_routing(data: Dict[str, Any], configured: Dict[str, Optional[str]], i
     routing = _expect_object(data["routing"], "routing", issues)
     if routing is None:
         return
-    _check_keys(routing, "routing", ROUTING_KEYS, issues)
-    for key in ROUTING_KEYS:
+    _check_keys(routing, "routing", ROUTING_KEYS, issues, optional=("writer_recipes",))
+    for key in WRITER_KEYS:
         if key in routing:
             _check_reference(routing[key], "routing." + key, configured, issues, True, False)
+    if "writer_recipes" in routing:
+        recipes = _expect_object(routing["writer_recipes"], "routing.writer_recipes", issues)
+        for name, members in (recipes or {}).items():
+            path = _join("routing.writer_recipes", name)
+            if not NAME_RE.match(name):
+                issues.append(Issue(path, "writer recipe name must be 1-40 letters, digits, '_' or '-', starting with a letter or digit"))
+            if not isinstance(members, list) or not members:
+                issues.append(Issue(path, "writer recipe must be a nonempty array of delegated writers"))
+                continue
+            seen = set()
+            for index, member in enumerate(members):
+                where = f"{path}[{index}]"
+                if _check_reference(member, where, configured, issues, False, False):
+                    if configured[member] == "host":
+                        issues.append(Issue(where, "writer recipes require delegated writers; the current lead is not a fallback"))
+                    if member in seen:
+                        issues.append(Issue(where, "duplicate writer in ordered recipe"))
+                    seen.add(member)
 
 
 def _check_review(data: Dict[str, Any], configured: Dict[str, Optional[str]], issues: List[Issue]) -> None:

@@ -18,6 +18,8 @@ pub struct Agent {
 pub struct Routing {
     pub small_writer: String,
     pub substantial_writer: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub writer_recipes: BTreeMap<String, Vec<String>>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +57,15 @@ pub fn name(s: &str) -> bool {
         && s.as_bytes()[0].is_ascii_alphanumeric()
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+pub fn effort_name(level: &str) -> bool {
+    !level.is_empty()
+        && level.len() <= 32
+        && level.as_bytes()[0].is_ascii_lowercase()
+        && level
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
+        && !["default", "current"].contains(&level)
 }
 fn members(p: &Profile, v: &[String], nonempty: bool) -> Result<()> {
     ensure!(!nonempty || !v.is_empty(), "review list must not be empty");
@@ -110,16 +121,7 @@ impl Profile {
                 "host/current mismatch"
             );
             hosts += usize::from(a.transport == "host");
-            ensure!(
-                !a.reasoning.is_empty()
-                    && a.reasoning.len() <= 32
-                    && a.reasoning.as_bytes()[0].is_ascii_lowercase()
-                    && a.reasoning.bytes().all(|b| b.is_ascii_lowercase()
-                        || b.is_ascii_digit()
-                        || b"_-".contains(&b))
-                    && !["default", "current"].contains(&a.reasoning.as_str()),
-                "invalid reasoning"
-            );
+            ensure!(effort_name(&a.reasoning), "invalid reasoning");
             ensure!(
                 a.transport != CURSOR_TRANSPORT || a.reasoning == "interface-default",
                 "cursor-cli requires interface-default; select effort in the exact model identifier"
@@ -139,6 +141,24 @@ impl Profile {
                 "{} is available only for reviewers",
                 writer.transport
             );
+        }
+        for (label, writers) in &self.routing.writer_recipes {
+            ensure!(
+                name(label) && !writers.is_empty(),
+                "invalid or empty writer recipe"
+            );
+            let mut seen = BTreeSet::new();
+            for writer in writers {
+                ensure!(seen.insert(writer), "duplicate writer in ordered recipe");
+                let agent = self
+                    .agents
+                    .get(writer)
+                    .ok_or_else(|| anyhow::anyhow!("unknown writer recipe agent"))?;
+                ensure!(
+                    matches!(agent.transport.as_str(), "codex-native" | "claude-cli"),
+                    "writer recipes require delegated writers"
+                );
+            }
         }
         ensure!(
             ["single", "none"].contains(&self.review.on_consequential_work.as_str()),

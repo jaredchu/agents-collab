@@ -500,6 +500,149 @@ class RealBackendTests(unittest.TestCase):
     def test_real_frozen_context_assignment_evidence_completion(self):
         self.assert_frozen_context_assignment_evidence_completion("fixture")
 
+    def test_writer_recipe_selects_one_writer_and_preserves_high_through_handoff(self):
+        probe = subprocess.check_output([str(self.binary), "backend", "capabilities", "--json"])
+        if not json.loads(probe)["data"].get("writer_recipes"):
+            self.skipTest("requires a CLI build with writer recipe support")
+        profile = json.loads(self.original_profile)
+        profile["agents"].update({
+            "primary": {"model": "synthetic-claude", "transport": "claude-cli", "reasoning": "auto"},
+            "fallback": {"model": "synthetic-codex", "transport": "codex-native", "reasoning": "auto"},
+            "other": {"model": "other-codex", "transport": "codex-native", "reasoning": "medium"},
+        })
+        profile["routing"]["writer_recipes"] = {
+            "E-Team": ["primary", "fallback"],
+            "With-Reviewer": ["primary", "other", "fallback"],
+            "Single-Writer": ["primary"],
+        }
+        self.profile.write_text(json.dumps(profile))
+        before = self.profile.read_bytes()
+        options = ("--writer-recipe", "E-Team", "--writer-effort", "high")
+        planning = self.ok(self.invoke("writer-plan", *options))
+        self.assertEqual(planning["writer"], "primary")
+        self.assertEqual([candidate["reasoning"] for candidate in planning["candidates"]], ["high", "high"])
+        self.assertEqual(list(self.records.iterdir()), [])
+        code, _, err = self.invoke("writer-plan", *options, "--writer-unavailable", "fallback=out of order")
+        self.assertEqual(code, 1)
+        self.assertIn("in order", err)
+
+        def start(name, *extra, recipe="E-Team"):
+            return self.ok(self.invoke("start", "--repository", str(self.repo), "--project", "fixture", "--task", name,
+                                       "--writer-recipe", recipe, "--writer-effort", "high", "--reviewer", "other",
+                                       "--scope", "source.txt", "--criterion", "C1=Write draft",
+                                       "--boundary", "Synthetic, no models", *extra))
+
+        skipped = start("already-unavailable", "--writer-unavailable", "primary=offline preflight refused access")
+        self.assertEqual(skipped["writer"], "fallback")
+        self.assertEqual(skipped["writer_recipe"]["unavailable"][0]["agent"], "primary")
+
+        late = start("late-preflight", recipe="With-Reviewer")
+        late_record, late_host = late["record"], Path(late["host"])
+        late_packet = self.ok(self.context(late_record, late_host, "writer_context", 0, "late"))["packet"]
+        self.ok(self.invoke("writer-next", "--record", late_record, "--unavailable", "primary",
+                            "--reason", "Synthetic access became unavailable before assignment"))
+        skipped_agents = self.show(late_record)["record"]["writer_preflight_unavailable"]
+        self.assertEqual([row["agent"] for row in skipped_agents], ["primary", "other"])
+        self.assertIn("fixed independent reviewer", skipped_agents[1]["reason"])
+        self.ok(self.invoke("assignment", "--record", late_record, "--id", "late-writer", "--packet", late_packet,
+                            "--agent", "primary", "--role", "writer", "--output-destination", str(late_host / "writer.txt")))
+        late_dispatch = self.ok(self.invoke("native-dispatch", "--record", late_record, "--assignment", "late-writer"))
+        self.assertEqual(late_dispatch["requested"], dict(profile["agents"]["fallback"], reasoning="high"))
+        code, _, err = self.invoke("writer-next", "--record", late_record, "--unavailable", "fallback",
+                                   "--reason", "Cannot advance after launch intent")
+        self.assertEqual(code, 1)
+        self.assertIn("before any launch intent", err)
+
+        last = start("exhausted", recipe="Single-Writer")
+        last_record, last_host = last["record"], Path(last["host"])
+        last_packet = self.ok(self.context(last_record, last_host, "writer_context", 0, "last"))["packet"]
+        prepare = last_host / "prepare-only.json"
+        prepare.write_text(json.dumps({"id": "last-writer", "packet": last_packet, "agent": "primary", "role": "writer",
+                                       "editable_scope": ["source.txt"], "output_destination": str(last_host / "last-writer.txt")}))
+        revision = self.show(last_record)["revision"]
+        subprocess.run([str(self.binary), "assignment", "prepare", "--record", last_record, "--json", "--actor", "lead",
+                        "--key", "prepare-last", "--expect", str(revision), "--input", str(prepare)],
+                       check=True, capture_output=True)
+        outcome = self.ok(self.invoke("writer-next", "--record", last_record, "--unavailable", "primary",
+                                      "--reason", "Last candidate unavailable before launch"))["result"]
+        self.assertEqual((outcome["state"], outcome["execution_agent"], outcome["requested"]), ("blocked", None, None))
+        exhausted = self.show(last_record)["record"]
+        self.assertEqual(exhausted["assignments"][0]["state"], "superseded")
+        self.assertEqual(exhausted["writer_preflight_unavailable"][0]["reason"], "Last candidate unavailable before launch")
+        reactivation = last_host / "reactivate.json"
+        reactivation.write_text(json.dumps({"reason": "Synthetic failed reactivation"}))
+        code, _, err = self.invoke("command", "--record", last_record, "--entity", "task", "--action", "activate",
+                                   "--input", str(reactivation))
+        self.assertEqual(code, 1)
+        self.assertIn("writer recipe exhausted", err)
+
+        started = start("after-launch")
+        record, host = started["record"], Path(started["host"])
+
+        def bound(*args):
+            return self.invoke(*args, "--record", record)
+
+        packet = self.ok(self.context(record, host, "writer_context", 0, "writer"))["packet"]
+        self.ok(bound("assignment", "--id", "write-1", "--packet", packet, "--agent", "primary", "--role", "writer",
+                      "--output-destination", str(host / "primary.txt")))
+        dispatch = self.ok(bound("claude-dispatch", "--assignment", "write-1"))
+        self.assertEqual(dispatch["requested"]["reasoning"], "high")
+        self.assertEqual(dispatch["final_output"]["contract"], "agents-collab-writer-report-v1")
+        observed = ("observe", "--assignment", "write-1", "--invocation", "synthetic-original",
+                    "--boundary-observations", "Offline receipt")
+        code, _, err = bound(*observed, "--state", "completed")
+        self.assertEqual(code, 1)
+        self.assertIn("accepted run effort", err)
+        self.ok(bound(*observed, "--state", "interrupted", "--reconciled", "--absence-established",
+                      "--reason", "Synthetic host confirmed that the original worker is absent"))
+        (self.repo / "source.txt").write_text("partial draft\n")
+        decision = host / "decision.txt"
+        decision.write_text("Synthetic owner authorized the next recipe candidate.")
+        evidence = self.ok(bound("evidence", "--input", str(decision)))["evidence"]
+        handoff = {"assignment": "write-1", "replacement": "write-2", "packet": packet,
+                   "agent": "other", "selection": None, "output_destination": str(host / "fallback.txt"),
+                   "decision": "continue_with_codex", "authority": "lead", "decision_evidence": [evidence],
+                   "reason": "Synthetic interruption", "previous_invocation": "synthetic-original",
+                   "timing": "preserve_deadline", "instructions": "Continue the current partial draft.",
+                   "partial_work": {"paths": ["source.txt", "other.txt"], "omissions": {},
+                                    "acknowledged_sensitive": [], "quiescence": "No active writers",
+                                    "atomic_required": False, "base": "HEAD"}}
+        handoff_path = host / "handoff.json"
+        handoff_path.write_text(json.dumps(handoff))
+        code, _, err = bound("handoff", "--input", str(handoff_path))
+        self.assertEqual(code, 1)
+        self.assertIn("next frozen candidate", err)
+        handoff["agent"] = "fallback"
+        handoff_path.write_text(json.dumps(handoff))
+        result = self.ok(bound("handoff", "--input", str(handoff_path)))["result"]["result"]
+        self.assertEqual(result["execution_agent"], "fallback")
+        self.assertEqual(result["logical_slot"], "primary")
+        self.assertIsNotNone(result["preserved_work"])
+        rows = self.show(record)["record"]["assignments"]
+        self.assertEqual(rows[0]["state"], "superseded")
+        self.assertEqual(rows[1]["requested"], dict(profile["agents"]["fallback"], reasoning="high"))
+        self.assertEqual(rows[1]["deadline"], rows[0]["deadline"])
+        boundary = ("--boundary-observations", "Offline fixture")
+        self.ok(bound("observe", "--assignment", "write-2", "--state", "launching", *boundary))
+        self.ok(bound("check-replacement-output", "--assignment", "write-2"))
+        self.ok(bound("observe", "--assignment", "write-2", "--state", "completed", "--invocation", "fallback-session",
+                      "--interface-effort", "high", *boundary))
+        frozen = self.ok(self.context(record, host, "review", 0, "initial-review"))
+        review_output = host / "review.json"
+        self.ok(bound("assignment", "--id", "review-1", "--packet", frozen["packet"], "--agent", "other",
+                      "--role", "reviewer", "--output-destination", str(review_output)))
+        self.ok(bound("observe", "--assignment", "review-1", "--state", "completed", "--invocation", "review-session", *boundary))
+        review = self.shipped_example("verdict")
+        review.update(assignment="review-1", packet=frozen["packet"], artifact=frozen["artifact"], verdict="changes_required")
+        review["verification"][0]["object"] = frozen["artifact"]
+        review_output.write_text(json.dumps(review))
+        self.assertTrue(self.ok(bound("import-review", "--input", str(review_output)))["valid_review"])
+        repair = self.ok(self.context(record, host, "writer_context", 1, "repair"))
+        self.ok(bound("assignment", "--id", "repair-1", "--packet", repair["packet"], "--agent", "primary", "--role", "writer",
+                      "--output-destination", str(host / "repair-output.txt")))
+        self.assertEqual(self.ok(bound("native-dispatch", "--assignment", "repair-1"))["requested"], rows[1]["requested"])
+        self.assertEqual(self.profile.read_bytes(), before)
+
     def test_storage_previews_supplied_profile_layout_without_writes(self):
         before = sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*"))
         with mock.patch.object(backend, "DEFAULT_PROFILE", self.root / "missing-default.json"):

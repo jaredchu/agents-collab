@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add named writer recipes with ordered delegated candidates, a read-only
+  planner and per-run effort. Record confirmed pre-launch unavailability and
+  use the existing Claude-to-Codex handoff for an authorized fallback after
+  launch. Existing review recipes keep their independent reviewer sets.
+
 - Recover a single assignment-bound review JSON object after plain leading
   prose in a completed Cursor terminal result. Keep the full original in
   private host storage and report the byte offset and both hashes. Ambiguous
