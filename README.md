@@ -12,7 +12,8 @@ plus the lab notebook of how it came about.
 > [v0.2.0-preview.2](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.2)
 > is an experimental prerelease with Antigravity and Cursor reviewer transports.
 > It pairs the skill ZIP with CLI v0.1.2 for macOS arm64 and SHA-256 checksums.
-> Cursor is awaiting a successful live review.
+> One synthetic Cursor review completed and imported successfully.
+> [Transport verification](docs/project-context.md#antigravity-and-cursor-reviewer-transports) ·
 > [Release notes and downloads](docs/releases/v0.2.0-preview.2.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
