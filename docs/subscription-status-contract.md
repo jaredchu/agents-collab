@@ -1,23 +1,31 @@
 # Subscription status CLI contract
 
-Run `agents-collab subscription status [--json]` from the current source build.
+Run `agents-collab subscription status [--json [--schema-version 1|2]]` from the current source build.
 The command uses the read-only [status surfaces](subscription-status-sources.md)
 and keeps task records, profiles, interactive login, and model dispatch outside
 its path. Both display modes use one typed report.
 
 ## Envelope and providers
 
-JSON success is `{"schema_version":1,"ok":true,"data":{"coverage":"complete","providers":[...]}}`.
+JSON success is `{"schema_version":2,"ok":true,"data":{"coverage":"complete","providers":[...]}}`
+by default. Version 1 uses the same envelope with
+`schema_version:1`.
 Exit 0 means the report was produced, including runs with no available
 providers. Report-production failures exit 1 with the existing
 `schema_version`, `ok:false`, and `error` envelope and a sanitized
 `subscription_report_failed` kind. Argument errors retain Clap's exit 2
 behavior. The status command accepts no record or mutation flags.
 
-The report contains exactly four provider results in this order: `codex`,
-`claude`, `cursor`, `antigravity`. Each has `provider`, `outcome`, `probes`,
-and the evidence fields `executable`, `version`, `authentication`, `plan`,
-`catalog`, and `quota`.
+Both contracts contain exactly four provider results. The dashboard, human
+status, and default JSON use the version 2 provider set.
+
+| Version | JSON flag | Provider IDs in order |
+| --- | --- | --- |
+| 1 | `--json --schema-version 1` | `codex`, `claude`, `cursor`, `antigravity` |
+| 2 | `--json` or `--json --schema-version 2` | `codex`, `claude`, `grok_build`, `antigravity` |
+
+Each result has `provider`, `outcome`, `probes`, and the evidence fields
+`executable`, `version`, `authentication`, `plan`, `catalog`, and `quota`.
 
 ### Evidence fields
 
@@ -25,12 +33,16 @@ and the evidence fields `executable`, `version`, `authentication`, `plan`,
 | --- | --- | --- |
 | `observed` | `value`, `source` | A validated provider response or local executable lookup supplied a value. False, zero, and validated empty arrays are values. |
 | `unknown` | `reason`, optional `source` | `not_reported` covers omitted, ambiguous, or documentation-only values. `invalid_reset` covers an invalid reset in an otherwise usable quota row. `not_applicable` records a deliberate skip and requires the skipped probe's source ID. |
-| `unsupported` | `reason:"no_unattended_surface"` | The v1 adapter has no supported unattended source for this field. |
+| `unsupported` | `reason:"no_unattended_surface"` | The adapter has no supported unattended source for this field. |
 | `unavailable` | `reason`, `source` | A selected probe failed. Use its failure reason, or `prerequisite_failed` if an earlier failure prevented it. |
 
-Use named source IDs. `local.executable_lookup` supplies `executable`, a boolean.
+Use named source IDs. `local.executable_lookup` supplies observed
+`executable` booleans. For Cursor and Grok Build, a resolved executable that
+fails the required identity check instead reports `executable` as
+`unavailable` with source `cursor.version` or `grok.version`.
 `version` is a validated provider version token of at most 128 bytes.
-Claude and Antigravity accept three numeric components. Codex also accepts
+Claude and Antigravity accept three numeric components. Grok Build extracts
+three numeric components from its version banner. Codex also accepts
 known alpha, beta, and release-candidate suffixes. Cursor accepts its dated
 build format. A successful version command with no recognized token records
 `invalid_response`.
@@ -50,9 +62,10 @@ known IDs, then sort the result. An unrecognized plan label stays unknown.
 | Provider | Probe source IDs and field mapping |
 | --- | --- |
 | Codex | `codex.version`, `codex.account` for authentication and plan, `codex.rate_limits` for quota. `codex.login_status` is an authentication fallback when the account probe fails. Catalog is unsupported in v1. |
-| Claude | `claude.version`, `claude.auth_status` for authentication and plan. Unattended quota and catalog are unsupported in v1. |
-| Cursor | `cursor.version`, `cursor.status` for authentication, `cursor.about` for plan, `cursor.models` for catalog. Unattended quota is unsupported in v1. |
-| Antigravity | `agy.version`, `agy.usage` for quota. The usage call is enabled on verified CLI 1.5.20 with slash handling explicitly enabled for that invocation. Other versions skip it with `prerequisite_failed`. Authentication and plan are unknown on a usable quota report. Catalog is unsupported in v1. |
+| Claude | `claude.version`, `claude.auth_status` for authentication and plan. `claude.status_line` reports opt-in interactive quota snapshots and `claude.delegate_stream` reports opt-in account-bound snapshots from a verified delegation stream. Catalog is unsupported in v1. |
+| Cursor (v1) | `cursor.version`, `cursor.status` for authentication, `cursor.about` for plan, `cursor.models` for catalog. Unattended quota is unsupported in v1. |
+| Grok Build (v2) | `grok.version` and `grok.billing` for sign-in, recognized tier, and quota from the CLI's read-only ACP billing extension. Catalog is unsupported. |
+| Antigravity | `agy.version`, `agy.usage` for both model groups by default. `--agy-gemini-only` filters to Gemini Models. The usage call is enabled on verified CLI 1.5.20 and 1.5.21 with slash handling explicitly enabled for that invocation. Other versions skip it with `prerequisite_failed`. The current report and dashboard use `agy.status_line` for direct sign-in and a recognized plan. Version 1 continues to report only quota. Catalog is unsupported. |
 
 ### Quota rows
 
@@ -69,12 +82,34 @@ validated legacy window usable. Known public scopes retain their labels.
 Codex uses nonempty opaque scope IDs for internal matching. Unrecognized
 scopes get per-report ordinals without exposing their raw identifiers.
 
-`percentage` is `{"basis":"used"|"remaining","value":number}`. Accept finite
+JSON `percentage` is `{"basis":"remaining","value":number}`. Providers that
+report usage are converted to remaining as `100 - used`. Accept finite
 values from 0 through 100. `reset_at` is evidence for an RFC 3339 UTC instant.
 A missing timestamp is unknown. An epoch sentinel or unparseable timestamp is
 unknown with `invalid_reset`, independently of the percentage. `exhausted`
 is boolean evidence when the provider explicitly reports the limit state.
 A rounded zero percentage alone leaves exhaustion unknown.
+
+Grok Build converts `creditUsagePercent` to remaining. Its scope is
+`grok_shared` for a confirmed shared pool, `grok_build` for a confirmed
+non-unified Build balance, or `grok_subscription` if the CLI omits that
+distinction. The row has a `weekly` or `monthly` window when the period is
+recognized and a reset when its UTC timestamp is valid. The adapter uses
+the included quota percentage, with no inference from extra credits,
+session token counts, or legacy currency balances.
+
+Claude snapshot rows have scope `claude_subscription` and windows
+`five_hour` or `seven_day`. They include `observed_at_unix`, the local
+capture time in epoch seconds. Delegation snapshots report the latest
+observation for each window. One-shot reports recheck expiry after all probes
+finish. The dashboard omits expired windows as it redraws.
+
+The Antigravity account probe runs after a usable quota response. It uses a
+private terminal, a bounded lifetime, and per-run status-line settings. A
+nonempty account field establishes sign-in. The probe keeps an allowlisted
+plan label and discards account identifiers and terminal output. A missing
+account field leaves authentication unknown or unavailable. The account probe
+can fail while the quota observation remains usable.
 
 Omit rows with invalid required data, including a missing or invalid
 percentage. If valid siblings remain, retain them as an observed quota list
@@ -106,7 +141,19 @@ checks after confirmed sign-out. For these skips, return
 `{"state":"unknown","reason":"not_applicable","source":"<skipped surface>"}`
 for Codex quota or for Cursor plan and catalog respectively. Codex plan
 comes from the account probe and follows the ordinary field rules.
-Independent read-only checks remain eligible after a failure.
+Cursor requires a recognized version from the resolved executable before
+running status, plan, or catalog probes. A failed version check leaves Cursor
+unavailable. After identity verification, independent read-only checks remain
+eligible after a status probe fails.
+
+Grok Build checks the canonical `grok` executable before it starts the
+bounded stdio probe. A matching authentication-required reply supplies
+signed-out evidence with inapplicable plan and quota. If the child fails
+during shutdown after that reply, the probe is partial and reports the failure
+while the dashboard clears the prior plan and quota. Other RPC failures
+leave the fields unavailable. A signed-in response with an omitted percentage
+leaves quota unknown. An invalid percentage leaves quota unavailable and
+the probe partial while sign-in and validated plan remain usable.
 
 - Provider `complete`: at least one status surface succeeded and all
   applicable primary status probes succeeded.
@@ -119,7 +166,7 @@ Independent read-only checks remain eligible after a failure.
   all are unavailable, and `partial` otherwise. Field omissions and deliberate
   v1 exclusions do not change a successful probe into a failure.
 
-[Synthetic full report examples](subscription-status-examples.json) cover
+[Version 1 synthetic full report examples](subscription-status-examples.json) cover
 successful and mixed runs, missing executables, deliberate skips, and
 malformed quota rows. The signed-out Codex and Cursor results remain complete.
 The malformed quota example retains Antigravity's usable rows and marks
@@ -136,8 +183,9 @@ without consulting host `PATH`. A missing executable emits a single failed
 `executable: false`, and runs no child or fallback. Every supported field
 that depends on that executable is unavailable with reason
 `executable_missing` and source `local.executable_lookup`. Fields with no
-v1 surface remain unsupported. A successful lookup supplies the executable
-field without a separate probe entry.
+selected surface remain unsupported. A successful lookup supplies the executable
+field without a separate lookup entry. Cursor and Grok Build still require a
+successful version check before reporting that the provider executable is available.
 
 One-shot probes use fixed argument arrays and null stdin. On normal exit,
 the runner returns bounded stdout, stderr, and the exit code to the adapter,
@@ -149,8 +197,14 @@ one child and one deadline. Codex initializes, sends `initialized`, reads the
 account, and conditionally reads rate limits using [the discovered protocol](subscription-status-sources.md#codex).
 Match responses by unique outstanding request IDs and ignore request and
 notification frames. Skip frames whose start was buffered by the runner
-before the complete request was written.
-On initialization
+before the complete request was written. Grok Build uses the same runner for
+ACP initialization and one billing request, then closes stdin and reaps the
+child. Both its version and billing probes run outside the caller's project
+with updates, telemetry, and workflows disabled. They keep the CLI's configured
+home and sign-in and filter process overrides for API keys and alternate
+endpoints. The legacy Cursor identity probe uses the same startup settings
+because `agent` can resolve to Grok Build. The billing probe uses `--no-leader`.
+On Codex initialization
 failure, record the root failure reason against `codex.account`, skip
 `codex.rate_limits` with `prerequisite_failed`, and leave the login fallback
 eligible within the provider budget. Apply the same dependent skip when the

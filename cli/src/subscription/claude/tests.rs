@@ -54,7 +54,7 @@ fn check(
         version: Some(version),
         status: Some(status),
     };
-    let report = probe(&mut fixture);
+    let report = probe(&mut fixture, None);
     assert!(fixture.version.is_none() && fixture.status.is_none());
     report
 }
@@ -68,8 +68,53 @@ fn with_status(stdout: Value, exit_code: i32) -> Value {
 }
 
 #[test]
+fn a_reset_that_passes_before_save_still_supersedes_older_quota() {
+    use crate::subscription::statusline::{Sample, Window, capture_delegation, quota};
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt, time::Duration};
+
+    let directory = tempfile::Builder::new()
+        .permissions(Permissions::from_mode(0o700))
+        .tempdir()
+        .unwrap();
+    let file = SnapshotFile::pin(
+        &directory.path().canonicalize().unwrap().join("quota.json"),
+        None,
+    )
+    .unwrap();
+    let account =
+        account_from_payload(&json!({"email": "fixture@example.invalid", "orgId": "fixture"}))
+            .unwrap();
+    let now = crate::storage::now();
+    let save = |utilization, reset, acquired_at| {
+        let window = Window::FiveHour;
+        let sample = Sample::from_utilization(
+            window,
+            &json!({"utilization": utilization, "resetsAt": reset}),
+            Duration::from_secs(acquired_at),
+        )
+        .unwrap();
+        capture_delegation(&file, &account, "2.1.332", [(window, sample)].into()).unwrap();
+    };
+    let read = || quota(&file, Some(&account));
+    save(0.25, now + 600, now - 10);
+    assert!(matches!(read(), Evidence::Observed { .. }));
+    save(0.5, now - 2, now - 6);
+    assert_eq!(
+        read(),
+        Evidence::not_reported(Surface::ClaudeDelegateStream)
+    );
+    save(0.75, now + 600, now - 8);
+    assert_eq!(
+        read(),
+        Evidence::not_reported(Surface::ClaudeDelegateStream)
+    );
+    save(0.0, now + 600, now);
+    assert!(matches!(read(), Evidence::Observed { .. }));
+}
+
+#[test]
 fn missing_binary_skips_commands_and_leaves_unsupported_fields() {
-    let report = serde_json::to_value(probe(&mut Fixture::default())).unwrap();
+    let report = serde_json::to_value(probe(&mut Fixture::default(), None)).unwrap();
     assert_eq!(
         report,
         serde_json::to_value(ProviderReport::missing(Provider::Claude)).unwrap()
@@ -232,4 +277,37 @@ fn failed_or_malformed_status_leaves_independent_version_evidence() {
     .unwrap();
     assert_eq!(version_failure["version"]["reason"], "invalid_response");
     assert_eq!(version_failure["outcome"], "complete");
+}
+
+#[test]
+fn snapshot_quota_distinguishes_failed_checks_from_signed_out() {
+    let file = Path::new("/fixture/quota.json");
+    for (status, expected) in [
+        (
+            Err(Reason::Timeout),
+            Evidence::unavailable(Reason::PrerequisiteFailed, AUTH),
+        ),
+        (
+            Ok(command_output("{}", "", 0)),
+            Evidence::unavailable(Reason::PrerequisiteFailed, AUTH),
+        ),
+        (
+            Ok(command_output(r#"{"loggedIn":false}"#, "", 1)),
+            Evidence::not_applicable(statusline::SOURCE),
+        ),
+        (
+            Ok(command_output(
+                r#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"bedrock","subscriptionType":"max"}"#,
+                "",
+                0,
+            )),
+            Evidence::not_applicable(statusline::SOURCE),
+        ),
+    ] {
+        let mut fixture = Fixture {
+            version: Some(Ok(command_output("2.1.332 (Claude Code)\n", "", 0))),
+            status: Some(status),
+        };
+        assert_eq!(probe(&mut fixture, Some(file)).fields.quota, expected);
+    }
 }

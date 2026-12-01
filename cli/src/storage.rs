@@ -8,14 +8,16 @@ use std::{
     io::{Read, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Component, Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 pub fn now() -> u64 {
+    now_since_epoch().as_secs()
+}
+pub(crate) fn now_since_epoch() -> Duration {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs()
 }
 pub fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))

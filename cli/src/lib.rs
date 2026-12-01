@@ -1046,18 +1046,32 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
             "opt-in route cannot replace a completed invocation"
         );
         if let Some(invocation) = &r.invocation {
-            for (index, observed) in s.assignments.iter().enumerate() {
-                ensure!(
-                    observed.observations.iter().all(|observation| observation
-                        .receipt
-                        .invocation
-                        .as_ref()
-                        .is_none_or(
-                            |previous| (previous == invocation) == (index == assignment_index)
-                        )),
-                    "opt-in route requires stable, distinct writer and reviewer invocations"
-                );
-            }
+            let mut previous_invocations = assignment
+                .observations
+                .iter()
+                .rev()
+                .filter_map(|observation| observation.receipt.invocation.as_ref());
+            let grok_retry = assignment.spec.role == "reviewer"
+                && assignment.requested.transport == profile::GROK_TRANSPORT
+                && assignment.state == "interrupted"
+                && matches!(r.state.as_str(), "running" | "completed")
+                && r.reconciled
+                && r.absence_established;
+            let same_or_fresh = previous_invocations.next().is_none_or(|previous| {
+                previous == invocation
+                    || grok_retry && !previous_invocations.any(|older| older == invocation)
+            });
+            let used_by_another_assignment =
+                s.assignments.iter().enumerate().any(|(index, other)| {
+                    index != assignment_index
+                        && other.observations.iter().any(|observation| {
+                            observation.receipt.invocation.as_ref() == Some(invocation)
+                        })
+                });
+            ensure!(
+                same_or_fresh && !used_by_another_assignment,
+                "opt-in route requires stable, distinct writer and reviewer invocations"
+            );
         }
     }
     // Preparation is historical: reconciliation may have reattached another

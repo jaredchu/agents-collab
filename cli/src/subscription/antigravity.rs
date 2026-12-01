@@ -1,19 +1,32 @@
 //! Antigravity's headless, CLI-handled quota report.
 
 use super::{
-    Evidence, Percentage, PercentageBasis, ProbeOutcome, Provider, ProviderFields, ProviderReport,
-    QuotaRow, Reason, Surface, command_probe,
+    Authentication, AuthenticationStatus, Evidence, Percentage, PercentageBasis, ProbeOutcome,
+    Provider, ProviderFields, ProviderReport, QuotaRow, Reason, Surface, command_probe,
     runner::{CommandOutput, ProbeRunner},
     status_probe, version_probe,
 };
 use std::collections::{BTreeMap, btree_map::Entry};
 
 const USAGE: Surface = Surface::AgyUsage;
-const VERIFIED_USAGE_VERSION: &str = "1.5.20";
+const STATUS_LINE: Surface = Surface::AgyStatusLine;
+const VERIFIED_USAGE_VERSIONS: &[&str] = &["1.5.20", "1.5.21"];
 
-/// Read the local version and built-in quota report.
-pub fn probe(runner: &mut dyn ProbeRunner) -> ProviderReport {
-    let Some(executable) = runner.find_executable("agy") else {
+/// Read the local version and selected windows from the built-in quota report.
+pub fn probe(runner: &mut dyn ProbeRunner, gemini_only: bool) -> ProviderReport {
+    probe_with_account(runner, gemini_only, false)
+}
+
+pub(super) fn probe_with_account(
+    runner: &mut dyn ProbeRunner,
+    gemini_only: bool,
+    include_account: bool,
+) -> ProviderReport {
+    // Use the same resolved target for the version check, quota, and account probes.
+    let Some(executable) = runner
+        .find_executable("agy")
+        .and_then(|path| path.canonicalize().ok())
+    else {
         return ProviderReport::missing(Provider::Antigravity);
     };
     let (version, version_probe) = version_probe(
@@ -22,14 +35,16 @@ pub fn probe(runner: &mut dyn ProbeRunner) -> ProviderReport {
         |text| Some(text),
     );
     let (usage, mut usage_probe) = match &version {
-        Evidence::Observed { value, .. } if value == VERIFIED_USAGE_VERSION => command_probe(
-            USAGE,
-            runner.one_shot(
-                &executable,
-                &["--disable-slash-commands=false", "--print", "/usage"],
-            ),
-            parse_usage,
-        ),
+        Evidence::Observed { value, .. } if VERIFIED_USAGE_VERSIONS.contains(&value.as_str()) => {
+            command_probe(
+                USAGE,
+                runner.one_shot(
+                    &executable,
+                    &["--disable-slash-commands=false", "--print", "/usage"],
+                ),
+                |output| parse_usage(output, gemini_only),
+            )
+        }
         _ => (
             Err(Reason::PrerequisiteFailed),
             status_probe(
@@ -39,7 +54,7 @@ pub fn probe(runner: &mut dyn ProbeRunner) -> ProviderReport {
             ),
         ),
     };
-    let (authentication, plan, quota) = match usage {
+    let (mut authentication, mut plan, quota) = match usage {
         Ok(usage) => {
             if usage.malformed_rows {
                 usage_probe.outcome = ProbeOutcome::Partial;
@@ -62,9 +77,46 @@ pub fn probe(runner: &mut dyn ProbeRunner) -> ProviderReport {
             Evidence::unavailable(reason, USAGE),
         ),
     };
+    let mut probes = vec![version_probe, usage_probe];
+    if include_account && matches!(quota, Evidence::Observed { .. } | Evidence::Unknown { .. }) {
+        match runner.agy_account(&executable) {
+            Ok(Some(account)) => {
+                authentication = Evidence::observed(
+                    Authentication {
+                        status: AuthenticationStatus::SignedIn,
+                        mode: None,
+                    },
+                    STATUS_LINE,
+                );
+                plan = account.plan().map_or_else(
+                    || Evidence::not_reported(STATUS_LINE),
+                    |plan| Evidence::observed(plan.into(), STATUS_LINE),
+                );
+                probes.push(status_probe(STATUS_LINE, ProbeOutcome::Success, None));
+            }
+            Ok(None) => {
+                authentication = Evidence::not_reported(STATUS_LINE);
+                plan = Evidence::not_reported(STATUS_LINE);
+                probes.push(status_probe(
+                    STATUS_LINE,
+                    ProbeOutcome::Skipped,
+                    Some(Reason::NotReported),
+                ));
+            }
+            Err(reason) => {
+                authentication = Evidence::unavailable(reason, STATUS_LINE);
+                plan = Evidence::unavailable(reason, STATUS_LINE);
+                probes.push(status_probe(
+                    STATUS_LINE,
+                    ProbeOutcome::Failed,
+                    Some(reason),
+                ));
+            }
+        }
+    }
     ProviderReport::new(
         Provider::Antigravity,
-        vec![version_probe, usage_probe],
+        probes,
         ProviderFields {
             executable: Evidence::observed(true, Surface::ExecutableLookup),
             version,
@@ -81,7 +133,7 @@ struct Usage {
     malformed_rows: bool,
 }
 
-fn parse_usage(output: &CommandOutput) -> Result<Usage, Reason> {
+fn parse_usage(output: &CommandOutput, gemini_only: bool) -> Result<Usage, Reason> {
     if output.exit_code != 0 {
         return Err(Reason::ExitNonzero);
     }
@@ -89,7 +141,17 @@ fn parse_usage(output: &CommandOutput) -> Result<Usage, Reason> {
     let mut keyed = BTreeMap::new();
     let mut malformed_rows = false;
     for line in report.lines().filter(|line| !line.trim().is_empty()) {
-        let Some((scope, window, row)) = quota_row(line) else {
+        let (group, fields) = line.split_once('\t').unwrap_or((line, ""));
+        let scope = match group.trim() {
+            "Gemini Models" => "gemini_models",
+            "Claude and GPT models" if gemini_only => continue,
+            "Claude and GPT models" => "claude_and_gpt_models",
+            _ => {
+                malformed_rows = true;
+                continue;
+            }
+        };
+        let Some((window, row)) = quota_row(scope, fields) else {
             malformed_rows = true;
             continue;
         };
@@ -115,13 +177,8 @@ fn parse_usage(output: &CommandOutput) -> Result<Usage, Reason> {
     })
 }
 
-fn quota_row(line: &str) -> Option<(&'static str, &'static str, QuotaRow)> {
-    let mut fields = line.splitn(4, '\t').map(str::trim);
-    let scope = match fields.next()? {
-        "Gemini Models" => "gemini_models",
-        "Claude and GPT models" => "claude_and_gpt_models",
-        _ => return None,
-    };
+fn quota_row(scope: &str, line: &str) -> Option<(&'static str, QuotaRow)> {
+    let mut fields = line.splitn(3, '\t').map(str::trim);
     let window = match fields.next()? {
         "Weekly Limit Remaining" => "weekly",
         "Five Hour Limit Remaining" => "five_hour",
@@ -146,7 +203,6 @@ fn quota_row(line: &str) -> Option<(&'static str, &'static str, QuotaRow)> {
         },
     };
     Some((
-        scope,
         window,
         QuotaRow {
             scope: scope.into(),
@@ -154,11 +210,12 @@ fn quota_row(line: &str) -> Option<(&'static str, &'static str, QuotaRow)> {
             percentage,
             reset_at,
             exhausted: Evidence::not_reported(USAGE),
+            observed_at_unix: None,
         },
     ))
 }
 
-fn utc_reset(reset: &str) -> Option<String> {
+pub(super) fn utc_reset(reset: &str) -> Option<String> {
     // The CLI emits timestamps in UTC. Accept the equivalent zero offset.
     let timestamp = reset
         .strip_suffix('Z')

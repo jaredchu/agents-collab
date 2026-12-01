@@ -210,34 +210,208 @@ agents-collab subscription status
 agents-collab subscription status --json
 ```
 
-The command looks up `codex`, `claude`, `agent`, and `agy` on `PATH` and
-uses their existing sessions. It accepts only the optional `--json` flag.
+The current report looks up `codex`, `claude`, `grok`, and `agy` on `PATH` and
+uses their existing sessions. On macOS it also checks desktop app bundles
+for Codex. All reports show quota remaining. Use `--json` for structured
+output.
 The four provider checks run independently. Child I/O and waits have
 deadlines and output caps. Synchronous executable lookup and OS process
 creation can delay the overall report.
 
 | Provider | Observations available through the selected surface |
 | --- | --- |
-| Codex | Authentication, recognized ChatGPT plan, quota used and reset times |
-| Claude CLI | Authentication, credential mode, and a recognized subscription plan |
-| Cursor CLI | Authentication, recognized plan, and advertised model IDs |
-| Antigravity | Group quota remaining and reset times on verified CLI 1.5.20 |
+| Codex | Authentication, recognized ChatGPT plan, quota and reset times |
+| Claude | Authentication, credential mode, a recognized plan, and opt-in status-line quota snapshots |
+| Grok Build | Sign-in, recognized plan, subscription quota remaining, and reset time where reported |
+| Antigravity | Sign-in and recognized plan when the status line reports them. Gemini Models and Claude + GPT Models quota remaining and reset times on verified CLI 1.5.20 and 1.5.21 |
+
+Some Claude plans have a separate weekly Fable limit. The documented Claude
+Code subscription status line exposes shared five-hour and weekly windows.
+Use Claude **Settings > Usage** to check the Fable limit on an eligible plan.
+[Claude Fable plan limits](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan) ·
+[Claude Code status-line fields](https://code.claude.com/docs/en/statusline#rate-limit-usage)
+
+Pass `--agy-gemini-only` to `subscription status` or `subscription watch` to
+filter Antigravity to its Gemini Models windows. `--gemini-only` remains an alias.
+
+The current report reads Antigravity account fields from a short-lived
+interactive CLI with temporary status-line settings. It sends no model prompt
+and saves only the recognized plan in its private temporary receipt. Quota
+continues to come from `/usage`, independently of the account check.
+[Antigravity status-line fields](https://antigravity.google/docs/cli/statusline#available-json-fields)
 
 Both formats report the installed executable and version where available.
 `observed` has a validated value and source. `unknown` means the source
 omitted the value or the value could not be interpreted. `unsupported` marks
 fields outside the selected interface. `unavailable` means a probe failed
 or could not run. A complete report can contain unknown or unsupported fields.
-The Cursor catalog shows known public model IDs. It uses
-`unrecognized_model_N` placeholders for other advertised entries. Use
-disclosed IDs as model arguments.
+Grok Build reads the installed CLI's billing response over stdio. The check
+opens no model session, sends no prompt, and uses no shared background service.
+When Grok identifies a shared pool, the report labels it as shared across Grok
+products. Individual model access and extra credits stay outside this check.
 
 Exit 0 means the command produced a report. The aggregate `coverage` and
 each provider's `outcome` indicate whether probe results were complete,
 partial, or unavailable. A failure to produce the report exits 1.
-Argument errors exit 2. JSON uses the version 1 envelope. See the
+Argument errors exit 2. JSON defaults to schema version 2 with the same
+providers as the dashboard and human status. Scripts that need Cursor can
+use `--json --schema-version 1`. See the
 [result contract](subscription-status-contract.md) and
-[synthetic examples](subscription-status-examples.json).
+[version 1 synthetic examples](subscription-status-examples.json).
+
+### Live dashboard
+
+Run the dashboard in an interactive terminal with the current CLI build.
+
+```sh
+agents-collab subscription watch
+agents-collab subscription watch --refresh-interval 30
+```
+
+The first checks start immediately. Results appear as each provider finishes.
+The refresh interval is a positive whole number of seconds measured from
+the last check to finish. It defaults to 60 seconds. `--interval` remains an
+alias. The dashboard keeps prior observations visible while it checks again. If a
+field becomes unavailable, any retained value is marked stale with its
+age. Grok Build retains prior values after a version timeout, spawn failure,
+or nonzero exit. A missing executable, unrecognized version, sign-out, or
+change of credential mode clears its prior plan and quota. Quota labels, bars, and colors show remaining capacity. Reset timestamps are
+displayed in UTC. The optional Claude snapshot below supplies quota during
+normal Claude Code use. The dashboard points to
+[Claude Code's interactive `/usage` command](https://code.claude.com/docs/en/costs#using-the-usage-command)
+when a snapshot is unsupported. If Grok Build quota is missing or unavailable,
+the card points to [Grok Build's interactive `/usage`](https://docs.x.ai/build/modes-and-commands).
+Failed checks show the check name and any exit code in the provider card.
+
+Cards appear in two columns on wide terminals and stack on narrow screens.
+Use the arrow keys to scroll and `q` or Ctrl+C to quit. Set `NO_COLOR=1`
+for a monochrome dashboard.
+Use `subscription status --json` for structured output.
+
+If Codex is missing from `PATH` on macOS, the report checks `~/Applications`
+and `/Applications` for the CLI bundled with Codex or ChatGPT Desktop.
+For a desktop app stored elsewhere, set `AGENTS_COLLAB_CODEX_APPLICATIONS_DIR`
+to its absolute containing directory. Empty and relative values leave the
+standard `/Applications` lookup in place. The per-user lookup requires an
+absolute `HOME`.
+
+### Claude quota snapshots
+
+In a trusted Claude Code workspace, supply a temporary settings file with a
+[status-line command](https://code.claude.com/docs/en/statusline#rate-limit-usage).
+Use the full path to the current Agents Collab build and an existing
+owner-private directory with no symlink components for the snapshot.
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "'/path/to/agents-collab' subscription claude-statusline --claude-quota-snapshot '/path/to/private/claude-quota.json'"
+  }
+}
+```
+
+```sh
+claude --settings /path/to/claude-quota-settings.json
+agents-collab subscription watch --claude-quota-snapshot /path/to/private/claude-quota.json
+agents-collab subscription status --json --claude-quota-snapshot /path/to/private/claude-quota.json
+```
+
+The capture command reads the official status-line JSON on stdin and emits
+no status-line text. If you already use a status line, have its wrapper pass
+the same input to the capture command and your existing renderer. Only the
+five-hour and seven-day percentages, reset times, local observation times,
+and bounded session deduplication metadata are stored in the private file.
+Use a separate snapshot path for each account. Status-line data does not
+identify the account, so the current sign-in and plan checks establish
+eligibility only.
+
+Claude Code supplies quota after the first API response in an eligible
+Pro, Max, or Ultra session. Use Claude as usual to produce a snapshot.
+Each dashboard refresh reads the file and shows the observation age. The
+dashboard hides windows at their reset time, even between refreshes. Identical
+values keep their observation time on redraw. The snapshot records what the status line
+supplied, with an age based on local capture time.
+
+#### Experimental capture from a Claude delegation
+
+A host can opt ordinary Claude CLI reviews and writer runs into quota capture.
+Add `"claude_quota_snapshot": "/absolute/private/path/claude-delegate-quota.json"`
+to the Agents Collab backend selector (`~/.config/agents-collab/backend.json`
+by default). Use a CLI that advertises `claude_quota_capture` and
+`claude_quota_directory_pin` in `backend capabilities --json`. The
+[source skill's Claude dispatch procedure](../skills/agents-collab/references/review-protocol.md#claude-quota-capture)
+uses the resulting capture plan. If it is unavailable, the host reports the
+reason and launches Claude normally. Omit the setting to use the normal path
+for every Claude assignment.
+
+Keep the existing assignment, prompt, model, effort, working
+directory, and permission controls. Select `--output-format stream-json
+--verbose` for that invocation and pipe stdout directly into the
+collector. The Rust CLI consumes output from the host's existing process.
+The collector emits only the last terminal result envelope, with its
+original bytes, after reading to EOF. If another turn starts, that turn
+needs its own result. The collector requires a valid session initialization.
+Conflicting initializations or a terminal result from a different session
+invalidate the result.
+
+Use a ready capture plan. Populate the Bash array `collector_argv` with every
+element of the generated `quota_capture.collector_argv` in order, including
+the directory identity argument.
+
+```bash
+# claude_argv contains the normal launch arguments with output mode removed.
+if "${claude_argv[@]}" --output-format stream-json --verbose < "$packet" |
+  "${collector_argv[@]}" > "$envelope"; then
+  statuses=("${PIPESTATUS[@]}")
+else
+  statuses=("${PIPESTATUS[@]}")
+fi
+```
+
+The `if` condition lets the script capture both exit statuses even when
+`errexit` and `pipefail` are enabled. `statuses[0]` records the actual Claude
+process exit and `statuses[1]` records the collector exit. Validate both and use the
+existing terminal result and import rules. A snapshot write failure leaves
+the result envelope usable. For live capture, run the pipeline during the
+delegation. It timestamps accepted windows as it reads the stream.
+
+Choose a separate snapshot path for each Claude account. Use a real absolute
+path in an existing owner-private directory outside Git and the active task's storage.
+`subscription watch` and `subscription status` use `claude_quota_snapshot`
+from `~/.config/agents-collab/backend.json` at startup. Pass
+`--claude-quota-snapshot FILE` to read a different file for one invocation.
+The snapshot parent must be owner-private with no symbolic links in its
+ancestry. Reads and writes use an open directory handle so a later path
+replacement cannot redirect those operations. The backend passes the approved
+directory's identity to the collector for verification before capture starts.
+Without a valid configured path or an explicit flag, both commands run without
+a Claude quota snapshot. The two capture commands require an explicit path.
+Keep the interactive status-line snapshot in a separate file. The
+collector checks for the same eligible first-party Claude subscription
+at entry and after EOF. Keep the worker and collector in the same account
+context throughout the run. A new delegate snapshot stores a local salted account
+fingerprint and the Claude CLI version beside the quota windows. The
+reader requires the same account. Each fresh delegation reading updates the
+displayed observation time for that window, even when the percentage matches
+the last reading. A newer valid reading can also correct the reset to an
+earlier time. If that reset passes before EOF, the correction still
+supersedes the older reading and the expired window stays hidden.
+Concurrent writers wait up to two seconds for the snapshot lock. If the
+lock stays busy, the collector still forwards the result and warns that
+the private Claude delegation quota snapshot is busy.
+A credential or provider override suppresses the bound
+quota, even if the auth status command reports that account.
+
+The prototype accepts the observed Claude Code 2.1.332 event shape and
+copies only the aggregate five-hour and seven-day windows with valid
+utilization and reset times. `unifiedWindows` is an experimental extension
+of the [rate-limit event](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo).
+Unknown versions or missing fields leave the previous reading available
+until its reset, with its original age. The prototype uses the declared
+CLI session and the host's account context to attribute the event.
+An oversized event or malformed JSON prevents result forwarding and quota
+capture for that stream.
 
 ## Task creation and profile
 
@@ -504,6 +678,10 @@ invocation's absence and durably saves its own uniquely labelled pending retry
 attempt before relaunch. The CLI records neither the second launch intent nor
 absence. Without such host bookkeeping or supervision, retry stays blocked. See
 the backend procedure's retry section.
+
+For `route --review-required`, an interrupted Grok Build reviewer may attach a
+fresh session with both flags. Its session ID must be unused anywhere in the
+task. The original reviewer slot, frozen packet, and deadline still apply.
 
 The first launch UTC time and absolute advisory deadline persist through every
 observation, interruption and recovery; they never reset. A handoff preserves

@@ -7,8 +7,9 @@ handwritten state cannot substitute for `start`, `context` and `assignment`.
 The status includes the selected `config` path and a `next_action` reminder.
 Only a successful `mode: manual` permits manual records. Errors stop the affected
 collaboration; they never select manual mode. Missing settings select the manual workflow. Backend settings are separate from
-the collaboration profile: `~/.config/agents-collab/backend.json` contains only
-`version`, `mode` and an absolute `binary` path. Never install or enable it
+the collaboration profile: `~/.config/agents-collab/backend.json` contains
+`version`, `mode` and an absolute `binary` path, with optional
+`claude_quota_snapshot`. Never install or enable it
 implicitly. Installation does not edit the profile, shell or project instructions.
 
 Contents: installation, conservative limits, identities, initial cycle,
@@ -32,6 +33,18 @@ on macOS; the current package supports arm64 only.
 The installer rejects symlink targets and ancestors. If an approved installation
 directory is a symlink, verify its canonical destination and supply that path
 explicitly with `--bin-dir`; do not remove the link or relax the guard.
+
+To opt in to [Claude delegation quota capture](review-protocol.md#claude-quota-capture),
+add `"claude_quota_snapshot": "/absolute/private/path/claude-delegate-quota.json"`
+to the backend selector after approving the path. Use a real absolute path with
+no symbolic link components, inside an existing owner-private directory outside
+Git and the active task's storage. Give each Claude account its own snapshot file,
+separate from any interactive status-line snapshot. `claude-dispatch` returns a
+host-only capture plan when the path is usable and the selected CLI advertises
+`claude_quota_capture` and `claude_quota_directory_pin` in
+`backend capabilities --json`. Keep the directory identity argument in
+the generated collector command. The collector verifies it before reading
+the stream and anchors its writes to the opened directory.
 
 ## Conservative limits
 
@@ -725,9 +738,11 @@ checks with the Claude transport. Its `message` includes the reviewer contract
 and full frozen context, and its `message_sha256` identifies those exact intended
 stdin bytes. Use the [Claude review procedure](review-protocol.md#fresh-claude-cli-review)
 for launch, timing and terminal capture. Confirm the interface accepts the entire
-message. If it does not fit, stop and reconcile the launch intent. The renderer runs no process or transport
-and does not attest delivery. Use the existing writer and continuation procedures
-for their respective assignments.
+message. If it does not fit, stop and reconcile the launch intent. The renderer
+launches no collaborator and does not attest delivery. Ordinary writers and
+reviewers can use its optional `quota_capture` plan without changing their
+message, identities or output contract. Use the dedicated continuation procedure
+for quota continuations.
 
 For an ordinary `antigravity-cli` reviewer, `agy-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array with the
@@ -740,8 +755,23 @@ does not launch a process. CLI 0.1.2 or newer is required for an Antigravity pro
 For an ordinary `cursor-cli` reviewer, `cursor-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array and a
 `workspace_config` object for an isolated working directory's `.cursor/cli.json`.
+The renderer verifies the resolved `agent` with `--version` before returning
+the packet. Run the absolute executable in `argv[0]` to keep the verified
+target even if the `agent` alias changes.
 Use the [Cursor review procedure](review-protocol.md#fresh-cursor-cli-review)
 to capture the exact terminal message. Use a compatible CLI 0.1.2 build or newer.
+
+For a `grok-build-cli` reviewer, `grok-dispatch --record RECORD --assignment ID`
+previews the witnessed message and headless arguments. Before every launch,
+run `grok-prepare --record RECORD --assignment ID` to create the prompt file,
+session, and preparation receipt. Verify the sandbox and read-only OAuth
+access, then use its `argv`, `cwd`, and `environment`. After the restricted
+run, `import-review --input RESULT
+--grok-events STREAM` checks the completed invocation against its retained
+preparation receipt and the frozen prompt, then verifies the original stream
+and exact result bytes. If the stream is inside attempt storage,
+the workflow records a private copy outside that storage so cleanup preserves
+the evidence. See the [Grok Build review procedure](review-protocol.md#fresh-grok-build-cli-review).
 
 Raw native argument fields can be opaque. An envelope-shaped message without
 visible hashes cannot establish what plaintext the caller sent or the child
@@ -915,6 +945,11 @@ Verdicts are `pass`, `changes_required` or `blocked`. Verification categories ar
 `scenario`, `evidence`, `uncertainty` and `recommendation`, plus boolean
 `material`. Finding IDs stay unique across rounds; a pass cannot contain material
 findings. The assignment must first be observed `completed`.
+
+`import-review` checks the assignment named by the result against the registered
+owner of the input file before applying transport checks. A file registered to
+multiple assignments is ambiguous. If the file has no registered owner, the
+named assignment still determines the applicable transport checks.
 
 `import-review` retains original bytes and exits 1 unless `valid_review` is true
 (`validation: "valid_structure_only"`); rejected or incomplete results stay as

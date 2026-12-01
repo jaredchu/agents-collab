@@ -11,14 +11,15 @@ after an observation.
 | --- | --- | --- | --- | --- |
 | Codex 0.171.0-alpha.13.2 | Observed via `account.type` and `codex login status` | Observed via `account.planType` | Observed structured rate-limit window, percentage used, and reset timestamp | Unknown in these checks |
 | Claude CLI 2.1.332 | Observed via `loggedIn` and `authMethod` | Observed via `subscriptionType` | Interactive scope documented. No quota data observed through the tested status command or terminal check | Unknown in these checks |
-| Cursor CLI 2026.11.22-e9042b2 | Observed in `agent status` text | Observed as `Subscription Tier` in `agent about` | Unknown from tested CLI surfaces. Vendor documents dashboard usage | Account model catalog observed via `agent models`. Invocation eligibility remains unknown |
-| Antigravity CLI 1.5.20 | Direct sign-in field unknown. The quota request succeeded | Unknown from the tested report | Observed text rows with quota group, window, percent remaining, and timestamp. Some rows returned the Unix epoch | Group-level quota observed. Individual model entitlement remains unknown |
+| Grok Build 1.0.96 | Observed through authenticated ACP billing and a signed-out fixture | Observed in `subscription_tier` | Observed included percentage used, shared-pool status, weekly period, and UTC reset | Outside the billing response |
+| Cursor CLI 2026.11.22-e9042b2 (v1 compatibility) | Observed in `agent status` text | Observed as `Subscription Tier` in `agent about` | Unknown from tested CLI surfaces. Vendor documents dashboard usage | Account model catalog observed via `agent models`. Invocation eligibility remains unknown |
+| Antigravity CLI 1.5.20 and 1.5.21 | Direct sign-in field unknown. The quota request succeeded | Unknown from the tested report | Observed text rows with quota group, window, percent remaining, and timestamp. Some rows returned the Unix epoch | Group-level quota observed. Individual model entitlement remains unknown |
 
 The commands use status or catalog surfaces. No model turn was requested.
 The two Claude terminal attempts sent at most the documented built-in
 `/usage` command. The checks did not independently reconcile any debit in
-provider billing or quota counters. No sign-out, expired-session, or timeout
-scenario was forced. Treat unobserved failure behavior as a fixture gap.
+provider billing or quota counters. See each provider below for the tested
+sign-out and failure scenarios.
 
 ## Reproducible checks and parser handoff
 
@@ -72,6 +73,27 @@ signed-out or alternate-credential behaviors were not exercised locally.
 [Claude CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands) ·
 [Claude subscription usage screen](https://code.claude.com/docs/en/costs#using-the-usage-command)
 
+### Grok Build
+
+- The installed `grok usage --json` advertised plan reporting but exited 1
+  and directed both the existing sign-in and an empty home to interactive
+  `/usage`. A process-local background-service trial still returned the
+  manual hint. The dashboard uses the CLI's ACP billing extension.
+- `grok agent --no-leader stdio` accepted ACP v1 `initialize`
+  and the `_x.ai/billing` request. No session was opened and no prompt was
+  sent. A signed-in account returned a recognized tier, included percentage
+  used, the shared-pool flag, a weekly period, and its reset. An isolated
+  signed-out home returned the extension's specific authentication error.
+  The child exited after stdin was closed in both cases.
+- Only validated tier and included quota evidence enter the report. Purchased
+  credits, account metadata and billing history stay outside the output.
+  An omitted quota stays unknown. The shared pool is account-wide when
+  the provider identifies it as unified.
+
+[Grok Build ACP](https://docs.x.ai/build/cli/headless-scripting#acp) ·
+[Provider billing extension source](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/extensions/billing.rs) ·
+[Grok usage and limits](https://docs.x.ai/grok/faq#usage--limits)
+
 ### Cursor CLI
 
 - `agent status`, `agent about`, and `agent models` ran without a terminal.
@@ -91,7 +113,7 @@ signed-out or alternate-credential behaviors were not exercised locally.
   entitlement, sign-out, malformed output, and failed checks.
 
 [Cursor CLI parameters](https://cursor.com/docs/cli/reference/parameters) ·
-[Cursor included usage and reset](https://cursor.com/docs/models-and-pricing#included-usage)
+[Cursor usage by plan](https://cursor.com/help/models-and-usage/usage-limits#how-do-i-check-my-usage)
 
 ### Antigravity CLI
 
@@ -101,24 +123,78 @@ signed-out or alternate-credential behaviors were not exercised locally.
 - Observed labels include `Gemini Models`, `Claude and GPT models`,
   `Weekly Limit Remaining`, and `Five Hour Limit Remaining`. Each row had
   tab-separated group, window, percentage, and UTC timestamp fields.
-  Two rows carried an epoch timestamp. The adapter keeps those resets
-  unknown and preserves each percentage independently.
+  Two rows carried an epoch timestamp. The adapter reports both groups by
+  default, supports `--agy-gemini-only`, and keeps invalid resets unknown.
 - The report lacks an explicit sign-in field, plan label, and per-model
   entitlement. The documented `agy models` catalog is a separate surface.
   Include fixtures for absent rows, malformed timestamps, the observed
   epoch case, and unavailable output. Signed-out behavior is unobserved.
+- On 1 December 2026, CLI 1.5.21 returned the same four tab-separated
+  group and window rows with exit 0 and empty stderr when the invocation
+  used `--disable-slash-commands=false --print /usage`.
+- The interactive status-line schema supplies a signed-in account field and
+  an optional `plan_tier`. A separate local startup probe on 1.5.21 received
+  both without a model turn. The adapter uses the account field for sign-in
+  and retains only a recognized plan label.
+- Each status check or watch refresh resolves `agy` once and uses that target
+  for the version, usage, and account probes. An offline regression changes
+  the symlink during the version check and verifies that the replacement
+  receives no later commands.
 
 [Antigravity quota report](https://antigravity.google/docs/cli/commands/usage) ·
+[Antigravity status-line fields](https://antigravity.google/docs/cli/statusline#available-json-fields) ·
 [Antigravity headless CLI commands](https://antigravity.google/docs/cli/headless/#common-mistakes)
+
+## Quota integration follow-up
+
+**Claude.** The documented status line receives five-hour and seven-day
+quota windows after the first API response in an eligible Claude Code
+session. The [opt-in capture](cli.md#claude-quota-snapshots) stores selected
+window values in a local snapshot for the dashboard. Compare available
+windows with `/usage` during a normal session. The dashboard shows snapshot
+age and expires windows at reset. Repeated status-line redraws can reuse an
+older measurement. A separate `/usage` terminal probe is experimental until it
+can reliably distinguish a fresh screen, a last-known snapshot and a
+rate-limited response on a supported CLI version.
+[Status-line rate limits](https://code.claude.com/docs/en/statusline#rate-limit-usage) ·
+[Claude usage fallback](https://code.claude.com/docs/en/costs#when-the-usage-request-fails) ·
+[Published terminal approach](https://github.com/steipete/CodexBar/blob/main/docs/claude.md#cli-pty-fallback)
+
+On 30 November 2026, an interactive Claude Code 2.1.332 session with
+temporary settings produced five-hour and seven-day snapshots after a
+normal model response. Each percentage agreed within one percentage point
+with the corresponding `/usage` bar. A combined report read those
+snapshots alongside live Codex and Antigravity quota. The same build
+reported both Antigravity groups by default and only Gemini Models with
+`--gemini-only`.
+
+A separate normal Opus delegation on the same Claude Code version
+returned both quota windows through `stream-json`. The experimental
+collector saved an account-bound snapshot and forwarded the terminal
+envelope byte-for-byte. The exact result imported via the existing
+backend. The collector's unfinished-turn and mismatched-session guards
+were checked with replay fixtures. [Opt-in delegation capture](cli.md#experimental-capture-from-a-claude-delegation)
+
+**Cursor.** Public CLI and API documentation reviewed for this follow-up
+yielded no supported programmatic source for an individual's subscription
+quota. Keep the quota manual through the editor or the dashboard for the
+plan. The Admin API reports team usage under team credentials. A future
+individual adapter needs a documented personal-access source that returns
+the same quota pool, units and reset shown in the dashboard.
+[Cursor CLI parameters](https://cursor.com/docs/cli/reference/parameters) ·
+[Personal usage locations](https://cursor.com/help/models-and-usage/usage-limits#how-do-i-check-my-usage) ·
+[Team Admin API](https://cursor.com/docs/account/teams/admin-api)
+
+Subscription quota and local token or cost estimates measure different
+things. In particular, the local attribution breakdown in Claude Code covers
+the session history on that machine. A quota source needs provider-reported
+values and a distinguishable observation time.
+[Claude Code plan breakdown](https://code.claude.com/docs/en/costs#plan-usage-breakdown)
 
 ## Design handoff
 
-Use structured output for Codex and Claude status and for Cursor
-authentication and plan. Use version-scoped text parsers for the
-Cursor catalog and Antigravity quota.
-Preserve the source and evidence status for each field. Keep percentage used
-and percentage remaining distinct and represent missing data per provider.
-Treat Claude's terminal display and Cursor's dashboard as documented manual
-surfaces. The current evidence supports a single read-only CLI with partial
-results. The [shared contract ticket](tickets/subscription-status-core.md)
-owns command and packaging choices.
+Use structured output for Codex, Claude, and Grok Build status. Retain the
+Cursor authentication, plan, and bounded catalog adapters for version 1 JSON.
+Antigravity quota uses a version-scoped text parser. The
+[status contract](subscription-status-contract.md) defines evidence states,
+percentage normalization, and compatibility.

@@ -118,6 +118,15 @@ class PackageTests(unittest.TestCase):
         installer.install(args)
         self.assertFalse(Path(args.config).exists())
 
+    def test_upgrade_retains_the_opt_in_snapshot_for_the_same_backend(self):
+        args = self.args()
+        result = installer.install(args)
+        config = Path(result['config'])
+        enabled = dict(installer.read_config(config), claude_quota_snapshot=str(self.root / 'quota.json'))
+        config.write_text(json.dumps(enabled))
+        installer.install(args)
+        self.assertEqual(installer.read_config(config), enabled)
+
     def test_unrelated_binary_and_config_are_preserved(self):
         for target in ("binary", "config"):
             with self.subTest(target=target):

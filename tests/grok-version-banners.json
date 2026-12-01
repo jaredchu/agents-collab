@@ -1,0 +1,16 @@
+[
+  ["grok 1.0.96 (d7d7ffad0170) [stable]\n", "1.0.96"],
+  ["grok 1.0.96 (d7d7ffad0170)\r\n", "1.0.96"],
+  ["grok 123456.0.9 (A12bc34) [beta]", "123456.0.9"],
+  ["grok 1.0.96 (d7d7ffad0170) [nightly]", "1.0.96"],
+  ["grok 1.0.96 (d7d7ffad0170) [canary]", "1.0.96"],
+  ["grok 1.0.96", null],
+  ["grok 1.0.96 (d7d7ffad0170) extra", null],
+  ["grok 1.0.96 (d7d7ffad0170) [unknown]", null],
+  ["grok 1.0.96 (012345)", null],
+  ["grok 1.0.96 (012345x)", null],
+  ["grok 1234567.0.96 (d7d7ffad0170)", null],
+  ["grok 1.0.96-rc (d7d7ffad0170)", null],
+  ["grok 1.0.96 (d7d7ffad0170) [stable]\nextra", null],
+  ["2026.11.22-e9042b2", null]
+]

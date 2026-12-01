@@ -2,9 +2,16 @@
 
 ## Status
 
-Completed in the current source build. The command returns one report for
-all four providers and passed [offline and live verification](../tickets/subscription-status-verification.md).
+The one-shot report is implemented in the current source build. It returns
+one report for all four providers and passed
+[offline and live verification](../tickets/subscription-status-verification.md).
 [Provider discovery](../subscription-status-sources.md).
+
+The source also includes a terminal dashboard with a configurable refresh
+interval. The [Grok Build follow-up](grok-build-migration.md#3-verify-and-add-subscription-status-separately)
+replaces Cursor in the dashboard and default human and JSON reports.
+Scripts can still request v1 JSON with `--schema-version 1`.
+[Usage](../cli.md#live-dashboard) · [Verification](../tickets/subscription-status-watch.md).
 
 ## Scope
 
@@ -54,3 +61,5 @@ from profile validation.
    - [Antigravity CLI](../tickets/subscription-status-agy.md). Completed.
 4. [Integrate and verify the command](../tickets/subscription-status-verification.md).
    Completed.
+5. [Add a live terminal dashboard](../tickets/subscription-status-watch.md).
+   Completed in source.

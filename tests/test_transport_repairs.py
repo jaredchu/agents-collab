@@ -30,6 +30,7 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.root = Path(temp.name).resolve()
         (self.root / 'objects').mkdir()
         self.engine = backend.Backend.__new__(backend.Backend)
+        self.engine.claude_quota_snapshot = None
         self.engine.record = self.engine.host = self.root
         self.engine.call = mock.Mock(return_value={'integrity': 'verified'})
         self.engine.mutation = mock.Mock(return_value={'result': {'validation': 'valid_structure_only'}})
@@ -414,12 +415,12 @@ class ManualAntigravityBlockTests(unittest.TestCase):
             code = backend.main(['--config', str(self.config), *argv])
         return code, out.getvalue(), err.getvalue()
 
-    def test_manual_status_blocks_antigravity_only_without_writes(self):
+    def test_manual_status_blocks_witnessed_transports_without_writes(self):
         code, out, err = self.invoke('status')
         self.assertEqual(code, 0, err)
         status = json.loads(out)
         self.assertEqual(status['mode'], 'manual')
-        self.assertEqual(status['blocked_transports'], ['antigravity-cli'])
+        self.assertEqual(status['blocked_transports'], ['antigravity-cli', 'grok-build-cli'])
         self.assertIn('settings are absent', status['next_action'])
         self.assertIn('antigravity-cli', status['next_action'])
         self.assertIn('before writing its packet or invoking agy', status['next_action'])
@@ -438,7 +439,7 @@ class ManualAntigravityBlockTests(unittest.TestCase):
 
     def test_procedure_blocks_manual_antigravity_at_its_first_action(self):
         text = PROTOCOL.read_text()
-        agy = text[text.index('### Fresh Antigravity CLI review'):text.index('### Fresh Cursor CLI review')]
+        agy = text[text.index('### Fresh Antigravity CLI review'):text.index('### Fresh Grok Build CLI review')]
         steps = re.split(r'\n(?=\d+\. )', agy)
         first = ' '.join(steps[1].split())
         self.assertTrue(first.startswith('1. **Require CLI records first.**'))

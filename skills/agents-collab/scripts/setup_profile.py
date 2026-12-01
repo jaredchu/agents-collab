@@ -286,13 +286,10 @@ def ask_delegate(p: Prompter, role: str, *, reviewer: bool = False) -> Dict[str,
     if reviewer:
         choices += (
             (vp.AGY_TRANSPORT, "antigravity-cli (installed, authenticated agy; review only)"),
-            (vp.CURSOR_TRANSPORT, "cursor-cli (installed, authenticated Cursor agent; review only)"),
+            (vp.GROK_TRANSPORT, "grok-build-cli (installed, authenticated Grok Build; review only)"),
         )
     index = choose(p, f"Transport for {role}:", [label for _, label in choices])
     transport = choices[index][0]
-    if transport == vp.CURSOR_TRANSPORT:
-        p.say("Cursor uses the effort selected by the exact model ID.")
-        return {"model": model, "transport": transport, "reasoning": vp.INTERFACE_DEFAULT}
     reasoning = ask_reasoning(p, role)
     return {"model": model, "transport": transport, "reasoning": reasoning}
 

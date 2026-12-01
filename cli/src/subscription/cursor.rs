@@ -15,14 +15,32 @@ const MODELS: Surface = Surface::CursorModels;
 
 /// Run the local status surfaces without dispatching a model.
 pub fn probe(runner: &mut dyn ProbeRunner) -> ProviderReport {
-    let Some(executable) = runner.find_executable("agent") else {
+    // Use the same resolved target for the version check and later probes.
+    let Some(executable) = runner
+        .find_executable("agent")
+        .and_then(|path| path.canonicalize().ok())
+    else {
         return ProviderReport::missing(Provider::Cursor);
     };
     let (version, version_probe) = version_probe(
         Surface::CursorVersion,
-        runner.one_shot(&executable, &["--version"]),
+        runner.cursor_version(&executable),
         |text| Some(text),
     );
+    if let Evidence::Unavailable { reason, source } = version {
+        return ProviderReport::new(
+            Provider::Cursor,
+            vec![version_probe],
+            ProviderFields {
+                executable: Evidence::unavailable(reason, source),
+                version,
+                authentication: Evidence::unavailable(Reason::PrerequisiteFailed, STATUS),
+                plan: Evidence::unavailable(Reason::PrerequisiteFailed, ABOUT),
+                catalog: Evidence::unavailable(Reason::PrerequisiteFailed, MODELS),
+                quota: Evidence::unsupported(),
+            },
+        );
+    }
     let (status, status_probe) = command_probe(
         STATUS,
         runner.one_shot(&executable, &["status", "--format", "json"]),

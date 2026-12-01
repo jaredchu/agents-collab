@@ -25,8 +25,9 @@ especially where the CLI exposes only some of those signals.
 The [adapter](../../cli/src/subscription/antigravity.rs) uses `agy --version`
 and a guarded `agy --print /usage`. It runs the quota command on verified
 CLI 1.5.20 with slash handling explicitly enabled for the invocation.
-It reports remaining percentages by model group
-and quota window. It keeps valid rows when a sibling is malformed and
+It reports remaining percentages for both model groups by quota window.
+The `--gemini-only` status and watch option filters to Gemini Models.
+It keeps valid selected rows when a sibling is malformed and
 reports absent or invalid reset times as unknown. Authentication and plan
 are unknown on a usable quota report because it supplies neither field.
 Catalog is unsupported by the selected surface.

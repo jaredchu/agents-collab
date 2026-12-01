@@ -954,6 +954,116 @@ class RealEngineIntegrationTests(unittest.TestCase):
                          ("completed", "verified", []))
         self.assertEqual(len(self.ok("show", "--record", record)["record"]["reviews"]), 1)
 
+    def test_opt_in_grok_review_imports_after_reconciled_retry(self):
+        profile = json.loads(self.profile.read_bytes())
+        profile["agents"]["reviewer"] = {
+            "model": "grok-4.7", "transport": "grok-build-cli", "reasoning": "medium",
+        }
+        self.profile.write_text(json.dumps(profile))
+        grok = self.root / "grok"
+        grok.write_text("#!/bin/sh\n[ \"$*\" = '--no-auto-update --version' ] || exit 99\n"
+                        "printf 'grok 1.0.97 (945b2101f8a1) [stable]\\n'\n")
+        grok.chmod(0o700)
+        route = self.ok("route", "--review-required", "--repository", str(self.repo), "--project", "fixture",
+                        "--task", "grok-retry", "--writer", "writer", "--reviewer", "reviewer",
+                        "--scope", "source.txt", "--criterion", "C1=Check the offline fixture",
+                        "--boundary", "Synthetic offline fixture", "--check", "offline")
+        record, host = route["record"], Path(route["host"])
+        instructions = host / "instructions.txt"
+        instructions.write_text("Read the frozen source and return the registered review result.")
+        writer = self.ok(*self.context_argv(record, host, instructions, "writer_context", "writer-context.txt"))
+        self.ok("assignment", "--record", record, "--id", "write-1", "--packet", writer["packet"],
+                "--agent", "writer", "--role", "writer", "--output-destination", str(host / "writer.txt"))
+        self.ok("observe", "--record", record, "--assignment", "write-1", "--state", "completed",
+                "--invocation", "fixture-writer", "--boundary-observations", "Synthetic writer completed")
+        packet = self.ok(*self.context_argv(record, host, instructions, "review", "review-context.txt"))
+        output = host / "review.json"
+        self.ok("assignment", "--record", record, "--id", "review-1", "--packet", packet["packet"],
+                "--agent", "reviewer", "--role", "reviewer", "--output-destination", str(output))
+        args = ("--record", record, "--assignment", "review-1")
+
+        def observation(state, session, *flags):
+            return ("observe", *args, "--state", state, "--invocation", session, "--interface-effort", "medium",
+                    "--boundary-observations", "Synthetic session with no provider call", *flags)
+
+        def assignment():
+            return self.ok("show", "--record", record)["record"]["assignments"][-1]
+
+        reconcile = ("--reconciled", "--reason", "Prior synthetic process reaped")
+        reconciled = (*reconcile, "--absence-established")
+        prepare_retry = ("grok-prepare", *args, "--absence-established", "--retry-reason", "Prior process reaped")
+        path = {"PATH": str(self.root) + os.pathsep + os.environ["PATH"]}
+        deadline = assignment()["deadline"]
+        with mock.patch.dict(os.environ, path):
+            dispatch = self.ok("grok-dispatch", *args)
+            first = self.ok("grok-prepare", *args)
+            self.ok(*observation("running", first["session_id"]))
+            self.ok(*observation("interrupted", first["session_id"], "--exit-code", "7"))
+            self.ok("grok-cleanup", *args, "--session-id", first["session_id"], "--absence-established")
+            second = self.ok(*prepare_retry)
+        self.assertNotEqual(second["session_id"], first["session_id"])
+        self.assertEqual(second["message_sha256"], first["message_sha256"])
+
+        for candidate, flags in ((second["session_id"], reconcile), ("fixture-writer", reconciled)):
+            code, _, err = self.invoke(*observation("running", candidate, *flags))
+            self.assertEqual(code, 1)
+            self.assertIn("stable, distinct writer and reviewer invocations", err)
+        self.ok(*observation("running", second["session_id"], *reconciled))
+        self.ok(*observation("interrupted", second["session_id"], "--exit-code", "7"))
+        code, _, err = self.invoke(*observation("running", first["session_id"], *reconciled))
+        self.assertEqual(code, 1)
+        self.assertIn("stable, distinct writer and reviewer invocations", err)
+        self.ok("grok-cleanup", *args, "--session-id", second["session_id"], "--absence-established")
+        with mock.patch.dict(os.environ, path):
+            retry = self.ok(*prepare_retry)
+        session = retry["session_id"]
+        self.ok(*observation("running", session, *reconciled))
+        self.ok(*observation("completed", session, "--exit-code", "0"))
+        self.assertEqual(assignment()["deadline"], deadline)
+        code, _, err = self.invoke(*observation("running", session, *reconciled))
+        self.assertEqual(code, 1)
+        self.assertIn("cannot replace a completed invocation", err)
+
+        review = dispatch["final_output"]["template"]
+        review.update(verdict="pass", limits="Synthetic terminal stream", fresh_session="Synthetic",
+                      automatic_context="None", tool_boundary="No tools")
+        review["verification"][0]["description"] = "Read the offline fixture."
+        for line in dispatch["message"].splitlines():
+            if line.startswith(backend.AGY_CHECKPOINT_LABEL):
+                description = line.removeprefix("Agents-Collab-")
+            elif line.startswith(backend.AGY_END_LABEL):
+                description = "End marker: " + line.removeprefix(backend.AGY_END_LABEL)
+            else:
+                continue
+            review["verification"].append({"category": "verified_observation", "description": description,
+                                           "object": packet["artifact"]})
+        result = json.dumps(review)
+        output.write_text(result)
+        stream = Path(retry["cwd"]) / "original-events.ndjson"
+        events = [
+            {"type": "system", "subtype": "init", "session_id": session, "model": "grok-4.7",
+             "apiKeySource": "oauth", "permissionMode": "dontAsk", "tools": [], "mcp_servers": [], "skills": []},
+            {"type": "result", "subtype": "success", "session_id": session, "is_error": False,
+             "stop_reason": "end_turn", "num_turns": 1, "result": result},
+        ]
+        original_events = "".join(json.dumps(event) + "\n" for event in events).encode()
+        stream.write_bytes(original_events)
+        imported = self.ok("import-review", "--record", record, "--input", str(output),
+                           "--grok-events", str(stream))
+        self.assertTrue(imported["valid_review"])
+        evidence = json.loads(Path(imported["workflow"]).read_bytes())["grok_event_stream"]
+        self.ok("grok-cleanup", *args, "--session-id", session, "--absence-established")
+        self.assertFalse(stream.exists())
+        retained = Path(evidence["path"])
+        self.assertEqual(retained.parent, host)
+        self.assertEqual(retained.read_bytes(), original_events)
+        self.assertEqual(evidence["sha256"], hashlib.sha256(original_events).hexdigest())
+        self.assertEqual(retained.stat().st_mode & 0o777, 0o600)
+        self.ok("complete", "--record", record, "--evidence", packet["artifact"], "--reason", "Fixture passed")
+        checked = self.ok("check", "--record", record)
+        self.assertEqual((checked["state"], checked["integrity"], checked["completion_blockers"]),
+                         ("completed", "verified", []))
+
     def test_opted_in_freeze_must_follow_completed_writer_even_for_identical_source(self):
         route = self.ok("route", "--review-required", "--repository", str(self.repo), "--project", "fixture",
                         "--task", "already-correct", "--writer", "writer", "--reviewer", "reviewer",

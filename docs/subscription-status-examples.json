@@ -62,8 +62,8 @@
                 "scope": "codex",
                 "window": "primary",
                 "percentage": {
-                  "basis": "used",
-                  "value": 35
+                  "basis": "remaining",
+                  "value": 65
                 },
                 "reset_at": {
                   "state": "observed",

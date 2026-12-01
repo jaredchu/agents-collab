@@ -307,10 +307,38 @@ mismatch before it records launch intent. `interface-default` passes no
 `--effort` flag. See the
 [Antigravity review procedure](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review).
 
+### Add a Grok Build reviewer
+
+Use a compatible backend that advertises `grok-build-cli`. Check the exact
+model with `grok models` under the isolated review configuration and use an
+existing OAuth sign-in. The synthetic pilot used this profile entry.
+
+```json
+"grok-reviewer": {
+  "model": "grok-4.7",
+  "transport": "grok-build-cli",
+  "reasoning": "medium"
+}
+```
+
+Select the reviewer explicitly for a bounded packet. The
+[Grok Build review procedure](../skills/agents-collab/references/review-protocol.md#fresh-grok-build-cli-review)
+covers the sandbox check, prompt file and terminal-stream import.
+
 ### Add a Cursor reviewer
 
-Use `agent models` to select an exact ID and `agent about` to check account
-access. Add an agent entry like this to an existing profile:
+This section applies to legacy `cursor-cli` profiles.
+
+First run the bundled `backend.py cursor-preflight` command with Python 3:
+
+```sh
+python3 -B ~/.agents/skills/agents-collab/scripts/backend.py cursor-preflight
+```
+
+For a checkout, use its `skills/agents-collab/scripts/backend.py` path. Stop
+if the command fails. Use the returned absolute `executable` for `--help`,
+`models`, and `about` to check CLI support, select an exact model ID, and
+check account access. Add an agent entry like this to an existing profile:
 
 ```json
 "cursor-reviewer": {

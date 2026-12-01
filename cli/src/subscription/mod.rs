@@ -1,16 +1,28 @@
 //! Shared wire types and report construction for the subscription status command.
 pub mod antigravity;
 pub mod claude;
+pub mod claude_stream;
 pub mod codex;
 pub mod cursor;
+mod grok;
 pub mod runner;
+mod snapshot_file;
+pub mod statusline;
+pub mod watch;
 
-use runner::CommandOutput;
+use runner::{CommandOutput, SystemRunner};
 use serde::{Deserialize, Serialize};
 use std::fmt::{self, Write};
-use std::thread;
+use std::{path::PathBuf, thread};
 
 const MAX_CATALOG_IDS: usize = 128;
+
+#[derive(Clone, Default)]
+pub struct ProbeOptions {
+    pub gemini_only: bool,
+    pub claude_quota_snapshot: Option<PathBuf>,
+    pub require_private_claude_directory: bool,
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -18,17 +30,26 @@ pub enum Provider {
     Codex,
     Claude,
     Cursor,
+    GrokBuild,
     Antigravity,
 }
 
 impl Provider {
+    /// Provider order in the version 1 wire contract.
     pub const ALL: [Self; 4] = [Self::Codex, Self::Claude, Self::Cursor, Self::Antigravity];
+    const CURRENT: [Self; 4] = [
+        Self::Codex,
+        Self::Claude,
+        Self::GrokBuild,
+        Self::Antigravity,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Self::Codex => "Codex",
-            Self::Claude => "Claude CLI",
+            Self::Claude => "Claude",
             Self::Cursor => "Cursor CLI",
+            Self::GrokBuild => "Grok Build",
             Self::Antigravity => "Antigravity",
         }
     }
@@ -42,6 +63,7 @@ impl Provider {
                 Surface::CursorAbout,
                 Surface::CursorModels,
             ],
+            Self::GrokBuild => &[Surface::GrokBilling],
             Self::Antigravity => &[Surface::AgyUsage],
         }
     }
@@ -51,7 +73,28 @@ impl Provider {
     }
 
     fn has_quota(self) -> bool {
-        matches!(self, Self::Codex | Self::Antigravity)
+        matches!(self, Self::Codex | Self::GrokBuild | Self::Antigravity)
+    }
+
+    fn probe(
+        self,
+        runner: &mut SystemRunner,
+        options: &ProbeOptions,
+        agy_account: bool,
+    ) -> ProviderReport {
+        match self {
+            Self::Codex => codex::probe(runner),
+            Self::Claude => claude::probe_with_config(
+                runner,
+                options.claude_quota_snapshot.as_deref(),
+                options.require_private_claude_directory,
+            ),
+            Self::Cursor => cursor::probe(runner),
+            Self::GrokBuild => grok::probe(runner),
+            Self::Antigravity => {
+                antigravity::probe_with_account(runner, options.gemini_only, agy_account)
+            }
+        }
     }
 }
 
@@ -71,6 +114,10 @@ pub enum Surface {
     ClaudeVersion,
     #[serde(rename = "claude.auth_status")]
     ClaudeAuthStatus,
+    #[serde(rename = "claude.status_line")]
+    ClaudeStatusLine,
+    #[serde(rename = "claude.delegate_stream")]
+    ClaudeDelegateStream,
     #[serde(rename = "cursor.version")]
     CursorVersion,
     #[serde(rename = "cursor.status")]
@@ -79,10 +126,16 @@ pub enum Surface {
     CursorAbout,
     #[serde(rename = "cursor.models")]
     CursorModels,
+    #[serde(rename = "grok.version")]
+    GrokVersion,
+    #[serde(rename = "grok.billing")]
+    GrokBilling,
     #[serde(rename = "agy.version")]
     AgyVersion,
     #[serde(rename = "agy.usage")]
     AgyUsage,
+    #[serde(rename = "agy.status_line")]
+    AgyStatusLine,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -199,6 +252,21 @@ impl Percentage {
             .contains(&value)
             .then_some(Self { basis, value })
     }
+
+    fn remaining(&self) -> f64 {
+        match self.basis {
+            PercentageBasis::Used => 100.0 - self.value,
+            PercentageBasis::Remaining => self.value,
+        }
+    }
+
+    fn remaining_label(&self) -> String {
+        let amount = format!("{:.2}", self.remaining());
+        format!(
+            "{}% remaining",
+            amount.trim_end_matches('0').trim_end_matches('.')
+        )
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -211,6 +279,16 @@ pub struct QuotaRow {
     /// An adapter-validated RFC 3339 UTC timestamp.
     pub reset_at: Evidence<String>,
     pub exhausted: Evidence<bool>,
+    /// Local observation time for a snapshot, never a provider fetch timestamp.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observed_at_unix: Option<u64>,
+}
+
+impl QuotaRow {
+    fn reset_passed(&self, as_of: &str) -> bool {
+        // Claude snapshots use fixed-width UTC timestamps for both values.
+        matches!(&self.reset_at, Evidence::Observed { value, .. } if value.as_str() <= as_of)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -389,7 +467,13 @@ fn valid_version_token(surface: Surface, value: &str) -> bool {
         return false;
     }
     match (surface, suffix) {
-        (Surface::CodexVersion | Surface::ClaudeVersion | Surface::AgyVersion, None) => true,
+        (
+            Surface::CodexVersion
+            | Surface::ClaudeVersion
+            | Surface::AgyVersion
+            | Surface::GrokVersion,
+            None,
+        ) => true,
         (Surface::CodexVersion, Some(suffix)) => {
             let mut parts = suffix.split('.');
             matches!(parts.next(), Some("alpha" | "beta" | "rc")) && parts.all(version_number)
@@ -438,6 +522,24 @@ fn provider_coverage(provider: Provider, probes: &[Probe]) -> Coverage {
     }
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+#[repr(u8)]
+pub enum ReportVersion {
+    #[value(name = "1")]
+    V1 = 1,
+    #[value(name = "2")]
+    V2 = 2,
+}
+
+impl ReportVersion {
+    fn providers(self) -> [Provider; 4] {
+        match self {
+            Self::V1 => Provider::ALL,
+            Self::V2 => Provider::CURRENT,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Report {
     coverage: Coverage,
@@ -457,12 +559,29 @@ impl fmt::Display for ReportError {
 impl std::error::Error for ReportError {}
 
 impl Report {
+    pub fn current(options: &ProbeOptions, version: ReportVersion) -> Result<Self, ReportError> {
+        Self::collect_with(version.providers(), |provider| {
+            provider.probe(
+                &mut SystemRunner::new(),
+                options,
+                matches!(version, ReportVersion::V2),
+            )
+        })
+    }
+
     /// Run each provider independently. Join workers in their display order.
     /// OS-level executable lookup and spawning are synchronous.
     pub fn collect(probe: impl Fn(Provider) -> ProviderReport + Sync) -> Result<Self, ReportError> {
+        Self::collect_with(Provider::ALL, probe)
+    }
+
+    fn collect_with(
+        providers: [Provider; 4],
+        probe: impl Fn(Provider) -> ProviderReport + Sync,
+    ) -> Result<Self, ReportError> {
         thread::scope(|scope| {
-            let mut workers = Vec::with_capacity(Provider::ALL.len());
-            for provider in Provider::ALL {
+            let mut workers = Vec::with_capacity(providers.len());
+            for provider in providers {
                 let probe = &probe;
                 workers.push(thread::Builder::new().spawn_scoped(scope, move || probe(provider)));
             }
@@ -482,7 +601,15 @@ impl Report {
     }
 
     pub fn from_providers(providers: [ProviderReport; 4]) -> Result<Self, ReportError> {
-        if providers.iter().map(|p| p.provider).ne(Provider::ALL) {
+        Self::from_providers_at(providers, crate::storage::now())
+    }
+
+    fn from_providers_at(
+        mut providers: [ProviderReport; 4],
+        now: u64,
+    ) -> Result<Self, ReportError> {
+        let identities = providers.each_ref().map(|report| report.provider);
+        if identities != Provider::ALL && identities != Provider::CURRENT {
             return Err(ReportError);
         }
         let coverage = if providers.iter().all(|p| p.outcome == Coverage::Complete) {
@@ -492,6 +619,31 @@ impl Report {
         } else {
             Coverage::Partial
         };
+        let as_of = i64::try_from(now).ok().and_then(codex::utc_timestamp);
+        for provider in &mut providers {
+            if let Evidence::Observed {
+                value: rows,
+                source,
+            } = &mut provider.fields.quota
+            {
+                if provider.provider == Provider::Claude
+                    && let Some(as_of) = as_of.as_deref()
+                    && !rows.is_empty()
+                {
+                    rows.retain(|row| !row.reset_passed(as_of));
+                    if rows.is_empty() {
+                        provider.fields.quota = Evidence::not_reported(*source);
+                        continue;
+                    }
+                }
+                for row in rows {
+                    row.percentage = Percentage {
+                        basis: PercentageBasis::Remaining,
+                        value: row.percentage.remaining(),
+                    };
+                }
+            }
+        }
         Ok(Self {
             coverage,
             providers,
@@ -499,11 +651,16 @@ impl Report {
     }
 
     pub fn json(&self) -> serde_json::Value {
-        serde_json::json!({"schema_version":1,"ok":true,"data":self})
+        let version = if self.providers[2].provider == Provider::GrokBuild {
+            ReportVersion::V2
+        } else {
+            ReportVersion::V1
+        };
+        serde_json::json!({"schema_version":version as u8,"ok":true,"data":self})
     }
 
-    pub fn json_error(error: ReportError) -> serde_json::Value {
-        serde_json::json!({"schema_version":1,"ok":false,"error":{
+    pub fn json_error(error: ReportError, version: ReportVersion) -> serde_json::Value {
+        serde_json::json!({"schema_version":version as u8,"ok":false,"error":{
             "kind":"subscription_report_failed","message":error.to_string()
         }})
     }
@@ -578,12 +735,17 @@ impl Report {
                         .map_or(String::new(), |w| format!(" ({w})"));
                     let reset = display_evidence(&row.reset_at, String::clone);
                     let exhausted = display_evidence(&row.exhausted, ToString::to_string);
+                    let snapshot = row.observed_at_unix.map_or(String::new(), |at| {
+                        format!(
+                            ", snapshot observed {}s ago",
+                            crate::storage::now().saturating_sub(at)
+                        )
+                    });
                     writeln!(
                         out,
-                        "    {}{window}: {}% {}, reset {reset}, exhausted {exhausted}",
+                        "    {}{window}: {}, reset {reset}, exhausted {exhausted}{snapshot}",
                         row.scope,
-                        row.percentage.value,
-                        label(row.percentage.basis)
+                        row.percentage.remaining_label()
                     )
                     .unwrap();
                 }
@@ -637,4 +799,53 @@ fn display_evidence<T>(value: &Evidence<T>, format: impl FnOnce(&T) -> String) -
 fn list_summary(count: usize, item: &str) -> String {
     let plural = if count == 1 { "" } else { "s" };
     format!("{count} {item}{plural}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_shot_report_expires_claude_windows_at_assembly() {
+        let start = 1_900_000_000;
+        let source = Surface::ClaudeDelegateStream;
+        let row = |window: &str, reset_at| QuotaRow {
+            scope: "claude_subscription".into(),
+            window: Some(window.into()),
+            percentage: Percentage::new(PercentageBasis::Used, 25.0).unwrap(),
+            reset_at: Evidence::observed(codex::utc_timestamp(reset_at).unwrap(), source),
+            exhausted: Evidence::not_reported(source),
+            observed_at_unix: Some(start),
+        };
+        let mut providers = Provider::ALL.map(ProviderReport::missing);
+        providers[1].fields.quota = Evidence::observed(
+            vec![
+                row("five_hour", (start + 10) as i64),
+                row("seven_day", (start + 20) as i64),
+            ],
+            source,
+        );
+        let report = Report::from_providers_at(providers.clone(), start + 10).unwrap();
+        let json = report.json();
+        let quota = &json["data"]["providers"][1]["quota"];
+        assert_eq!(quota["value"].as_array().unwrap().len(), 1);
+        assert_eq!(quota["value"][0]["window"], "seven_day");
+        assert_eq!(
+            quota["value"][0]["percentage"],
+            serde_json::json!({"basis":"remaining","value":75.0})
+        );
+        assert!(!report.human().contains("claude_subscription (five_hour)"));
+        assert!(
+            report
+                .human()
+                .contains("claude_subscription (seven_day): 75% remaining")
+        );
+
+        let report = Report::from_providers_at(providers, start + 20).unwrap();
+        assert_eq!(
+            report.providers[1].fields.quota,
+            Evidence::not_reported(source)
+        );
+        assert!(!report.human().contains("claude_subscription"));
+    }
 }

@@ -9,13 +9,16 @@ description = "Experimental local collaboration records and immutable packets; n
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+crossterm = { version = "0.29", default-features = false, features = ["events"] }
 getrandom = "0.4"
 hex = "0.4"
 libc = "0.2"
 rusqlite = { version = "0.38", features = ["bundled"] }
+rustix = { version = "1", features = ["fs", "pty"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+signal-hook = { version = "0.3", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
