@@ -142,6 +142,17 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
 
 ### Open work
 
+- [ ] Roll out the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md).
+  The owner approved the same eligibility rules across repositories, with
+  automation off by default and repository rules taking precedence. The local
+  source adds a packaged trailer helper with addresses observed in GitHub's
+  co-author display for Codex, Claude, Gemini and Grok. Fresh standalone
+  sessions generated the expected trailers in synthetic repositories using the
+  earlier candidate ZIP.
+  Claude Code created its fixture commit. The host committed Codex's draft
+  after the workspace sandbox denied the Git index write. Both commits
+  preserved the human author. Repository policy migration depends on
+  distribution of the candidate.
 - [ ] Finish the [Grok Build migration](plans/grok-build-migration.md).
   A synthetic review imported under a verified independent macOS sandbox.
   The dashboard and default status report show Grok Build sign-in, plan and

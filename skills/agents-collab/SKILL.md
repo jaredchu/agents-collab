@@ -1,6 +1,6 @@
 ---
 name: agents-collab
-description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity, Grok Build and legacy Cursor CLIs can review under a Codex lead.
+description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity, Grok Build and legacy Cursor CLIs can review under a Codex lead. Use the commit attribution reference for requested AI commit credit.
 ---
 
 # Agents Collab
@@ -10,10 +10,15 @@ collaboration profile supplies preferences, not authority. This draft targets a
 Codex lead with native subagents, optional Claude CLI dispatch and packet-only
 Antigravity, Grok Build and legacy Cursor CLI reviews. Other leads require their own adapter validation. No bundled helper
 dispatches models, supervises workers, enforces deadlines or attests model/effort.
-If Claude Code is the lead, treat this workflow as unavailable before creating
-records or dispatching. A required Agents Collab review needs a supported lead.
+Standalone Claude Code can use the commit attribution reference and helper.
+For collaboration, a Claude Code lead must stop before creating records or
+dispatching. A required Agents Collab review needs a supported lead.
 
 ## 1. Classify
+
+For an attribution-only request, use the [commit attribution policy](references/commit-attribution.md)
+without starting a collaboration task. Repository instructions determine
+whether the opt-in helper applies.
 
 Decide: solo work, implementation with review, review of an existing artifact, or
 a named writer or review recipe. No separate architect by default. Unless task/project rules
@@ -294,3 +299,8 @@ earlier project evidence as cleanup. Use Context Docs when present and
 authorized, otherwise the project's convention; do not install it. Report the
 outcome, material findings, checks and limits, naming actual models/effort when
 requested or when the verification limit depends on them.
+
+When preparing an authorized Git commit, follow applicable repository
+attribution rules and the [opt-in commit credit policy](references/commit-attribution.md).
+It uses the final commit's contributors and applies to solo and collaborative
+commits. An attribution check alone needs no collaboration record.

@@ -65,9 +65,9 @@ python3 -m zipfile -e agents-collab-skill.zip "$collab_unpack"
 collab_source="$collab_unpack/agents-collab"
 ```
 
-The ZIP contains exactly the curated package files under `agents-collab/`: the
-workflow files, configuration and optional backend helpers, and `LICENSE`,
-the MIT notice. Compare the ZIP's SHA-256 hash with its entry in
+The ZIP contains the curated package under `agents-collab/`, including
+workflow files, configuration, optional backend and commit attribution helpers,
+and the MIT `LICENSE`. Compare the ZIP's SHA-256 hash with its entry in
 https://agents-collab.com/downloads/SHA256SUMS.
 
 ### From a repository checkout
@@ -401,6 +401,13 @@ Automatic selection depends on the skill's description and on how your host
 chooses skills for a task. It is not an always-on hook, and the pilots did not
 establish reliable unprompted routing. Small solo work should normally stay with
 the lead and create no records.
+
+## Optional commit attribution
+
+Enable commit attribution through a Git preference in one repository or
+across your repositories. The same helper prepares missing credit for
+collaborative and standalone commits. See the
+[commit attribution policy and setup](../skills/agents-collab/references/commit-attribution.md).
 
 ## 5. Native settings stay separate
 
