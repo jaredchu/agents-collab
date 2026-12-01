@@ -33,8 +33,7 @@ PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
 REPO_URL = "https://github.com/jaredchu/agents-collab"
 LICENSE_URL = REPO_URL + "/blob/main/LICENSE"
-# Curated package size: workflow files, the validator and setup scripts, LICENSE.
-PACKAGE_FILE_COUNT = 13
+PACKAGE_FILE_COUNT = 15
 TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".py", ".html", ".css", ".js", ".txt"}
 
 _previous_flag = sys.dont_write_bytecode
@@ -68,6 +67,23 @@ GENERIC_PRIVATE = re.compile(
         r"\bgh[pousr]_[A-Za-z0-9]{20,}",
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     ))
+)
+ATTRIBUTION_FILES = {
+    "skills/agents-collab/references/commit-attribution.md",
+    "skills/agents-collab/scripts/commit_attribution.py",
+}
+PUBLIC_ATTRIBUTION_EMAILS = (
+    "noreply@openai.com",
+    "267193182+codex@users.noreply.github.com",
+    "noreply@anthropic.com",
+    "81847+claude@users.noreply.github.com",
+    "200291788+gemini-code-assist@users.noreply.github.com",
+    "261865991+grok-by-xai[bot]@users.noreply.github.com",
+)
+PUBLIC_ATTRIBUTION_PATTERN = re.compile(
+    r"(?<![\w.%+\[\]-])(?:"
+    + "|".join(map(re.escape, PUBLIC_ATTRIBUTION_EMAILS))
+    + r")(?![\w.-])"
 )
 
 
@@ -130,7 +146,10 @@ class PrivacyGuards(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             rel = path.relative_to(REPO).as_posix()
             with self.subTest(file=rel):
-                self.assertEqual(scan(GENERIC_PRIVATE, text), [], "generic private marker")
+                generic_text = text
+                if rel in ATTRIBUTION_FILES:
+                    generic_text = PUBLIC_ATTRIBUTION_PATTERN.sub("", text)
+                self.assertEqual(scan(GENERIC_PRIVATE, generic_text), [], "generic private marker")
                 if extra is not None:
                     # Report line numbers only, never the matched private term.
                     self.assertEqual(scan(extra, text), [], "maintainer-listed private term")
@@ -172,7 +191,8 @@ class License(unittest.TestCase):
         self.assertEqual(PACKAGE_LICENSE.read_bytes(), LICENSE_FILE.read_bytes())
 
     def test_package_includes_license_and_helper_scripts(self):
-        for name in ("LICENSE", "scripts/validate_profile.py", "scripts/setup_profile.py"):
+        for name in ("LICENSE", "scripts/validate_profile.py", "scripts/setup_profile.py",
+                     "scripts/commit_attribution.py", "references/commit-attribution.md"):
             with self.subTest(file=name):
                 self.assertIn(name, build.PACKAGE_FILES)
         self.assertEqual(len(build.PACKAGE_FILES), PACKAGE_FILE_COUNT)
