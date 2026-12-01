@@ -2,6 +2,8 @@
 //! adapter boundary. Only parsed evidence and allowlisted reasons reach a report.
 
 use super::Reason;
+mod agy_account;
+pub use agy_account::{AgyAccount, capture_agy_account};
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashSet,
@@ -14,6 +16,10 @@ use std::{
     },
     path::{Path, PathBuf},
     process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -27,6 +33,12 @@ pub struct CommandOutput {
 pub trait ProbeRunner {
     fn find_executable(&self, name: &str) -> Option<PathBuf>;
     fn one_shot(&mut self, executable: &Path, args: &[&str]) -> Result<CommandOutput, Reason>;
+    fn cursor_version(&mut self, executable: &Path) -> Result<CommandOutput, Reason> {
+        self.one_shot(executable, &["--version"])
+    }
+    fn agy_account(&mut self, _executable: &Path) -> Result<Option<AgyAccount>, Reason> {
+        Ok(None)
+    }
     fn rpc(&mut self, executable: &Path, args: &[&str])
     -> Result<Box<dyn RpcSession + '_>, Reason>;
 }
@@ -66,6 +78,7 @@ pub struct SystemRunner {
     limits: Limits,
     deadline: Instant,
     cleanup_incomplete: bool,
+    stop: Option<Arc<AtomicBool>>,
 }
 
 impl SystemRunner {
@@ -73,12 +86,51 @@ impl SystemRunner {
         Self::with_limits(Limits::DEFAULT)
     }
 
+    pub(super) fn cancellable(stop: Arc<AtomicBool>) -> Self {
+        Self {
+            stop: Some(stop),
+            ..Self::new()
+        }
+    }
+
     fn with_limits(limits: Limits) -> Self {
         Self {
             limits,
             deadline: Instant::now() + limits.provider,
             cleanup_incomplete: false,
+            stop: None,
         }
+    }
+
+    pub(super) fn grok_version(&mut self, executable: &Path) -> Result<CommandOutput, Reason> {
+        let mut command = Self::grok_command(executable);
+        command.args(["--no-auto-update", "--version"]);
+        self.launch_command(command, false)?.finish()
+    }
+
+    pub(super) fn grok_rpc(&mut self, executable: &Path) -> Result<JsonLineSession<'_>, Reason> {
+        let mut command = Self::grok_command(executable);
+        command.args(["agent", "--no-leader", "stdio"]);
+        Ok(JsonLineSession::new(self.launch_command(command, true)?))
+    }
+
+    fn grok_command(executable: &Path) -> Command {
+        let mut command = Command::new(executable);
+        // Keep the configured Grok home and its saved sign-in. Ignore process
+        // overrides that could substitute credentials, endpoints, or providers.
+        for (key, _) in env::vars_os() {
+            let name = key.as_bytes();
+            if name.starts_with(b"XAI_") || (name.starts_with(b"GROK_") && name != b"GROK_HOME") {
+                command.env_remove(key);
+            }
+        }
+        command
+            .current_dir("/")
+            .env("GROK_DISABLE_AUTOUPDATER", "1")
+            .env("GROK_TELEMETRY_ENABLED", "0")
+            .env("GROK_TELEMETRY_TRACE_UPLOAD", "0")
+            .env("GROK_WORKFLOWS", "0");
+        command
     }
 
     fn launch(
@@ -87,8 +139,14 @@ impl SystemRunner {
         args: &[&str],
         rpc: bool,
     ) -> Result<Process<'_>, Reason> {
+        let mut command = Command::new(executable);
+        command.args(args);
+        self.launch_command(command, rpc)
+    }
+
+    fn launch_command(&mut self, mut command: Command, rpc: bool) -> Result<Process<'_>, Reason> {
         let now = Instant::now();
-        if now >= self.deadline || self.cleanup_incomplete {
+        if now >= self.deadline || self.cleanup_incomplete || stopped(self.stop.as_deref()) {
             return Err(Reason::Timeout);
         }
         let child_budget = if rpc {
@@ -98,8 +156,7 @@ impl SystemRunner {
         };
         let deadline = self.deadline.min(now + child_budget);
         let input = if rpc { Stdio::piped() } else { Stdio::null() };
-        let mut child = Command::new(executable)
-            .args(args)
+        let mut child = command
             .stdin(input)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -111,6 +168,7 @@ impl SystemRunner {
             provider_deadline: self.deadline,
             limits: self.limits,
             cleanup_incomplete: &mut self.cleanup_incomplete,
+            stop: self.stop.as_deref(),
             stdin: child.stdin.take(),
             stdout: child.stdout.take(),
             stderr: child.stderr.take(),
@@ -131,11 +189,31 @@ impl Default for SystemRunner {
 
 impl ProbeRunner for SystemRunner {
     fn find_executable(&self, name: &str) -> Option<PathBuf> {
-        find_executable(name, env::var_os("PATH").as_deref())
+        let executable = find_executable(name, env::var_os("PATH").as_deref());
+        #[cfg(target_os = "macos")]
+        if executable.is_none() && name == "codex" {
+            return desktop_codex(
+                env::var_os("HOME").as_deref(),
+                env::var_os("AGENTS_COLLAB_CODEX_APPLICATIONS_DIR").as_deref(),
+                Path::new("/Applications"),
+            );
+        }
+        executable
     }
 
     fn one_shot(&mut self, executable: &Path, args: &[&str]) -> Result<CommandOutput, Reason> {
         self.launch(executable, args, false)?.finish()
+    }
+
+    fn cursor_version(&mut self, executable: &Path) -> Result<CommandOutput, Reason> {
+        // The generic agent name can resolve to Grok before identification.
+        let mut command = Self::grok_command(executable);
+        command.arg("--version");
+        self.launch_command(command, false)?.finish()
+    }
+
+    fn agy_account(&mut self, executable: &Path) -> Result<Option<AgyAccount>, Reason> {
+        self.probe_agy_account(executable)
     }
 
     fn rpc(
@@ -144,25 +222,47 @@ impl ProbeRunner for SystemRunner {
         args: &[&str],
     ) -> Result<Box<dyn RpcSession + '_>, Reason> {
         let io = self.launch(executable, args, true)?;
-        Ok(Box::new(JsonLineSession {
-            io: Ok(io),
-            read_offset: 0,
-            used_ids: HashSet::new(),
-        }))
+        Ok(Box::new(JsonLineSession::new(io)))
     }
 }
 
 fn find_executable(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
-    env::split_paths(path?).find_map(|dir| {
-        let path = dir.join(name);
-        if !path.is_file() {
-            return None;
-        }
-        let path = std::path::absolute(path).ok()?;
-        let path_c = CString::new(path.as_os_str().as_bytes()).ok()?;
-        // The CString is NUL-terminated and lives through the call.
-        (unsafe { libc::access(path_c.as_ptr(), libc::X_OK) } == 0).then_some(path)
-    })
+    env::split_paths(path?).find_map(|dir| executable_path(dir.join(name)))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn desktop_codex(
+    home: Option<&OsStr>,
+    applications_override: Option<&OsStr>,
+    default_applications: &Path,
+) -> Option<PathBuf> {
+    const BUNDLES: [&str; 2] = [
+        "Codex.app/Contents/Resources/codex",
+        "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+    ];
+    let user = home
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.join("Applications"));
+    let applications = applications_override
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+        .unwrap_or(default_applications);
+    user.iter()
+        .map(PathBuf::as_path)
+        .chain([applications])
+        .flat_map(|dir| BUNDLES.map(|candidate| dir.join(candidate)))
+        .find_map(executable_path)
+}
+
+fn executable_path(path: PathBuf) -> Option<PathBuf> {
+    if !path.is_file() {
+        return None;
+    }
+    let path = std::path::absolute(path).ok()?;
+    let path_c = CString::new(path.as_os_str().as_bytes()).ok()?;
+    // The CString is NUL-terminated and lives through the call.
+    (unsafe { libc::access(path_c.as_ptr(), libc::X_OK) } == 0).then_some(path)
 }
 
 struct Process<'a> {
@@ -176,6 +276,7 @@ struct Process<'a> {
     provider_deadline: Instant,
     limits: Limits,
     cleanup_incomplete: &'a mut bool,
+    stop: Option<&'a AtomicBool>,
 }
 
 impl Process<'_> {
@@ -206,7 +307,7 @@ impl Process<'_> {
                 libc::POLLOUT,
             ),
         ];
-        poll(&mut fds, self.deadline)?;
+        poll(&mut fds, self.deadline, self.stop)?;
         if fds[0].revents != 0 {
             drain(&mut self.stdout, &mut self.out, self.limits.stdout)?;
         }
@@ -230,7 +331,11 @@ impl Process<'_> {
         while self.stdout.is_some() || self.stderr.is_some() {
             self.pump(&mut &[][..])?;
         }
-        let status = wait_child(self.child.as_mut().expect("child is owned"), self.deadline)?;
+        let status = wait_child(
+            self.child.as_mut().expect("child is owned"),
+            self.deadline,
+            self.stop,
+        )?;
         self.child.take();
         let exit_code = status.code().ok_or(Reason::ExitNonzero)?;
         Ok(CommandOutput {
@@ -259,7 +364,7 @@ impl Drop for Process<'_> {
         } else {
             cleanup
         };
-        if wait_child(&mut child, deadline).is_err() {
+        if wait_child(&mut child, deadline, None).is_err() {
             // Keep this provider from starting a second child if the kernel
             // cannot reap the first one within the cleanup budget.
             *self.cleanup_incomplete = true;
@@ -278,14 +383,23 @@ fn poll_fd(pipe: Option<&impl AsRawFd>, events: libc::c_short) -> libc::pollfd {
     }
 }
 
-fn poll(fds: &mut [libc::pollfd], deadline: Instant) -> Result<(), Reason> {
+fn poll(
+    fds: &mut [libc::pollfd],
+    deadline: Instant,
+    stop: Option<&AtomicBool>,
+) -> Result<(), Reason> {
     loop {
-        let time = remaining(deadline)?;
+        let time = probe_time(deadline, stop)?;
+        let time = if stop.is_some() {
+            time.min(Duration::from_millis(50))
+        } else {
+            time
+        };
         let timeout = time.as_millis().clamp(1, libc::c_int::MAX as u128) as libc::c_int;
         // poll only mutates entries in this live array of descriptors.
         let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
         if ready > 0 {
-            remaining(deadline)?;
+            probe_time(deadline, stop)?;
             return Ok(());
         }
         if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
@@ -303,9 +417,26 @@ fn remaining(deadline: Instant) -> Result<Duration, Reason> {
     }
 }
 
-fn wait_child(child: &mut Child, deadline: Instant) -> Result<ExitStatus, Reason> {
+fn stopped(stop: Option<&AtomicBool>) -> bool {
+    stop.is_some_and(|stop| stop.load(Ordering::Relaxed))
+}
+
+// A cancelled probe is discarded by the watch worker. Keep the existing
+// wire reasons intact for the one-shot command.
+fn probe_time(deadline: Instant, stop: Option<&AtomicBool>) -> Result<Duration, Reason> {
+    if stopped(stop) {
+        return Err(Reason::Timeout);
+    }
+    remaining(deadline)
+}
+
+fn wait_child(
+    child: &mut Child,
+    deadline: Instant,
+    stop: Option<&AtomicBool>,
+) -> Result<ExitStatus, Reason> {
     loop {
-        let time = remaining(deadline)?;
+        let time = probe_time(deadline, stop)?;
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) => thread::sleep(time.min(Duration::from_millis(5))),
@@ -341,13 +472,21 @@ fn drain<R: Read>(pipe: &mut Option<R>, output: &mut Vec<u8>, limit: usize) -> R
     Ok(())
 }
 
-struct JsonLineSession<'a> {
+pub(super) struct JsonLineSession<'a> {
     io: Result<Process<'a>, Reason>,
     read_offset: usize,
     used_ids: HashSet<u64>,
 }
 
-impl JsonLineSession<'_> {
+impl<'a> JsonLineSession<'a> {
+    fn new(io: Process<'a>) -> Self {
+        Self {
+            io: Ok(io),
+            read_offset: 0,
+            used_ids: HashSet::new(),
+        }
+    }
+
     fn exchange<T>(
         &mut self,
         operation: impl FnOnce(&mut Process<'_>, &mut usize) -> Result<T, Reason>,
@@ -375,14 +514,20 @@ fn send(io: &mut Process<'_>, message: Map<String, Value>) -> Result<usize, Reas
     Ok(io.out.len())
 }
 
+#[derive(Debug, PartialEq)]
+pub(super) enum RpcReply {
+    Success(Value),
+    Error(Value),
+}
+
 fn receive(
     io: &mut Process<'_>,
     read_offset: &mut usize,
     id: u64,
     sent_after: usize,
-) -> Result<Value, Reason> {
+) -> Result<RpcReply, Reason> {
     loop {
-        remaining(io.deadline)?;
+        probe_time(io.deadline, io.stop)?;
         let tail = &io.out[*read_offset..];
         if let Some(end) = tail.iter().position(|&byte| byte == b'\n') {
             let frame = &tail[..end];
@@ -400,7 +545,8 @@ fn receive(
                 continue;
             }
             return match (reply.get("result"), reply.get("error")) {
-                (Some(result), None) => Ok(result.clone()),
+                (Some(result), None) => Ok(RpcReply::Success(result.clone())),
+                (None, Some(error)) if error.is_object() => Ok(RpcReply::Error(error.clone())),
                 _ => Err(Reason::ProtocolError),
             };
         }
@@ -417,6 +563,24 @@ impl RpcSession for JsonLineSession<'_> {
     }
 
     fn request(&mut self, method: &str, params: Option<Value>) -> Result<Value, Reason> {
+        self.request_with(method, params, |reply| match reply {
+            RpcReply::Success(result) => Ok(result),
+            RpcReply::Error(_) => Err(Reason::ProtocolError),
+        })
+    }
+
+    fn finish(self: Box<Self>) -> Result<(), Reason> {
+        self.finish_child()
+    }
+}
+
+impl JsonLineSession<'_> {
+    pub(super) fn request_with<T>(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+        parse: impl FnOnce(RpcReply) -> Result<T, Reason>,
+    ) -> Result<T, Reason> {
         let deadline = self.io.as_ref().map_err(|reason| *reason)?.deadline;
         let id = loop {
             let random = remaining(deadline)
@@ -438,11 +602,11 @@ impl RpcSession for JsonLineSession<'_> {
         message.insert("id".into(), json!(id));
         self.exchange(|io, offset| {
             let sent_after = send(io, message)?;
-            receive(io, offset, id, sent_after)
+            parse(receive(io, offset, id, sent_after)?)
         })
     }
 
-    fn finish(self: Box<Self>) -> Result<(), Reason> {
+    pub(super) fn finish_child(self) -> Result<(), Reason> {
         let output = self.io?.finish()?;
         if output.exit_code == 0 {
             Ok(())

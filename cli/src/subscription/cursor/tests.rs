@@ -6,23 +6,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const BIN: &str = "/fixture/bin/agent";
-
 struct Step(&'static [&'static str], Result<CommandOutput, Reason>);
 
 struct Fixture {
-    found: bool,
+    executable: Option<PathBuf>,
     steps: VecDeque<Step>,
 }
 
 impl ProbeRunner for Fixture {
     fn find_executable(&self, name: &str) -> Option<PathBuf> {
         assert_eq!(name, "agent");
-        self.found.then(|| PathBuf::from(BIN))
+        self.executable.clone()
     }
 
     fn one_shot(&mut self, executable: &Path, args: &[&str]) -> Result<CommandOutput, Reason> {
-        assert_eq!(executable, Path::new(BIN));
+        assert_eq!(Some(executable), self.executable.as_deref());
         let Step(expected, output) = self.steps.pop_front().expect("unexpected command");
         assert_eq!(args, expected);
         output
@@ -61,8 +59,11 @@ fn about(response: Value) -> Step {
 }
 
 fn run(steps: impl IntoIterator<Item = Step>) -> ProviderReport {
+    let directory = tempfile::tempdir().unwrap();
+    let executable = directory.path().join("agent");
+    std::fs::write(&executable, b"").unwrap();
     let mut fixture = Fixture {
-        found: true,
+        executable: Some(executable.canonicalize().unwrap()),
         steps: steps.into_iter().collect(),
     };
     let report = probe(&mut fixture);
@@ -77,7 +78,7 @@ fn report(steps: impl IntoIterator<Item = Step>) -> Value {
 #[test]
 fn missing_binary_does_not_run_commands() {
     let mut fixture = Fixture {
-        found: false,
+        executable: None,
         steps: VecDeque::new(),
     };
     let report = serde_json::to_value(probe(&mut fixture)).unwrap();
@@ -85,6 +86,30 @@ fn missing_binary_does_not_run_commands() {
         report,
         serde_json::to_value(ProviderReport::missing(Provider::Cursor)).unwrap()
     );
+}
+
+#[test]
+fn version_probe_failure_prevents_cursor_specific_commands() {
+    for (step, reason) in [
+        (
+            output(&["--version"], "unrecognized CLI 1.0.0\n", 0),
+            "invalid_response",
+        ),
+        (
+            output(&["--version"], "2026.11.22-e9042b2\n", 1),
+            "exit_nonzero",
+        ),
+        (Step(&["--version"], Err(Reason::Timeout)), "timeout"),
+    ] {
+        let report = report([step]);
+        assert_eq!(report["outcome"], "unavailable");
+        assert_eq!(report["version"]["reason"], reason);
+        assert_eq!(report["executable"]["reason"], reason);
+        for field in ["authentication", "plan", "catalog"] {
+            assert_eq!(report[field]["reason"], "prerequisite_failed");
+        }
+        assert_eq!(report["probes"].as_array().unwrap().len(), 1);
+    }
 }
 
 #[test]

@@ -137,7 +137,9 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    An expired wait or lost reply leaves liveness unknown until reconciled.
    A ProcLease service expiry does not supervise a reviewer invocation.
 6. Choose a CLI output mode that identifies the terminal message. Capture the
-   terminal response and stderr privately. For a structured envelope, require
+   terminal envelope using [Claude quota capture](#claude-quota-capture) when
+   `claude-dispatch` returns a ready plan. Retain the terminal response and stderr
+   privately in either mode. For a structured envelope, require
    a successful terminal event and decode its designated result field. Preserve
    its exact UTF-8 bytes, including whitespace, as the terminal original.
    Recheck the assigned destination's private storage boundary. Create the
@@ -267,20 +269,130 @@ See the [Antigravity headless documentation](https://antigravity.google/docs/cli
 and [permission rules](https://antigravity.google/docs/permissions#cli-fine-grained-permissions)
 for the transport protocol and supported rule syntax.
 
+### Fresh Grok Build CLI review
+
+Use an explicit `grok-build-cli` reviewer and a compatible CLI backend. Every
+inference attempt needs its own private workspace, Grok home, and process,
+including a retry of the same packet. On Grok Build 1.0.97, one reused home
+exposed bundled skills at initialization after a fresh home passed inspection.
+The exact loading mechanism remains unverified.
+
+1. After recording launch intent, run `backend.py grok-prepare --record RECORD
+   --assignment ID`. It writes a private `prepared.json` receipt, the exact
+   prompt bytes, a minimal configuration, and a new session UUID. Use the
+   returned `argv`, `cwd` and `environment` as the subprocess arguments.
+   Use `grok-dispatch` for read-only message inspection.
+2. Establish the effective boundary before sending the packet. Inspect the
+   exact executable in the prepared environment and verify the exact model
+   and empty project instructions, hooks, skills, plugins and MCP. Treat
+   inspection as an early check and verify the actual initialization after
+   launch. Use only the existing authorized OAuth session. If you stage a
+   symlink at `oauth_location`, point it to the authorized credential outside
+   the runtime. Use a disposable fixture to verify that the effective boundary
+   allows reads and denies both writes through the link and replacement of the
+   link itself. Keep credential material out of the receipt. If OAuth needs a
+   refresh the boundary prevents, report the failure. For native startup
+   failure, use the verified host sandbox procedure below. Launch directly
+   without a shell, and retain the original event stream and terminal result
+   outside the disposable runtime, inside task `host/`. After launch,
+   observe the running process with the actual session UUID and the resolved
+   interface effort.
+   [Grok Build permissions](https://docs.x.ai/build/features/permissions).
+3. Verify exit zero, one `system` initialization with the requested model,
+   `oauth`, `dontAsk`, and empty tools, MCP servers and skills, one matching
+   successful terminal result, and absence of tool events. Record the actual
+   session ID with `observe --state completed`. Preserve the terminal result's
+   string bytes at the registered output location. Use `import-review --input
+   RESULT --grok-events STREAM` with both files in task `host/`. The importer
+   requires the preparation receipt for the completed session and verifies its
+   assignment, packet, artifact, model and effort selection, and rendered
+   prompt digest. It then checks the stream, witnesses, and exact result bytes.
+   For a stream captured under `host/grok-attempts/`, the importer saves
+   an exact private copy in `host/` and records its path and SHA-256 in the
+   import workflow before committing the review. Runtime reasoning and kernel
+   isolation require separate evidence.
+4. After the process is reaped and its outcome recorded, run
+   `backend.py grok-cleanup --record RECORD --assignment ID --session-id UUID
+   --absence-established`. Use the same cleanup after preflight failure,
+   cancellation, or a rejected result once no process can use the attempt.
+   If OAuth used a staged symlink, confirm it still points to the authorized
+   credential before cleanup. Cleanup retains the private runtime if
+   `auth.json` is present as a regular file or another non-symlink entry.
+   Reconcile unexpected OAuth state privately before continuing. The helper
+   leaves credential contents unread and reports only the path.
+
+   Successful cleanup removes the disposable runtime and retains preparation
+   and cleanup receipts. For a reconciled interrupted invocation, rerun `grok-prepare`
+   with `--absence-established --retry-reason TEXT`. The command requires
+   the retained `prepared.json` for the last recorded session UUID and
+   compares the frozen request before returning new launch arguments. If the
+   receipt is missing or fails verification, reconcile the recorded session
+   against existing host evidence before attempting a retry. Attach the new
+   invocation with the ordinary reconciled retry observation and resolved
+   effort.
+
+   If preparation exits before publishing `prepared.json`, the next
+   preparation reports the session UUID that still has a runtime. Confirm the
+   preparation process has exited and no worker used that session. Run the same
+   `grok-cleanup` command with that UUID and `--absence-established`. For an
+   owner-private attempt whose session has no observation, cleanup removes the
+   runtime and records `incomplete_preparation: true` in `cleaned.json`.
+   Then rerun the original preparation command.
+
+#### Verified macOS host sandbox fallback
+
+Native strict mode can refuse startup when a container runtime socket resolves
+through a symlink. Check native startup without a packet. If it refuses, test
+the independent macOS policy in the same isolated working directory and
+environment. Synthetic canaries must verify that the private workspace is
+usable and that direct and symlinked checkout reads, off-workspace writes,
+child processes, and unapproved local sockets are denied. Confirm that the
+provider model catalog and authorized OAuth session remain usable. Fail closed
+when any required check fails.
+
+The tested fallback used this argument adjustment after the checks passed.
+The host keeps the policy active around the Grok process for the entire turn.
+
+```python
+argv = prepared["argv"].copy()
+sandbox_value = argv.index("--sandbox") + 1
+if argv[sandbox_value] != "strict":
+    raise ValueError("expected native strict sandbox in the renderer arguments")
+argv[sandbox_value] = "off"
+host_argv = [
+    "/usr/bin/sandbox-exec", "-f", str(verified_policy),
+    *argv,
+]
+```
+
+Launch `host_argv` directly, without a shell, using the tested working
+directory and environment. The `off` flag applies to Grok's native sandbox
+inside the verified host sandbox. Retain the exact arguments, hashes of the
+policy and prompt, canary results, and the observed session ID in private
+host evidence. Record which sandbox was effective in the invocation receipt
+and apply the same terminal stream and import checks.
+
 ### Fresh Cursor CLI review
 
-Use `agent --help`, `agent models` and `agent about` to check CLI support,
-the exact model and the account tier. A listed model may require a different
-plan. Keep the existing authorized login and check for API key and endpoint
-overrides. A quota or access error leaves the review unfinished. Record the
-interruption and wait for access or a separate authorized decision.
-
-1. With CLI records, run `backend.py cursor-dispatch --record RECORD
-   --assignment ID` after launch intent is committed. Create a fresh private
-   directory under the task's host directory. Write `workspace_config` as
-   `.cursor/cli.json` in that directory. This sets per-directory denials for
-   file, shell, web and MCP operations. Use the provided `argv` in that
-   directory, without a shell. Trust applies only to this new directory.
+1. Resolve and verify Cursor before using its commands. With CLI records,
+   run `backend.py cursor-dispatch --record RECORD --assignment ID` after
+   launch intent is committed, and use the absolute executable in `argv[0]`.
+   In manual mode, run the bundled `backend.py cursor-preflight` with Python
+   and use its absolute `executable`. Both commands resolve `agent` and
+   require a supported Cursor version from a controlled `--version` probe
+   outside the caller's project.
+   A missing or unrecognized executable blocks the review.
+   Use that same absolute path for `--help`, `models`, and `about`
+   when checking CLI support, the exact model, and account tier. A listed
+   model may require a different plan. Keep the existing authorized login
+   and check for API key and endpoint overrides. A quota or access error
+   leaves the review unfinished. Record the interruption and wait for access
+   or a separate authorized decision.
+   With CLI records, create a fresh private directory under the task's
+   host directory. Write `workspace_config` as `.cursor/cli.json` in that
+   directory. This sets per-directory denials for file, shell, web and MCP
+   operations. Use the provided `argv` there, without a shell. Trust applies
+   only to this new directory.
    Ask mode and the enabled shell sandbox provide separate controls. Actual
    tool availability and filesystem isolation must be reported as observed.
 2. Pass the exact UTF-8 `message` on stdin and close it. The renderer ends
@@ -305,8 +417,9 @@ interruption and wait for access or a separate authorized decision.
    `cursor_recovery`. Results with fenced output, separate leading JSON values,
    or mismatched identities still fail import.
 
-In manual mode use a fresh private directory, equivalent permissions and the
-manual packet and result contract. See the [Cursor CLI output format](https://cursor.com/docs/cli/reference/output-format)
+In manual mode use a fresh private directory and equivalent permissions.
+Launch the same verified absolute executable there and use the manual packet
+and result contract. See the [Cursor CLI output format](https://cursor.com/docs/cli/reference/output-format)
 and [permissions](https://cursor.com/docs/cli/reference/permissions).
 
 ## Claude CLI writer
@@ -319,8 +432,9 @@ directory and read-only reviewer settings above do not apply to writers.
    instructions, expected test commands and the bound.
    For an ordinary CLI-backed writer, send the exact message from
    `backend.py claude-dispatch --record RECORD --assignment ID` on stdin after
-   recording launch intent. Its final contract is a writer report. Use the
-   recorded continuation procedure if an earlier writer already started.
+   recording launch intent. Follow [Claude quota capture](#claude-quota-capture)
+   when the dispatcher returns a ready plan. The final contract is a writer
+   report. Use the recorded continuation procedure if an earlier writer already started.
 2. Check the installed CLI help for non-interactive, model, effort and
    per-invocation tool and permission options. Pass the configured exact model.
    Pass the configured concrete effort, or for `auto` or `inherit` use
@@ -350,6 +464,31 @@ directory and read-only reviewer settings above do not apply to writers.
    artifact as in [Neutral packet](#neutral-packet), selecting every changed
    and new file the writer listed or Git shows in scope, including docs and
    tests. Later writer edits create a new identity.
+
+### Claude quota capture
+
+For an ordinary CLI-backed writer or reviewer, inspect the host-only
+`quota_capture` from `claude-dispatch`. If it is absent, use the normal launch.
+If its state is `unavailable`, report the reason and use the normal launch.
+For `ready`, check that Claude's help lists the supplied output options before
+launch. If the options are unavailable, report that and use the normal launch.
+
+1. Keep the approved Claude command, model, effort, working directory, login,
+   permissions, and exact `message` on stdin. Replace its existing output-mode
+   arguments with `claude_output_args`, without duplicating `--verbose`. Pipe
+   only Claude's stdout directly into the supplied `collector_argv` from the
+   same directory and account environment. Keep both processes' stderr private
+   and out of the pipe. Supervise the same single Claude invocation as usual.
+2. Read the collector's stdout to EOF and check both process exit statuses
+   separately. Require Claude exit zero, collector exit zero, and a successful
+   terminal `result` envelope (`subtype: success` and `is_error: false`). Decode
+   its `result` string and preserve the exact UTF-8 bytes for the existing writer
+   handoff or reviewer import. If completion is uncertain or the terminal result
+   fails validation, follow the ordinary observation and reconciliation rules.
+   A quota-save warning alone does not invalidate a successful result.
+3. Treat quota as an optional side effect of the existing run. Keep the capture
+   plan and snapshot path host-only. Do not send a usage prompt, launch a second
+   Claude process to recover quota, or infer quota from the delegate's report.
 
 ## Finding contract
 

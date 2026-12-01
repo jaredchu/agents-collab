@@ -630,3 +630,90 @@ on macOS arm64, and the two published archives matched their checksums.
 The release adds private-storage and saved-output checks and the Claude CLI
 review renderer. The [release notes](releases/v0.1.1.md) describe the changes
 and the scope of the isolated opt-in verification.
+
+## Antigravity and Cursor transport verification
+
+The [v0.2.0-preview.2 experimental prerelease](releases/v0.2.0-preview.2.md)
+pairs these transports with the optional v0.1.2 macOS arm64 backend.
+Profiles can select packet-only reviewers through Antigravity and Cursor CLI.
+Antigravity review requires the CLI backend, and manual mode blocks it.
+A synthetic review pair using native Astra and Antigravity CLI 1.5.19 returned
+two passing terminal reviews on the same frozen packet. In a separate paired
+check, Antigravity returned an importable review and Cursor acknowledged the
+selected model and exact packet.
+Cursor's account quota blocked that turn, so the original paired record is
+unfinished. Offline checks cover Cursor's renderer and result import.
+
+On 30 November 2026, a separate single-file synthetic review completed using
+the installed preview.2 skill, backend v0.1.2 and Cursor CLI 2026.11.22-e9042b2
+on Plus. Cursor echoed the 4,228-byte message byte-for-byte and returned one
+successful terminal result for the same session with exit 0. The host
+reconciled Cursor's `Grok 4.7` display label with the requested
+`grok-4.7-medium` and the fixed Medium setting on Plus. The original terminal
+JSON imported with structural validation and a `pass` verdict. No tools were
+observed in the Cursor stream, and the host's three local fixture checks passed.
+[Cursor's documented Plus settings](https://cursor.com/docs/models/grok-4-7#effort-levels)
+
+In a later three-case synthetic pilot, two Cursor terminal results prepended
+assistant narration to the review JSON. The unchanged v0.1.2 parser rejected
+both, and a private replay recovered the trailing objects while preserving
+the original bytes and rejections. The unreleased helper now handles this
+framing at import for the registered output of a completed Cursor invocation
+with exit code 0 and matching review identities. The helper records the
+recovery in its private workflow receipt. [Cursor output format](https://cursor.com/docs/cli/reference/output-format)
+
+Review quality, runtime reasoning and filesystem isolation remain unmeasured.
+
+Later checks with Antigravity CLI 1.5.20 found three problems, now repaired
+in source with offline regression tests.
+The CLI dropped 265,249 bytes of a 456,827-byte prompt and still reported
+success with a valid pass. A single end marker can't detect a dropped start
+or middle when the tail survives. Antigravity messages now carry numbered
+checkpoints after the sealed packet and between source files, plus the final
+end marker. Inside the packet and each file, witnesses are at most 32 KiB
+apart even when a single line is longer. Import refuses a result unless it
+echoes every one exactly once. Availability is sampled: a deletion entirely
+between two witnesses can go undetected, and the witnesses do not show that
+the reviewer understood the content. Hosts must block a packet that may
+exceed usable capacity.
+An Antigravity-only backend fixture with the same 0.1.2 version passed the old
+version probe, then rejected Cursor after host traces existed. `start` now
+checks a read-only capability probe for every external transport in the
+profile before creating state. agy also warned that `--mode plan` has no effect
+with slash commands disabled, so the arguments omit it and rely on the strict
+per-run tool policy and denials. A live agy 1.5.20 run on a 161,175-byte
+packet, before the checkpoints were added, acknowledged the strict policy and
+emitted no ignored-mode warning. The reviewer reported reading all six repair
+files in full and the end marker. That reading claim is its own report.
+A later live agy 1.5.20 follow-up used the first checkpoint revision on a
+172,309-byte packet with the strict settings. The reviewer echoed all nine
+witnesses, reported reading all six files and the full change map in full,
+and stderr stayed quiet. Review then found that this revision placed
+checkpoints only at line breaks, and the sealed packet renders the
+instructions and change map as one line. A lead reproduction removed 50,000
+bytes inside a 100,000-character instructions line, kept all seven
+witnesses, and import accepted the result. Checkpoints now split long lines
+at byte intervals. Offline tests cover single-line instructions and source.
+A live agy 1.5.20 run on a 179,976-byte packet then checked this revision with
+the strict settings. stderr stayed quiet, and the reviewer reported all six
+frozen files and the full change map visible and echoed all nine witnesses.
+Import accepted the result after its finding IDs were adapted. That review
+found that the documented manual procedure could still send an ordinary,
+unwitnessed packet to Antigravity. Antigravity review now requires CLI
+records. The procedure blocks a manual-mode assignment before any packet is
+written or `agy` runs, and manual `status` reports `antigravity-cli` as
+blocked. Other manual reviews stay available. Offline tests check the status
+output, the refused renderer and the procedure text. They do not observe a
+host following that procedure.
+On commit 6374fa4, `observe --state launching` recorded launch intent for a
+prepared Antigravity reviewer whose inherited lead effort conflicted with the
+model slug's effort suffix. `agy-dispatch` then refused it, and no worker was
+launched. The source now runs the same launch-argument check first, so the
+mismatch is refused before any launch intent or effort resolution is
+recorded. The offline suite passed. A synthetic check against the real backend
+verified that a rejected request keeps the assignment prepared at the same
+revision and a matching request still renders.
+The guide now requires an enabled backend whose capability probe lists
+`antigravity-cli`.
+[Antigravity profile setup](guide.md#add-an-antigravity-reviewer) ·
+[Cursor profile setup](guide.md#add-a-cursor-reviewer)

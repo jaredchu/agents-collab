@@ -48,7 +48,8 @@ BOUNDS_KEYS = (
 
 AGY_TRANSPORT = "antigravity-cli"
 CURSOR_TRANSPORT = "cursor-cli"
-REVIEW_ONLY_TRANSPORTS = (AGY_TRANSPORT, CURSOR_TRANSPORT)
+GROK_TRANSPORT = "grok-build-cli"
+REVIEW_ONLY_TRANSPORTS = (AGY_TRANSPORT, CURSOR_TRANSPORT, GROK_TRANSPORT)
 TRANSPORTS = ("host", "codex-native", "claude-cli", *REVIEW_ONLY_TRANSPORTS)
 REVIEW_MODES = ("single", "none")
 EFFORT_CHECKS = ("supported-control", "runtime-attestation")
@@ -322,8 +323,8 @@ def _check_agents(data: Dict[str, Any], issues: List[Issue]) -> Dict[str, Option
             issues.append(Issue(path + ".model", "transport 'host' is the existing lead session and cannot switch models; use 'current' and state any required lead model in task/project instructions"))
         if model == CURRENT_MODEL and transport is not None and transport != "host":
             issues.append(Issue(path + ".model", "'current' is defined only with transport 'host'; a delegated agent needs an exact model identifier"))
-        if transport == CURSOR_TRANSPORT and model == "auto":
-            issues.append(Issue(path + ".model", "cursor-cli requires an exact model identifier, not auto"))
+        if transport in (CURSOR_TRANSPORT, GROK_TRANSPORT) and model == "auto":
+            issues.append(Issue(path + ".model", f"{transport} requires an exact model identifier, not auto"))
         configured[name] = transport
 
     hosts = [name for name, transport in configured.items() if transport == "host"]

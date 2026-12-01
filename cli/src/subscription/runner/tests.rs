@@ -38,6 +38,55 @@ fn lookup_requires_a_regular_executable_and_honors_search_order() {
 }
 
 #[test]
+fn desktop_codex_finds_user_and_system_bundles_without_path() {
+    let tmp = tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let system = tmp.path().join("system/Applications");
+    let bundled =
+        system.join("ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex");
+    let user = home.join("Applications/Codex.app/Contents/Resources/codex");
+    for file in [&bundled, &user] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"").unwrap();
+    }
+    fs::set_permissions(&bundled, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&user, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        desktop_codex(Some(home.as_os_str()), None, &system),
+        Some(bundled)
+    );
+    fs::set_permissions(&user, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(
+        desktop_codex(Some(home.as_os_str()), None, &system),
+        Some(user)
+    );
+}
+
+#[test]
+fn desktop_codex_ignores_empty_and_relative_roots() {
+    let tmp = tempdir().unwrap();
+    let system = tmp.path().join("system");
+    let custom = tmp.path().join("custom");
+    let bundle = "Codex.app/Contents/Resources/codex";
+    for root in [&system, &custom] {
+        let file = root.join(bundle);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, b"").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    for path in ["", ".", "relative"] {
+        assert_eq!(
+            desktop_codex(Some(OsStr::new(path)), Some(OsStr::new(path)), &system),
+            Some(system.join(bundle))
+        );
+    }
+    assert_eq!(
+        desktop_codex(None, Some(custom.as_os_str()), &system),
+        Some(custom.join(bundle))
+    );
+}
+
+#[test]
 fn normal_nonzero_exit_keeps_both_streams_and_stdin_is_closed() {
     let mut runner = SystemRunner::with_limits(limits());
     let result = run(
@@ -216,7 +265,7 @@ fn rpc_write_excludes_frames_already_waiting_in_the_pipe() {
     assert!(boundary > 0);
     assert_eq!(
         receive(&mut io, &mut 0, 42, boundary).unwrap(),
-        "after request"
+        RpcReply::Success(json!("after request"))
     );
     assert_eq!(io.finish().unwrap().exit_code, 0);
 }

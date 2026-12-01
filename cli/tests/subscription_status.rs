@@ -43,8 +43,8 @@ fn shared_report_preserves_wire_fields_and_recomputes_coverage_for_all_examples(
             "Subscription status ({})",
             expected["data"]["coverage"].as_str().unwrap()
         )));
-        for name in ["Codex", "Claude CLI", "Cursor CLI", "Antigravity"] {
-            assert!(text.contains(name));
+        for name in ["Codex", "Claude", "Cursor CLI", "Antigravity"] {
+            assert!(text.contains(&format!("\n{name} (")));
         }
         if case == "codex_login_fallback" {
             assert!(text.contains("signed out [codex.login_status]"));
@@ -163,6 +163,7 @@ impl CliFixture {
             .env_clear()
             .env("HOME", self.root.path())
             .env("PATH", self.root.path())
+            .env("AGENTS_COLLAB_CODEX_APPLICATIONS_DIR", self.root.path())
             .current_dir(self.root.path());
         command
     }
@@ -176,8 +177,29 @@ impl CliFixture {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[test]
-fn executable_combines_four_providers_and_renders_equal_evidence() {
+fn executable_ignores_a_desktop_bundle_under_relative_home() {
+    let fixture = CliFixture::new();
+    let bundle = "Applications/Codex.app/Contents/Resources/codex";
+    std::fs::create_dir_all(fixture.root.path().join(bundle).parent().unwrap()).unwrap();
+    fixture.executable(bundle, "printf 'codex-cli 99.0.0\\n'");
+
+    for home in ["", "."] {
+        let output = fixture
+            .command()
+            .env("HOME", home)
+            .args(["subscription", "status", "--json"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["data"]["providers"][0]["executable"]["value"], false);
+    }
+}
+
+#[test]
+fn executable_combines_four_providers_and_renders_shared_evidence() {
     let fixture = CliFixture::new();
     fixture.executable("codex", r#"
         case "$*" in
@@ -247,7 +269,7 @@ fn executable_combines_four_providers_and_renders_equal_evidence() {
     }
 
     let envelope: Value = serde_json::from_slice(&json.stdout).unwrap();
-    assert_eq!(envelope["schema_version"], 1);
+    assert_eq!(envelope["schema_version"], 2);
     assert_eq!(envelope["ok"], true);
     let data = &envelope["data"];
     assert_eq!(data["coverage"], "partial");
@@ -257,17 +279,21 @@ fn executable_combines_four_providers_and_renders_equal_evidence() {
             .iter()
             .map(|p| p["provider"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["codex", "claude", "cursor", "antigravity"]
+        ["codex", "claude", "grok_build", "antigravity"]
     );
-    let [codex, claude, cursor, agy] = &providers[..] else {
+    let [codex, claude, grok, agy] = &providers[..] else {
         panic!("four provider results required");
     };
     assert_eq!(codex["outcome"], "complete");
     assert_eq!(codex["version"]["reason"], "invalid_response");
     assert_eq!(codex["quota"]["value"][0]["scope"], "other_1");
     assert_eq!(
+        codex["quota"]["value"][0]["percentage"]["basis"],
+        "remaining"
+    );
+    assert_eq!(
         codex["quota"]["value"][0]["percentage"]["value"].as_f64(),
-        Some(0.0)
+        Some(100.0)
     );
     assert_eq!(
         codex["quota"]["value"][0]["reset_at"]["value"],
@@ -275,12 +301,16 @@ fn executable_combines_four_providers_and_renders_equal_evidence() {
     );
     assert_eq!(claude["authentication"]["value"]["status"], "signed_out");
     assert_eq!(claude["quota"]["state"], "unsupported");
-    assert_eq!(cursor["executable"]["value"], false);
-    assert_eq!(cursor["authentication"]["reason"], "executable_missing");
+    assert_eq!(grok["executable"]["value"], false);
+    assert_eq!(grok["authentication"]["reason"], "executable_missing");
     assert_eq!(agy["version"]["value"], "1.5.20");
     assert_eq!(agy["quota"]["reason"], "timeout");
     let report: Report = serde_json::from_value(data.clone()).unwrap();
     assert_eq!(human.stdout, report.human().into_bytes());
+    let human = std::str::from_utf8(&human.stdout).unwrap();
+    assert!(human.contains("Grok Build (unavailable)"));
+    assert!(!human.contains("Cursor CLI"));
+    assert!(human.contains("100% remaining"));
 }
 
 #[test]
@@ -295,6 +325,334 @@ fn executable_returns_success_when_all_providers_are_missing() {
     let providers = json["data"]["providers"].as_array().unwrap();
     assert_eq!(providers.len(), 4);
     assert!(providers.iter().all(|p| p["outcome"] == "unavailable"));
+}
+
+#[test]
+fn cursor_status_refuses_agent_alias_to_grok_build() {
+    let fixture = CliFixture::new();
+    fixture.executable(
+        "grok",
+        r#"
+        printf '%s\n' "$*" >> "$HOME/grok.calls"
+        [ "$*" = --version ] && [ "$PWD" = / ] || exit 99
+        [ -z "${XAI_API_KEY+x}" ] && [ -z "${GROK_AUTH_PROVIDER_COMMAND+x}" ] || exit 99
+        [ "$GROK_HOME" = "$HOME/grok-home" ] || exit 99
+        [ "$GROK_DISABLE_AUTOUPDATER" = 1 ] && [ "$GROK_WORKFLOWS" = 0 ] || exit 99
+        [ "$GROK_TELEMETRY_ENABLED" = 0 ] && [ "$GROK_TELEMETRY_TRACE_UPLOAD" = 0 ] || exit 99
+        printf 'grok 1.0.96 (d7d7ffad0170) [stable]\n'
+    "#,
+    );
+    std::os::unix::fs::symlink("grok", fixture.root.path().join("agent")).unwrap();
+
+    let output = fixture
+        .command()
+        .env("GROK_HOME", fixture.root.path().join("grok-home"))
+        .env("XAI_API_KEY", "should-not-propagate")
+        .env("GROK_AUTH_PROVIDER_COMMAND", "should-not-run")
+        .env("GROK_TELEMETRY_ENABLED", "1")
+        .env("GROK_WORKFLOWS", "1")
+        .args(["subscription", "status", "--json", "--schema-version", "1"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let cursor = &report["data"]["providers"][2];
+    assert_eq!(cursor["provider"], "cursor");
+    assert_eq!(cursor["outcome"], "unavailable");
+    assert_eq!(
+        cursor["executable"],
+        json!({
+            "state": "unavailable", "reason": "invalid_response", "source": "cursor.version"
+        })
+    );
+    assert_eq!(cursor["authentication"]["reason"], "prerequisite_failed");
+    assert_eq!(cursor["probes"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(fixture.root.path().join("grok.calls")).unwrap(),
+        "--version\n"
+    );
+    assert!(!report.to_string().contains("d7d7ffad0170"));
+}
+
+#[test]
+fn cursor_subcommands_use_the_target_that_passed_the_version_check() {
+    let fixture = CliFixture::new();
+    fixture.executable("grok", ": > \"$HOME/grok-called\"; exit 99");
+    fixture.executable("cursor-agent", r#"
+        case "$*" in
+            --version)
+                /bin/ln -sfn grok "$HOME/agent"
+                printf '2026.11.22-e9042b2\n' ;;
+            'status --format json') printf '%s\n' '{"status":"unauthenticated","isAuthenticated":false}' ;;
+            *) exit 99 ;;
+        esac
+    "#);
+    std::os::unix::fs::symlink("cursor-agent", fixture.root.path().join("agent")).unwrap();
+
+    let output = fixture.status(&["--json", "--schema-version", "1"]);
+    assert!(output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let cursor = &report["data"]["providers"][2];
+    assert_eq!(cursor["version"]["value"], "2026.11.22-e9042b2");
+    assert_eq!(cursor["authentication"]["value"]["status"], "signed_out");
+    assert!(!fixture.root.path().join("grok-called").exists());
+}
+
+#[test]
+fn antigravity_quota_and_account_use_the_target_that_passed_the_version_check() {
+    let fixture = CliFixture::new();
+    fixture.executable(
+        "unverified-agy",
+        ": > \"$HOME/unverified-agy-called\"; exit 99",
+    );
+    fixture.executable(
+        "verified-agy",
+        r#"
+        case "$*" in
+            --version)
+                /bin/ln -sfn unverified-agy "$HOME/agy" || exit 99
+                printf '1.5.21\n' ;;
+            '--disable-slash-commands=false --print /usage')
+                printf 'Gemini Models\tWeekly Limit Remaining\t83%%\t2030-01-02T18:00:00Z\n' ;;
+            '--settings '*)
+                [ -t 0 ] && [ -t 1 ] || exit 99
+                printf '%s\n' '{"product":"antigravity","email":"fixture@example.invalid","plan_tier":"Pro"}' |
+                    "$AGS_TEST_CLI" subscription agy-statusline || exit 99
+                IFS= read -r sent_prompt && exit 99
+                exit 0 ;;
+            *) exit 99 ;;
+        esac
+    "#,
+    );
+    let alias = fixture.root.path().join("agy");
+    std::os::unix::fs::symlink("verified-agy", &alias).unwrap();
+    let output = fixture
+        .command()
+        .env("AGS_TEST_CLI", env!("CARGO_BIN_EXE_agents-collab"))
+        .env("TMPDIR", fixture.root.path())
+        .args(["subscription", "status", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        std::fs::read_link(&alias).unwrap(),
+        Path::new("unverified-agy")
+    );
+    assert!(!fixture.root.path().join("unverified-agy-called").exists());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let antigravity = &report["data"]["providers"][3];
+    assert_eq!(antigravity["provider"], "antigravity");
+    assert_eq!(antigravity["version"]["value"], "1.5.21");
+    assert_eq!(antigravity["quota"]["state"], "observed");
+    assert_eq!(
+        antigravity["authentication"]["value"]["status"],
+        "signed_in"
+    );
+    assert_eq!(antigravity["plan"]["value"], "Google AI Pro");
+}
+
+fn grok_billing_fixture(fixture: &CliFixture, reply: &str) {
+    std::fs::write(fixture.root.path().join("grok-reply"), reply).unwrap();
+    fixture.executable(
+        "grok",
+        r#"
+        [ "$PWD" = / ] && [ -z "${XAI_API_KEY+x}" ] && [ -z "${GROK_AUTH_PROVIDER_COMMAND+x}" ] || exit 99
+        [ "$GROK_DISABLE_AUTOUPDATER" = 1 ] && [ "$GROK_WORKFLOWS" = 0 ] || exit 99
+        [ "$GROK_TELEMETRY_ENABLED" = 0 ] && [ "$GROK_TELEMETRY_TRACE_UPLOAD" = 0 ] || exit 99
+        [ "$GROK_HOME" = "$HOME/grok-home" ] || exit 99
+        case "$*" in
+            '--no-auto-update --version') printf 'grok 1.0.96 (d7d7ffad0170) [stable]\n'; exit 0 ;;
+            'agent --no-leader stdio') ;;
+            *) exit 99 ;;
+        esac
+        read_id() {
+            IFS= read -r request || exit 99
+            id=${request#*\"id\":}
+            id=${id%%[!0-9]*}
+            [ -n "$id" ] || exit 99
+        }
+        read_id
+        case "$request" in
+            *'"method":"initialize"'*'"protocolVersion":1'*) ;;
+            *) exit 99 ;;
+        esac
+        printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"_meta":{"username":"private-rpc-user"}}}\n' "$id"
+        read_id
+        case "$request" in
+            *'"method":"_x.ai/billing"'*) ;;
+            *) exit 99 ;;
+        esac
+        printf 'private-stderr-sentinel\n' >&2
+        printf '{"jsonrpc":"2.0","id":%s,%s}\n' "$id" "$(/bin/cat "$HOME/grok-reply")"
+        IFS= read -r unexpected && exit 99
+        exit "$(/bin/cat "$HOME/grok-exit")"
+        "#,
+    );
+    std::fs::write(fixture.root.path().join("grok-exit"), "0").unwrap();
+}
+
+fn grok_v2_report(fixture: &CliFixture) -> Value {
+    let output = fixture
+        .command()
+        .env("GROK_HOME", fixture.root.path().join("grok-home"))
+        .env("XAI_API_KEY", "should-not-propagate")
+        .env("GROK_AUTH_PROVIDER_COMMAND", "should-not-run")
+        .args(["subscription", "status", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let text = std::str::from_utf8(&output.stdout).unwrap();
+    assert!(!text.contains("private-"));
+    assert!(!text.contains("d7d7ffad0170"));
+    let envelope: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(envelope["schema_version"], 2);
+    assert_eq!(
+        envelope["data"]["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["provider"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["codex", "claude", "grok_build", "antigravity"]
+    );
+    envelope["data"]["providers"][2].clone()
+}
+
+#[test]
+fn grok_v2_status_reads_only_billing_and_preserves_v1_json() {
+    let fixture = CliFixture::new();
+    fixture.executable("agent", ": > \"$HOME/agent-called\"; exit 99");
+    grok_billing_fixture(
+        &fixture,
+        r#""result":{"subscription_tier":"SuperGrok Lite","config":{"creditUsagePercent":4.5,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","end":"2030-01-02T01:00:00+00:00"},"isUnifiedBillingUser":true,"prepaidBalance":{"val":123}},"accountId":"private-rpc-account"}"#,
+    );
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["outcome"], "complete");
+    assert_eq!(report["version"]["value"], "1.0.96");
+    assert_eq!(report["plan"]["value"], "SuperGrok Lite");
+    assert_eq!(report["authentication"]["value"]["status"], "signed_in");
+    assert_eq!(report["catalog"]["state"], "unsupported");
+    assert_eq!(
+        report["quota"]["value"][0],
+        json!({
+            "scope": "grok_shared", "window": "weekly",
+            "percentage": {"basis":"remaining", "value":95.5},
+            "reset_at": {"state":"observed","source":"grok.billing","value":"2030-01-02T01:00:00Z"},
+            "exhausted": {"state":"unknown","reason":"not_reported","source":"grok.billing"}
+        })
+    );
+    assert!(!fixture.root.path().join("agent-called").exists());
+    let human = fixture
+        .command()
+        .env("GROK_HOME", fixture.root.path().join("grok-home"))
+        .args(["subscription", "status"])
+        .output()
+        .unwrap();
+    let human = std::str::from_utf8(&human.stdout).unwrap();
+    assert!(human.contains("Grok Build (complete)"));
+    assert!(human.contains("95.5% remaining"));
+    assert!(!human.contains("Cursor CLI"));
+    let v2 = fixture
+        .command()
+        .env("GROK_HOME", fixture.root.path().join("grok-home"))
+        .args(["subscription", "status", "--json", "--schema-version", "2"])
+        .output()
+        .unwrap();
+    assert!(v2.status.success());
+    let v2: Value = serde_json::from_slice(&v2.stdout).unwrap();
+    assert_eq!(v2["schema_version"], 2);
+    assert_eq!(v2["data"]["providers"][2], report);
+    assert!(!fixture.root.path().join("agent-called").exists());
+
+    let legacy = fixture.status(&["--json", "--schema-version", "1"]);
+    assert!(legacy.status.success());
+    let v1: Value = serde_json::from_slice(&legacy.stdout).unwrap();
+    assert_eq!(v1["schema_version"], 1);
+    assert_eq!(v1["data"]["providers"][2]["provider"], "cursor");
+}
+
+#[test]
+fn grok_v2_status_distinguishes_signout_unknown_quota_and_failed_billing() {
+    let fixture = CliFixture::new();
+    grok_billing_fixture(
+        &fixture,
+        r#""error":{"code":-32000,"message":"Authentication required","data":"Authentication required to fetch billing data"}"#,
+    );
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["authentication"]["value"]["status"], "signed_out");
+    assert_eq!(report["quota"]["reason"], "not_applicable");
+    assert_eq!(report["outcome"], "complete");
+
+    std::fs::write(fixture.root.path().join("grok-exit"), "7").unwrap();
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["authentication"]["value"]["status"], "signed_out");
+    assert_eq!(report["plan"]["reason"], "not_applicable");
+    assert_eq!(report["quota"]["reason"], "not_applicable");
+    assert_eq!(report["outcome"], "partial");
+    assert_eq!(report["probes"][1]["outcome"], "partial");
+    assert_eq!(report["probes"][1]["reason"], "exit_nonzero");
+
+    grok_billing_fixture(
+        &fixture,
+        r#""result":{"subscription_tier":"SuperGrok","config":{"creditUsagePercent":25}}"#,
+    );
+    std::fs::write(fixture.root.path().join("grok-exit"), "7").unwrap();
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["outcome"], "unavailable");
+    assert_eq!(report["probes"][1]["outcome"], "failed");
+    assert_eq!(report["probes"][1]["reason"], "exit_nonzero");
+    for field in ["authentication", "plan", "quota"] {
+        assert_eq!(
+            report[field],
+            json!({"state":"unavailable","reason":"exit_nonzero","source":"grok.billing"})
+        );
+    }
+
+    grok_billing_fixture(
+        &fixture,
+        r#""result":{"subscription_tier":"private-admin-name","config":{"monthlyLimit":{"val":1000}}}"#,
+    );
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["authentication"]["value"]["status"], "signed_in");
+    assert_eq!(report["plan"]["reason"], "not_reported");
+    assert_eq!(report["quota"]["reason"], "not_reported");
+
+    grok_billing_fixture(
+        &fixture,
+        r#""result":{"subscription_tier":"SuperGrok","config":{"creditUsagePercent":-1}}"#,
+    );
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["plan"]["value"], "SuperGrok");
+    assert_eq!(report["quota"]["reason"], "invalid_response");
+    assert_eq!(report["outcome"], "partial");
+
+    grok_billing_fixture(
+        &fixture,
+        r#""error":{"code":-32000,"message":"Authentication required","data":"private-provider-diagnostic"}"#,
+    );
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["authentication"]["state"], "unavailable");
+    assert_eq!(report["quota"]["reason"], "protocol_error");
+    assert_eq!(report["outcome"], "unavailable");
+}
+
+#[test]
+fn grok_v2_status_refuses_an_unverified_grok_executable() {
+    let fixture = CliFixture::new();
+    fixture.executable(
+        "grok",
+        r#"
+        if [ "$*" = "--no-auto-update --version" ]; then printf '2026.11.22-e9042b2\n'; exit 0; fi
+        : > "$HOME/billing-called"
+        exit 99
+        "#,
+    );
+    let report = grok_v2_report(&fixture);
+    assert_eq!(report["version"]["reason"], "invalid_response");
+    assert_eq!(report["quota"]["reason"], "prerequisite_failed");
+    assert!(!fixture.root.path().join("billing-called").exists());
 }
 
 #[test]
@@ -362,7 +720,7 @@ fn subscription_arguments_reject_record_options_before_probing() {
         assert_eq!(result.status.code(), Some(2));
         assert!(result.stdout.is_empty());
         let error = String::from_utf8(result.stderr).unwrap();
-        assert!(error.contains("subscription status [--json]"));
+        assert!(error.contains("subscription status [--json [--schema-version VERSION]]"));
         assert!(!error.contains(args[1]));
     }
     let wrong_action = fixture

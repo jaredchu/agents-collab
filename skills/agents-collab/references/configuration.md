@@ -109,13 +109,13 @@ In v1 `current` is valid only with `host`, and `host` requires `current`: the
 skill cannot switch the lead's model. State a required lead model in task or
 project instructions instead. At most one agent may use `host`. Model
 identifiers contain no whitespace and cannot start with `-`.
-Allowed transports are `host`, `codex-native`, `claude-cli`, `antigravity-cli`
-and `cursor-cli`.
+Allowed transports are `host`, `codex-native`, `claude-cli`, `antigravity-cli`,
+`grok-build-cli` and `cursor-cli`.
 The workflow targets a Codex lead. `codex-native` requires native delegation
 tools. The remaining delegates require their authenticated CLIs.
-`antigravity-cli` and `cursor-cli` are available for packet-only reviewers.
-An enabled backend needs a compatible build of Agents Collab CLI 0.1.2 or newer
-for profiles that contain either transport.
+`antigravity-cli`, `grok-build-cli` and `cursor-cli` are available for packet-only
+reviewers. An enabled backend needs a build that advertises the corresponding
+transport. Grok Build requires CLI records.
 Unsupported transports
 block the affected assignment; do not silently substitute an adapter.
 Codex-led is the first pilot target, not an already validated runtime. Loading
@@ -136,9 +136,16 @@ are ambiguous and rejected. The wizard defaults delegates to `interface-default`
 - `auto` selects Medium or High from the [sealed assignment scope](#opt-in-automatic-effort).
 
 For `cursor-cli`, set `reasoning` to `interface-default` and choose the effort
-in the exact model ID listed by `agent models`, for example an effort-qualified
-slug. Access still depends on the signed-in plan. Cursor's `auto` routing
-does not supply an exact model identity.
+in the exact model ID listed by the verified executable's `models` command,
+for example an effort-qualified slug. Follow the
+[Cursor identity check](review-protocol.md#fresh-cursor-cli-review) before
+querying the model list. Access still depends on the signed-in plan. Cursor's
+`auto` routing does not supply an exact model identity.
+
+For `grok-build-cli`, choose an exact ID from the isolated `grok models`
+preflight. A supported concrete or resolved level is passed via
+`--reasoning-effort`. `interface-default` omits the option. The experimental
+review workflow requires existing OAuth sign-in.
 
 Check support and acceptance of any concrete level. With `supported-control`,
 record unavailable runtime effort as unknown. With `runtime-attestation`, stop

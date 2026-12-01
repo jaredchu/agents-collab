@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const AGY_TRANSPORT: &str = "antigravity-cli";
 pub const CURSOR_TRANSPORT: &str = "cursor-cli";
-pub const REVIEW_ONLY_TRANSPORTS: [&str; 2] = [AGY_TRANSPORT, CURSOR_TRANSPORT];
+pub const GROK_TRANSPORT: &str = "grok-build-cli";
+pub const REVIEW_ONLY_TRANSPORTS: [&str; 3] = [AGY_TRANSPORT, CURSOR_TRANSPORT, GROK_TRANSPORT];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -111,7 +112,8 @@ impl Profile {
                     "codex-native",
                     "claude-cli",
                     AGY_TRANSPORT,
-                    CURSOR_TRANSPORT
+                    CURSOR_TRANSPORT,
+                    GROK_TRANSPORT
                 ]
                 .contains(&a.transport.as_str()),
                 "invalid transport"
@@ -129,6 +131,10 @@ impl Profile {
             ensure!(
                 a.transport != CURSOR_TRANSPORT || a.model != "auto",
                 "cursor-cli requires an exact model identifier, not auto"
+            );
+            ensure!(
+                a.transport != GROK_TRANSPORT || a.model != "auto",
+                "grok-build-cli requires an exact model identifier, not auto"
             );
         }
         ensure!(hosts <= 1, "multiple hosts");

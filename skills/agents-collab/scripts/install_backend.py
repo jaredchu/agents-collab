@@ -128,12 +128,18 @@ def macho_arm64(binary):
 
 def read_config(path):
     data = strict_json(read_regular(path, 16384))
-    if (not isinstance(data, dict) or set(data) != {"version", "mode", "binary"}
+    required = {"version", "mode", "binary"}
+    if (not isinstance(data, dict) or not required <= set(data) <= required | {"claude_quota_snapshot"}
             or type(data["version"]) is not int or data["version"] != 1
             or data["mode"] != "cli" or not isinstance(data["binary"], str)
             or not Path(data["binary"]).is_absolute()):
         raise ValueError("invalid separate backend configuration")
     safe_path(data["binary"])
+    if "claude_quota_snapshot" in data:
+        snapshot = data["claude_quota_snapshot"]
+        if (not isinstance(snapshot, str) or not Path(snapshot).is_absolute()
+                or any(ord(char) < 32 or ord(char) == 127 for char in snapshot)):
+            raise ValueError("claude_quota_snapshot must be an absolute file path")
     return data
 
 
@@ -186,7 +192,9 @@ def install(args):
         except (ValueError, OSError):
             if args.enable and not args.replace:
                 raise ValueError("unrelated existing backend config; use --replace explicitly")
-    same_config = existing_config == desired
+    same_config = existing_config is not None and existing_config["binary"] == desired["binary"]
+    if same_config and "claude_quota_snapshot" in existing_config:
+        desired["claude_quota_snapshot"] = existing_config["claude_quota_snapshot"]
     if args.enable and config.exists() and not same_config and not args.replace:
         raise ValueError("unrelated existing backend config; use --replace explicitly")
     if binary.exists():

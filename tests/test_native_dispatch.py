@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -17,6 +18,66 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / 'skills/agents-collab/scripts'
 sys.path.insert(0, str(SCRIPTS))
 import backend
+
+
+class VersionIdentityTests(unittest.TestCase):
+    def test_recognizes_the_same_build_banners_as_subscription_status(self):
+        cases = json.loads((Path(__file__).parent / "grok-version-banners.json").read_bytes())
+        for banner, expected in cases:
+            with self.subTest(banner=banner):
+                self.assertEqual(backend.grok_version_token(banner.encode()), expected)
+
+    def test_cursor_preflight_returns_only_a_verified_absolute_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            executable = root / "synthetic-cli"
+            executable.write_text('''#!/bin/sh
+[ "$*" = --version ] && [ "$PWD" = / ] || exit 99
+printf '%s\\n' "$SYNTHETIC_VERSION_BANNER"
+''')
+            executable.chmod(0o700)
+            (root / "agent").symlink_to(executable.name)
+            for banner, expected in (
+                ("2026.11.22-e9042b2", 0),
+                ("grok 1.0.96 (d7d7ffad0170) [stable]", 1),
+            ):
+                with self.subTest(banner=banner):
+                    output, errors = io.StringIO(), io.StringIO()
+                    env = {"PATH": str(root), "SYNTHETIC_VERSION_BANNER": banner}
+                    with mock.patch.dict(os.environ, env), \
+                         mock.patch.object(backend, "selected_backend", side_effect=AssertionError("backend lookup")), \
+                         mock.patch.object(backend, "load_profile", side_effect=AssertionError("profile lookup")), \
+                         contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                        code = backend.main(["cursor-preflight"])
+                    self.assertEqual(code, expected)
+                    if code == 0:
+                        self.assertEqual(json.loads(output.getvalue()), {"executable": str(executable)})
+                        self.assertEqual(errors.getvalue(), "")
+                    else:
+                        self.assertEqual(output.getvalue(), "")
+                        error = json.loads(errors.getvalue())["error"]
+                        self.assertIn("did not identify a supported Cursor CLI executable", error)
+
+    def test_abort_and_reap_version_probes_on_timeout_or_overflow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for output, error in (
+                (b"", subprocess.TimeoutExpired),
+                (b"x" * (backend.VERSION_PROBE_LIMIT + 1), subprocess.SubprocessError),
+            ):
+                with self.subTest(error=error):
+                    pid_file = Path(tmp) / error.__name__
+                    child = (
+                        "import os, pathlib, time;"
+                        f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()));"
+                        f"os.write(1, {output!r}); time.sleep(10)"
+                    )
+                    with mock.patch.object(backend, "VERSION_PROBE_TIMEOUT", 0.5):
+                        with self.assertRaises(error) as raised:
+                            backend.version_output([sys.executable, "-c", child])
+                    if output:
+                        self.assertIn("output limit", str(raised.exception))
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(int(pid_file.read_text()), 0)
 
 
 def inventory(root):
@@ -44,6 +105,7 @@ class NativeDispatchTests(unittest.TestCase):
                                       'requested':{'transport':'codex-native','model':'synthetic','reasoning':'medium'}}]}
         self.engine = backend.Backend.__new__(backend.Backend);self.engine.record = self.root
         self.engine.host = self.root
+        self.engine.claude_quota_snapshot = None
         self.engine.call = mock.Mock(return_value={'integrity':'verified'})
         self.args = argparse.Namespace(assignment='review-1')
 
@@ -82,6 +144,16 @@ class NativeDispatchTests(unittest.TestCase):
         self.state['spec']['editable_scope'] = ['source.txt']
         result = backend.render_dispatch(self.engine, self.args, self.state, 'claude-cli')
         self.assertEqual(result['effort_resolution']['resolved'], 'high')
+
+    def test_grok_dispatch_refuses_inherit_without_a_recorded_lead_effort(self):
+        requested = self.state['assignments'][0]['requested']
+        requested.update(transport='grok-build-cli', model='grok-4.7', reasoning='inherit')
+        before = inventory(self.root)
+        with mock.patch.object(backend.shutil, 'which') as lookup:
+            with self.assertRaisesRegex(ValueError, 'concrete lead effort'):
+                backend.render_dispatch(self.engine, self.args, self.state, 'grok-build-cli')
+        lookup.assert_not_called()
+        self.assertEqual(before, inventory(self.root))
 
     def test_wrong_or_uncertain_assignment_states_refuse(self):
         changes = [lambda s:s.update(state='completed'),lambda s:s.update(assignments=[]),
@@ -227,11 +299,12 @@ class NativeDispatchEngineTests(unittest.TestCase):
             code=backend.main(['--config',str(self.config),'--profile',str(self.profile),*args])
         return code,out.getvalue(),err.getvalue()
 
-    def prepared(self, role, *, task=None, scope=('source.txt',), lead_effort=None):
+    def prepared(self, role, *, task=None, scope=('source.txt',), lead_effort=None, extra_reviewers=()):
         scope_args = [arg for path in scope for arg in ('--scope', path)]
         path_args = [arg for path in scope for arg in ('--paths', path)]
+        reviewer_args = [arg for name in ('reviewer', *extra_reviewers) for arg in ('--reviewer', name)]
         code,out,err=self.invoke('start','--repository',str(self.repo),'--project','fixture','--task',task or role,
-            '--writer','writer','--reviewer','reviewer',*scope_args,'--requirement','R1=Scope',
+            '--writer','writer',*reviewer_args,*scope_args,'--requirement','R1=Scope',
             '--criterion','C1=Check','--boundary','No model invocation','--check','offline')
         self.assertEqual(code,0,err);task=json.loads(out);record=task['record'];host=Path(task['host'])
         instructions=host/'instructions.txt';instructions.write_text('Read frozen source. No model is called by this test.');output=host/'context.txt'
@@ -311,13 +384,18 @@ class NativeDispatchEngineTests(unittest.TestCase):
         }
         self.profile.write_text(json.dumps(profile))
         record, context, output, _ = self.prepared("reviewer")
+        cursor = self.root / "cursor-agent"
+        cursor.write_text('#!/bin/sh\n[ "$*" = --version ] || exit 99\nprintf "2026.11.22-e9042b2\\n"\n')
+        cursor.chmod(0o700)
+        (self.root / "agent").symlink_to(cursor.name)
         before = inventory(self.root)
-        code, out, err = self.invoke("cursor-dispatch", "--record", record, "--assignment", "job-1")
+        with mock.patch.dict(os.environ, {"PATH": str(self.root) + os.pathsep + os.environ["PATH"]}):
+            code, out, err = self.invoke("cursor-dispatch", "--record", record, "--assignment", "job-1")
         self.assertEqual(code, 0, err)
         dispatch = json.loads(out)
         self.assertEqual((dispatch["packet"], dispatch["artifact"]), (context["packet"], context["artifact"]))
         self.assertEqual(dispatch["argv"], [
-            "agent", "--print", "--trust", "--mode", "ask", "--sandbox", "enabled",
+            str(cursor), "--print", "--trust", "--mode", "ask", "--sandbox", "enabled",
             "--model", "grok-example-medium", "--output-format", "stream-json",
         ])
         self.assertEqual(dispatch["workspace_config"]["permissions"]["allow"], [])
@@ -342,6 +420,385 @@ class NativeDispatchEngineTests(unittest.TestCase):
         code, out, err = self.invoke("import-review", "--record", record, "--input", str(result_file))
         self.assertEqual(code, 0, err)
         self.assertTrue(json.loads(out)["valid_review"])
+
+    def test_cursor_dispatch_refuses_agent_alias_to_grok_build(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["reviewer"] = {"model": "grok-example-medium", "transport": "cursor-cli",
+                                          "reasoning": "interface-default"}
+        self.profile.write_text(json.dumps(profile))
+        record, _, output, _ = self.prepared("reviewer")
+        grok = self.root / "grok"
+        grok.write_text('''#!/bin/sh
+printf '%s\\n' "$*" >> "$0.calls"
+[ "$*" = --version ] && [ "$PWD" = / ] || exit 99
+[ -z "${XAI_API_KEY+x}" ] && [ -z "${GROK_AUTH_PROVIDER_COMMAND+x}" ] || exit 99
+[ "$GROK_HOME" = "/synthetic-grok-home" ] || exit 99
+[ "$GROK_DISABLE_AUTOUPDATER" = 1 ] && [ "$GROK_WORKFLOWS" = 0 ] || exit 99
+[ "$GROK_TELEMETRY_ENABLED" = 0 ] && [ "$GROK_TELEMETRY_TRACE_UPLOAD" = 0 ] || exit 99
+printf 'grok 1.0.96 (d7d7ffad0170) [stable]\\n'
+''')
+        grok.chmod(0o700)
+        (self.root / "agent").symlink_to(grok.name)
+        before = inventory(output.parent)
+        with mock.patch.dict(os.environ, {
+            "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+            "GROK_HOME": "/synthetic-grok-home",
+            "XAI_API_KEY": "synthetic-override",
+            "GROK_AUTH_PROVIDER_COMMAND": "synthetic-override",
+            "GROK_TELEMETRY_ENABLED": "1",
+            "GROK_WORKFLOWS": "1",
+        }):
+            code, out, err = self.invoke("cursor-dispatch", "--record", record, "--assignment", "job-1")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("did not identify a supported Cursor CLI executable", json.loads(err)["error"])
+        self.assertNotIn("immutable original source", err)
+        self.assertEqual(grok.with_suffix(".calls").read_text(), "--version\n")
+        self.assertEqual(before, inventory(output.parent))
+
+    def test_grok_prepare_retry_gets_new_runtime_and_identical_prompt(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["reviewer"] = {"model": "grok-4.7", "transport": "grok-build-cli",
+                                          "reasoning": "auto"}
+        self.profile.write_text(json.dumps(profile))
+        record, context, _, _ = self.prepared("reviewer")
+        grok = self.root / "grok"
+        grok.write_text('''#!/bin/sh
+case "$1 $2" in
+    '--no-auto-update --version') printf 'grok 1.0.97 (945b2101f8a1) [stable]\\n'; exit ;;
+esac
+[ ! -e "$GROK_HOME/reused" ] && [ -z "${XAI_API_KEY+x}" ] || exit 99
+: > "$GROK_HOME/reused"
+exit 7
+''')
+        grok.chmod(0o700)
+        args = ("--record", record, "--assignment", "job-1")
+        with mock.patch.dict(os.environ, {
+            "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+            "XAI_API_KEY": "synthetic-override",
+        }):
+            code, out, err = self.invoke("grok-prepare", *args)
+            self.assertEqual(code, 0, err)
+            first = json.loads(out)
+            self.assertEqual(first["packet"], context["packet"])
+            self.assertEqual(first["effort_resolution"]["resolved"], "medium")
+            self.assertEqual(first["dispatch"], "none")
+            self.assertEqual(first["argv"][-4:], ["--session-id", first["session_id"],
+                                                 "--prompt-file", first["prompt_file"]])
+            prompt = Path(first["prompt_file"]).read_bytes()
+            self.assertEqual(hashlib.sha256(prompt).hexdigest(), first["message_sha256"])
+            self.assertNotIn("XAI_API_KEY", first["environment"])
+            self.assertEqual(Path(first["grok_home"]).stat().st_mode & 0o777, 0o700)
+            self.assertNotIn("synthetic-override", (Path(first["attempt"]) / "prepared.json").read_text())
+            self.assertNotEqual(self.invoke("grok-prepare", *args)[0], 0)
+
+            credential = self.root / "original-oauth.json"
+            credential.write_text("synthetic credential")
+            oauth_location = Path(first["oauth_location"])
+            oauth_location.symlink_to(credential)
+            result = subprocess.run(first["argv"], env=first["environment"],
+                                    cwd=first["cwd"], timeout=5, capture_output=True)
+            self.assertEqual(result.returncode, 7)
+            invocation = ("--invocation", first["session_id"])
+            code, _, err = self.invoke("observe", *args, "--state", "running", *invocation,
+                "--interface-effort", "medium", "--boundary-observations", "Synthetic attempt.")
+            self.assertEqual(code, 0, err)
+            cleanup = (*args, "--session-id", first["session_id"], "--absence-established")
+            self.assertNotEqual(self.invoke("grok-cleanup", *cleanup)[0], 0)
+            code, _, err = self.invoke("observe", *args, "--state", "interrupted", *invocation,
+                "--exit-code", "7", "--boundary-observations", "Synthetic child exited and was reaped.")
+            self.assertEqual(code, 0, err)
+            retry = ("--absence-established", "--retry-reason", "First child exited and was reaped.")
+            self.assertNotEqual(self.invoke("grok-prepare", *args, *retry)[0], 0)
+            # Model a refresh that atomically replaces the link rather than writing through it.
+            replacement = oauth_location.with_suffix(".tmp")
+            replacement.write_bytes(b"synthetic rotated credential")
+            replacement.replace(oauth_location)
+            code, out, err = self.invoke("grok-cleanup", *cleanup)
+            self.assertEqual((code, out), (1, ""), err)
+            self.assertIn("unexpected OAuth entry", err)
+            self.assertNotIn("synthetic rotated credential", err)
+            self.assertEqual(oauth_location.read_bytes(), b"synthetic rotated credential")
+            self.assertEqual(credential.read_text(), "synthetic credential")
+            self.assertFalse((Path(first["attempt"]) / "cleaned.json").exists())
+            self.assertNotEqual(self.invoke("grok-prepare", *args, *retry)[0], 0)
+            oauth_location.unlink()
+            oauth_location.symlink_to(credential)
+            code, _, err = self.invoke("grok-cleanup", *cleanup)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(credential.read_text(), "synthetic credential")
+            self.assertFalse(Path(first["grok_home"]).exists())
+            attempt = Path(first["attempt"])
+            self.assertTrue((attempt / "cleaned.json").is_file())
+            receipt = attempt / "prepared.json"
+            original = receipt.read_bytes()
+            prepared = json.loads(original)
+
+            def assert_retry_refused(reason):
+                attempts = set(attempt.parent.iterdir())
+                code, out, err = self.invoke("grok-prepare", *args, *retry)
+                self.assertEqual((code, out), (1, ""), err)
+                self.assertIn(reason, json.loads(err)["error"])
+                self.assertEqual(set(attempt.parent.iterdir()), attempts)
+
+            hidden = self.root / "hidden-attempt"
+            attempt.rename(hidden)
+            try:
+                assert_retry_refused("matching prior preparation receipt")
+            finally:
+                hidden.rename(attempt)
+            receipt.unlink()
+            try:
+                assert_retry_refused("matching prior preparation receipt")
+                code, _, err = self.invoke("grok-cleanup", *cleanup)
+                self.assertEqual(code, 1)
+                self.assertIn("recorded Grok session requires its preparation receipt", err)
+                invalid_receipts = {
+                    "non-object": "null",
+                    "malformed JSON": "{",
+                    "different session": json.dumps(dict(prepared, session_id="other")),
+                    "different assignment": json.dumps(dict(prepared, assignment="wrong")),
+                    "different path": json.dumps(dict(prepared, attempt=str(hidden))),
+                }
+                for label, value in invalid_receipts.items():
+                    with self.subTest(receipt=label):
+                        receipt.write_text(value)
+                        assert_retry_refused("matching prior preparation receipt")
+                receipt.write_text(json.dumps(dict(prepared, message_sha256="0" * 64)))
+                assert_retry_refused("differs from the earlier frozen request")
+            finally:
+                receipt.write_bytes(original)
+
+            code, out, err = self.invoke("grok-prepare", *args, *retry)
+            self.assertEqual(code, 0, err)
+            second = json.loads(out)
+            self.assertEqual(second["previous_invocation"], first["session_id"])
+            for key in ("session_id", "grok_home", "cwd"):
+                self.assertNotEqual(first[key], second[key])
+            self.assertEqual(Path(second["prompt_file"]).read_bytes(), prompt)
+            self.assertFalse((Path(second["grok_home"]) / "reused").exists())
+            self.assertFalse(Path(second["oauth_location"]).exists())
+            code, _, err = self.invoke("grok-cleanup", *args, "--session-id", second["session_id"],
+                                        "--absence-established")
+            self.assertEqual(code, 0, err)
+
+    def test_grok_cleanup_recovers_preparation_that_exited_before_publishing_receipt(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["reviewer"] = {"model": "grok-4.7", "transport": "grok-build-cli",
+                                          "reasoning": "medium"}
+        self.profile.write_text(json.dumps(profile))
+        record, context, context_file, _ = self.prepared("reviewer")
+        args = ("--record", record, "--assignment", "job-1")
+        # Exit from inside grok-prepare so neither its receipt write nor exception cleanup runs.
+        program = ("import os, sys; sys.path.insert(0, sys.argv[1]); import backend; "
+                   "backend.render_dispatch = lambda *a, **kw: os._exit(42); "
+                   "sys.exit(backend.main(sys.argv[2:]))")
+        process = subprocess.run(
+            [sys.executable, "-B", "-c", program, str(SCRIPTS), "--config", str(self.config),
+             "--profile", str(self.profile), "grok-prepare", *args],
+            capture_output=True, timeout=10,
+        )
+        self.assertEqual(process.returncode, 42, process.stderr)
+        root = context_file.parent / "grok-attempts" / hashlib.sha256(b"job-1").hexdigest()
+        attempt, = (path for path in root.iterdir() if path.is_dir())
+        runtime = attempt / "runtime"
+        self.assertTrue((runtime / "grok-home/config.toml").is_file())
+        self.assertFalse((attempt / "prepared.json").exists())
+        code, _, blocked = self.invoke("grok-prepare", *args)
+        self.assertEqual(code, 1)
+        cleanup = (*args, "--session-id", attempt.name)
+        self.assertEqual(self.invoke("grok-cleanup", *cleanup)[0], 1)
+        self.assertTrue(runtime.is_dir())
+        attempt.chmod(0o755)
+        code, _, err = self.invoke("grok-cleanup", *cleanup, "--absence-established")
+        self.assertEqual(code, 1)
+        self.assertIn("private", err)
+        self.assertTrue(runtime.is_dir())
+        attempt.chmod(0o700)
+        for _ in range(2):
+            code, out, err = self.invoke("grok-cleanup", *cleanup, "--absence-established")
+            self.assertEqual(code, 0, err)
+            self.assertTrue(json.loads(out)["incomplete_preparation"])
+            self.assertTrue(json.loads((attempt / "cleaned.json").read_bytes())["incomplete_preparation"])
+            self.assertFalse(runtime.exists())
+        self.assertIn(attempt.name, blocked)
+
+        grok = self.root / "grok"
+        grok.write_text("#!/bin/sh\n[ \"$*\" = '--no-auto-update --version' ] || exit 99\n"
+                        "printf 'grok 1.0.97 (945b2101f8a1) [stable]\\n'\n")
+        grok.chmod(0o700)
+        with mock.patch.dict(os.environ, {"PATH": str(self.root) + os.pathsep + os.environ["PATH"]}):
+            code, out, err = self.invoke("grok-prepare", *args)
+        self.assertEqual(code, 0, err)
+        prepared = json.loads(out)
+        self.assertNotEqual(prepared["session_id"], attempt.name)
+        self.assertEqual(prepared["packet"], context["packet"])
+        self.assertIsNone(prepared["previous_invocation"])
+
+    def test_mixed_review_import_checks_the_registered_output_owner(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["grok"] = {"model": "grok-4.7", "transport": "grok-build-cli", "reasoning": "medium"}
+        self.profile.write_text(json.dumps(profile))
+        record, packet, context_file, _ = self.prepared("reviewer", extra_reviewers=("grok",))
+        host = context_file.parent
+        grok_output = host / "grok-result.json"
+        args = ("--record", record)
+        code, _, err = self.invoke("assignment", *args, "--id", "grok-review", "--packet", packet["packet"],
+                                   "--agent", "grok", "--role", "reviewer", "--output-destination", str(grok_output))
+        self.assertEqual(code, 0, err)
+        for assignment in ("job-1", "grok-review"):
+            code, _, err = self.invoke("observe", *args, "--assignment", assignment, "--state", "completed",
+                                       "--invocation", "fixture-" + assignment, "--interface-effort", "medium",
+                                       "--exit-code", "0", "--boundary-observations", "Synthetic offline review")
+            self.assertEqual(code, 0, err)
+        review = backend.review_output_template("job-1", packet["packet"], packet["artifact"])
+        review.update(verdict="pass", limits="Synthetic review", fresh_session="Synthetic",
+                      automatic_context="None", tool_boundary="No tools")
+        review["verification"][0]["description"] = "Read the offline fixture."
+        raw = json.dumps(review).encode()
+        grok_output.write_bytes(raw)
+        alias = host / "aliased-result.json"
+        os.link(grok_output, alias)
+        before = json.loads(self.invoke("show", *args)[1])["record"]
+        for path in (grok_output, alias):
+            with self.subTest(path=path.name):
+                code, _, err = self.invoke("import-review", *args, "--input", str(path))
+                self.assertEqual(code, 1, err)
+                self.assertIn("result assignment does not match the registered output", err)
+                self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(json.loads(self.invoke("show", *args)[1])["record"], before)
+
+        grok_output.write_text(json.dumps(dict(review, assignment="grok-review")))
+        code, _, err = self.invoke("import-review", *args, "--input", str(grok_output))
+        self.assertEqual(code, 1, err)
+        self.assertIn("requires the original --grok-events stream", err)
+        self.assertEqual(json.loads(self.invoke("show", *args)[1])["record"], before)
+
+        native_output = host / "result.json"
+        os.link(grok_output, native_output)
+        code, _, err = self.invoke("import-review", *args, "--input", str(native_output))
+        self.assertEqual(code, 1, err)
+        self.assertIn("more than one registered output destination", err)
+        self.assertEqual(json.loads(self.invoke("show", *args)[1])["record"], before)
+        native_output.unlink()
+        native_output.write_bytes(raw)
+        code, out, err = self.invoke("import-review", *args, "--input", str(native_output))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(json.loads(out)["valid_review"])
+
+    def test_grok_dispatch_and_import_require_a_matching_tool_free_stream(self):
+        profile = json.loads(self.profile.read_text())
+        profile["agents"]["reviewer"] = {"model": "grok-4.7", "transport": "grok-build-cli",
+                                          "reasoning": "auto"}
+        self.profile.write_text(json.dumps(profile))
+        record, context, context_file, _ = self.prepared("reviewer")
+        grok = self.root / "grok"
+        grok.write_text('''#!/bin/sh
+[ "$*" = '--no-auto-update --version' ] && [ "$PWD" = / ] || exit 99
+[ -z "${XAI_API_KEY+x}" ] && [ -z "${GROK_AUTH_PROVIDER_COMMAND+x}" ] || exit 99
+[ "$GROK_HOME" = "/synthetic-grok-home" ] || [ -f "$GROK_HOME/config.toml" ] || exit 99
+[ "$GROK_DISABLE_AUTOUPDATER" = 1 ] && [ "$GROK_WORKFLOWS" = 0 ] || exit 99
+[ "$GROK_TELEMETRY_ENABLED" = 0 ] && [ "$GROK_TELEMETRY_TRACE_UPLOAD" = 0 ] || exit 99
+printf 'grok 1.0.96 (d7d7ffad0170) [stable]\\n'
+''')
+        grok.chmod(0o700)
+        with mock.patch.dict(os.environ, {
+            "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+            "GROK_HOME": "/synthetic-grok-home",
+            "XAI_API_KEY": "synthetic-override",
+            "GROK_AUTH_PROVIDER_COMMAND": "synthetic-override",
+            "GROK_TELEMETRY_ENABLED": "1",
+        }):
+            code, out, err = self.invoke("grok-dispatch", "--record", record, "--assignment", "job-1")
+            self.assertEqual(code, 0, err)
+            dispatch = json.loads(out)
+            code, out, err = self.invoke("grok-prepare", "--record", record, "--assignment", "job-1")
+        self.assertEqual(code, 0, err)
+        prepared = json.loads(out)
+        self.assertEqual(dispatch["argv"][0], str(grok))
+        self.assertNotIn("-p", dispatch["argv"])
+        self.assertIn("dontAsk", dispatch["argv"])
+        self.assertIn("strict", dispatch["argv"])
+        self.assertEqual(dispatch["argv"][-2:], ["--reasoning-effort", "medium"])
+        self.assertIn("grok-prepare --record RECORD --assignment ID", dispatch["limits"])
+        self.assertIn("prepared argv, cwd, and environment", dispatch["limits"])
+        self.assertNotIn("append --prompt-file", dispatch["limits"])
+        review = dispatch["final_output"]["template"]
+        review.update(verdict="pass", limits="Offline fixture", fresh_session="Synthetic session",
+                      automatic_context="None", tool_boundary="Review only")
+        review["verification"][0]["description"] = "Read the synthetic case"
+        for line in dispatch["message"].splitlines():
+            if line.startswith(backend.AGY_CHECKPOINT_LABEL):
+                description = line.removeprefix("Agents-Collab-")
+            elif line.startswith(backend.AGY_END_LABEL):
+                description = "End marker: " + line.removeprefix(backend.AGY_END_LABEL)
+            else:
+                continue
+            review["verification"].append({"category": "verified_observation",
+                                           "description": description, "object": context["artifact"]})
+        output = context_file.with_name("result.json")
+        output.write_text(json.dumps(review))
+        stream = context_file.with_name("grok.ndjson")
+        session = prepared["session_id"]
+        code, _, err = self.invoke("observe", "--record", record, "--assignment", "job-1",
+                                   "--state", "completed", "--invocation", session, "--exit-code", "0",
+                                   "--interface-model", "grok-4.7", "--interface-effort", "medium",
+                                   "--boundary-observations", "Synthetic tool-free session")
+        self.assertEqual(code, 0, err)
+        init = {"type": "system", "subtype": "init", "session_id": session, "model": "grok-4.7",
+                "apiKeySource": "oauth", "permissionMode": "dontAsk", "tools": [], "mcp_servers": [], "skills": []}
+        assistant = {"type": "assistant", "session_id": session, "message": {
+            "role": "assistant", "model": "grok-4.7", "content": [{"type": "text", "text": output.read_text()}]}}
+        terminal = {"type": "result", "subtype": "success", "session_id": session, "is_error": False,
+                    "stop_reason": "end_turn", "num_turns": 1, "result": output.read_text()}
+        command = ("import-review", "--record", record, "--input", str(output))
+        self.assertEqual(self.invoke(*command)[0], 1)
+        stream.write_text(json.dumps(init) + "\n{")
+        self.assertEqual(self.invoke(*command, "--grok-events", str(stream))[0], 1)
+        for name, events in [
+            ("missing terminal", [init, assistant]),
+            ("wrong session", [init, assistant, dict(terminal, session_id="foreign")]),
+            ("duplicate terminal", [init, assistant, terminal, terminal]),
+            ("tool advertised", [dict(init, tools=["read_file"]), assistant, terminal]),
+            ("changed terminal", [init, assistant, dict(terminal, result="{}")]),
+        ]:
+            with self.subTest(name=name):
+                stream.write_text("\n".join(map(json.dumps, events)) + "\n")
+                self.assertEqual(self.invoke(*command, "--grok-events", str(stream))[0], 1)
+        stream.write_text("\n".join(map(json.dumps, [init, assistant, terminal])) + "\n")
+        receipt = Path(prepared["attempt"]) / "prepared.json"
+        original = receipt.read_bytes()
+        receipt.unlink()
+        try:
+            code, _, err = self.invoke(*command, "--grok-events", str(stream))
+            self.assertEqual(code, 1, err)
+            self.assertIn("matching preparation receipt", err)
+            fields = {
+                "session_id": "foreign-session",
+                "assignment": "foreign-assignment",
+                "packet": "0" * 64,
+                "artifact": "0" * 64,
+                "message_sha256": "0" * 64,
+                "requested": dict(prepared["requested"], model="different-model"),
+                "effort_resolution": dict(prepared["effort_resolution"], resolved="high"),
+            }
+            for field, value in fields.items():
+                with self.subTest(field=field):
+                    receipt.write_text(json.dumps(dict(json.loads(original), **{field: value})))
+                    code, _, err = self.invoke(*command, "--grok-events", str(stream))
+                    self.assertEqual(code, 1, err)
+                    self.assertIn("matching preparation receipt", err)
+        finally:
+            receipt.write_bytes(original)
+        code, _, err = self.invoke("grok-cleanup", "--record", record, "--assignment", "job-1",
+                                   "--session-id", session, "--absence-established")
+        self.assertEqual(code, 0, err)
+        with mock.patch.object(backend, "grok_launch_arguments", side_effect=AssertionError("import must not probe Grok")):
+            code, out, err = self.invoke(*command, "--grok-events", str(stream))
+        self.assertEqual(code, 0, err)
+        imported = json.loads(out)
+        self.assertTrue(imported["valid_review"])
+        evidence = json.loads(Path(imported["workflow"]).read_bytes())["grok_event_stream"]
+        self.assertEqual(evidence, {"path": str(stream), "sha256": hashlib.sha256(stream.read_bytes()).hexdigest()})
 
     def test_cursor_import_recovers_one_review_and_preserves_the_original(self):
         profile = json.loads(self.profile.read_text())
@@ -476,6 +933,140 @@ class NativeDispatchEngineTests(unittest.TestCase):
                 self.assertIn('inherit reasoning resolved to xhigh', err)
                 code, _, err = self.invoke(*receipt, '--interface-effort', 'xhigh')
                 self.assertEqual(code, 0, err)
+
+    def test_claude_dispatch_capture_is_opt_in_host_only_and_read_only(self):
+        profile = json.loads(self.profile.read_text())
+        for role in ('writer', 'reviewer'):
+            profile['agents'][role]['transport'] = 'claude-cli'
+        self.profile.write_text(json.dumps(profile))
+        selector = json.loads(self.config.read_text())
+        private = self.root / 'quota'
+        private.mkdir(mode=0o700)
+        self.repo.chmod(0o700)
+        snapshot = private / 'delegate.json'
+        for role in ('writer', 'reviewer'):
+            with self.subTest(role=role):
+                self.config.write_text(json.dumps(selector))
+                record, _, _, _ = self.prepared(role)
+                args = ('claude-dispatch', '--record', record, '--assignment', 'job-1')
+                with mock.patch.object(backend, 'read_capabilities') as capability:
+                    code, out, err = self.invoke(*args)
+                    capability.assert_not_called()
+                self.assertEqual(code, 0, err)
+                ordinary = json.loads(out)
+                config = dict(selector, claude_quota_snapshot=str(snapshot))
+                self.config.write_text(json.dumps(config))
+                before = inventory(self.root)
+                code, out, err = self.invoke(*args)
+                self.assertEqual(code, 0, err)
+                captured = json.loads(out)
+                parent = private.stat()
+                self.assertEqual(captured.pop('quota_capture'), {
+                    'state': 'ready',
+                    'claude_output_args': ['--output-format', 'stream-json', '--verbose'],
+                    'collector_argv': [selector['binary'], 'subscription', 'claude-stream',
+                                       '--claude-quota-snapshot', str(snapshot),
+                                       '--claude-quota-directory-id', f'{parent.st_dev}:{parent.st_ino}'],
+                })
+                self.assertEqual(captured, ordinary)
+                self.assertEqual(inventory(self.root), before)
+
+                with mock.patch.object(backend, 'read_capabilities', return_value={'claude_quota_capture': True}):
+                    code, out, err = self.invoke(*args)
+                self.assertEqual(code, 0, err)
+                skipped = json.loads(out)
+                self.assertEqual(skipped.pop('quota_capture'), {
+                    'state': 'unavailable', 'reason': 'unsupported_backend',
+                })
+                self.assertEqual(skipped, ordinary)
+                self.assertEqual(inventory(self.root), before)
+
+                self.config.write_text(json.dumps(dict(config, claude_quota_snapshot=str(self.repo / 'quota.json'))))
+                before = inventory(self.root)
+                code, out, err = self.invoke(*args)
+                self.assertEqual(code, 0, err)
+                skipped = json.loads(out)
+                self.assertEqual(skipped.pop('quota_capture'), {
+                    'state': 'unavailable', 'reason': 'unsafe_snapshot_path',
+                })
+                self.assertEqual(skipped, ordinary)
+                self.assertEqual(inventory(self.root), before)
+
+    def test_claude_dispatch_plan_preserves_review_import_and_updates_quota(self):
+        profile = json.loads(self.profile.read_text())
+        profile['agents']['reviewer'].update(transport='claude-cli', model='synthetic-claude')
+        self.profile.write_text(json.dumps(profile))
+        private = self.root / 'quota'
+        private.mkdir(mode=0o700)
+        snapshot = private / 'delegate.json'
+        selector = json.loads(self.config.read_text())
+        self.config.write_text(json.dumps(dict(selector, claude_quota_snapshot=str(snapshot))))
+        record, _, context_path, _ = self.prepared('reviewer')
+        code, out, err = self.invoke('claude-dispatch', '--record', record, '--assignment', 'job-1')
+        self.assertEqual(code, 0, err)
+        dispatch = json.loads(out)
+        template = dispatch['final_output']['template']
+        template.update(verdict='pass', limits='Synthetic stream', fresh_session='Fixture session',
+                        automatic_context='No supplemental context', tool_boundary='No model or tools ran')
+        template['verification'][0]['description'] = 'Inspected the fixture source'
+        terminal = ('  ' + json.dumps(template, indent=2) + '\n').encode()
+        envelope = {'type': 'result', 'subtype': 'success', 'session_id': 'fixture',
+                    'is_error': False, 'result': terminal.decode()}
+        expected_envelope = (json.dumps(envelope, ensure_ascii=False) + '\r\n').encode()
+        reset = int(time.time()) + 600
+        events = [
+            {'type': 'system', 'subtype': 'init', 'session_id': 'fixture', 'claude_code_version': '2.1.332'},
+            {'type': 'rate_limit_event', 'session_id': 'fixture', 'rate_limit_info': {'unifiedWindows': {
+                'five_hour': {'utilization': 0.25, 'resetsAt': reset},
+                'seven_day': {'utilization': 0.12, 'resetsAt': reset},
+            }}},
+        ]
+        stream = b''.join((json.dumps(event) + '\n').encode() for event in events) + expected_envelope
+        auth = {'loggedIn': True, 'authMethod': 'claude.ai', 'apiProvider': 'firstParty',
+                'subscriptionType': 'max', 'email': 'fixture@example.invalid', 'orgId': 'fixture-org'}
+        mock_bin = self.root / 'bin'
+        mock_bin.mkdir()
+        claude = mock_bin / 'claude'
+        cmd = ['--print', '--model', 'synthetic-claude', '--effort', 'medium',
+               '--output-format', 'stream-json', '--verbose']
+        claude.write_text(f'#!{sys.executable}\nimport sys\n'
+                          f'if sys.argv[1:] == ["auth", "status", "--json"]:\n    print({json.dumps(auth)!r})\n'
+                          'elif sys.argv[1:] == ["--version"]:\n    print("2.1.332 (Claude Code)")\n'
+                          f'elif sys.argv[1:] == {cmd!r} and sys.stdin.buffer.read() == {dispatch["message"].encode()!r}:\n'
+                          f'    sys.stdout.buffer.write({stream!r})\n'
+                          'else:\n    sys.exit(99)\n')
+        claude.chmod(0o700)
+        env = {'PATH': str(mock_bin), 'HOME': str(self.root), 'AGENTS_COLLAB_CODEX_APPLICATIONS_DIR': str(mock_bin)}
+        prompt = context_path.parent / 'prompt.txt'
+        prompt.write_bytes(dispatch['message'].encode())
+        plan = dispatch['quota_capture']
+        self.assertEqual(plan['state'], 'ready')
+        host = context_path.parent
+        with prompt.open('rb') as stdin, (host / 'claude.stderr').open('w+b') as stderr:
+            with subprocess.Popen([str(claude), *cmd[:-3], *plan['claude_output_args']], stdin=stdin,
+                                  stdout=subprocess.PIPE, stderr=stderr, cwd=host, env=env) as worker:
+                with worker.stdout as stdout:
+                    result = subprocess.run(plan['collector_argv'], stdin=stdout, capture_output=True,
+                                            cwd=host, env=env, timeout=10, check=True)
+                self.assertEqual(worker.wait(timeout=10), 0)
+            self.assertEqual(result.stderr, b'')
+        self.assertEqual(result.stdout, expected_envelope)
+        self.assertEqual(json.loads(result.stdout)['result'].encode(), terminal)
+        code, _, err = self.invoke('observe', '--record', record, '--assignment', 'job-1',
+                                   '--state', 'completed', '--invocation', 'fixture', '--exit-code', '0',
+                                   '--boundary-observations', 'Fixture process without model calls')
+        self.assertEqual(code, 0, err)
+        result_path = host / 'result.json'
+        result_path.write_bytes(json.loads(result.stdout)['result'].encode())
+        code, out, err = self.invoke('import-review', '--record', record, '--input', str(result_path))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(json.loads(out)['valid_review'])
+        status = subprocess.check_output([selector['binary'], 'subscription', 'status', '--json',
+                                          '--claude-quota-snapshot', str(snapshot)], env=env, timeout=10)
+        quota = next(p['quota'] for p in json.loads(status)['data']['providers'] if p['provider'] == 'claude')
+        self.assertEqual(quota['source'], 'claude.delegate_stream')
+        self.assertEqual({row['window']: row['percentage']['value'] for row in quota['value']},
+                         {'five_hour': 75, 'seven_day': 88})
 
     def test_real_started_assignment_cannot_be_rendered_for_redispatch(self):
         record,_,_,_=self.prepared('reviewer')

@@ -357,10 +357,11 @@ fn quota_row(scope: &str, window: &str, value: &Value) -> Option<QuotaRow> {
         // Codex's reached-limit signal applies to a bucket. It does not
         // identify the exhausted window, and percentages can be rounded.
         exhausted: Evidence::not_reported(QUOTA),
+        observed_at_unix: None,
     })
 }
 
-fn utc_timestamp(seconds: i64) -> Option<String> {
+pub(super) fn utc_timestamp(seconds: i64) -> Option<String> {
     // Exclude the epoch sentinel and years outside RFC 3339's four digits.
     if !(1..=253_402_300_799).contains(&seconds) {
         return None;

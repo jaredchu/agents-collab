@@ -1,6 +1,6 @@
 ---
 name: agents-collab
-description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity and Cursor CLIs can review under a Codex lead.
+description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity, Grok Build and legacy Cursor CLIs can review under a Codex lead.
 ---
 
 # Agents Collab
@@ -8,7 +8,7 @@ description: For Codex-led sessions, use proactively at the start of substantial
 The current session (the lead) owns scope, integration and the final report. A
 collaboration profile supplies preferences, not authority. This draft targets a
 Codex lead with native subagents, optional Claude CLI dispatch and packet-only
-Antigravity and Cursor CLI reviews. Other leads require their own adapter validation. No bundled helper
+Antigravity, Grok Build and legacy Cursor CLI reviews. Other leads require their own adapter validation. No bundled helper
 dispatches models, supervises workers, enforces deadlines or attests model/effort.
 If Claude Code is the lead, treat this workflow as unavailable before creating
 records or dispatching. A required Agents Collab review needs a supported lead.
@@ -151,6 +151,9 @@ a Claude CLI reviewer and the
 Claude CLI writer. Similar model names do not make transports interchangeable.
 For `antigravity-cli`, verify the selected model and effort against the installed
 `agy` interface and follow the [fresh Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
+For `grok-build-cli`, verify OAuth access, the exact model, the requested effort
+control and the isolated environment with the
+[fresh Grok Build review procedure](references/review-protocol.md#fresh-grok-build-cli-review).
 For `cursor-cli`, verify model access and follow the
 [fresh Cursor review procedure](references/review-protocol.md#fresh-cursor-cli-review).
 
@@ -189,9 +192,16 @@ use the renderer for the recorded transport:
   --assignment ID` and pass its **message verbatim** on stdin using the
   [writer procedure](references/review-protocol.md#claude-cli-writer) or
   [review procedure](references/review-protocol.md#fresh-claude-cli-review), as applicable.
+  Apply [opt-in Claude quota capture](references/review-protocol.md#claude-quota-capture)
+  when the dispatcher returns a ready capture plan.
 - Ordinary `antigravity-cli` reviewer: run `backend.py agy-dispatch --record RECORD
   --assignment ID`. Use its `argv` and pass its **message verbatim** in one
   stdin user event following the [Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
+- Ordinary `grok-build-cli` reviewer: run `backend.py grok-prepare --record RECORD
+  --assignment ID` for every attempt, including retries. Use its private home,
+  exact prompt file, and new session identity. Verify the boundary and read-only
+  OAuth access before launch. Retain the original event stream and follow the
+  [Grok Build review procedure](references/review-protocol.md#fresh-grok-build-cli-review).
 - Ordinary `cursor-cli` reviewer: run `backend.py cursor-dispatch --record RECORD
   --assignment ID`. Apply its workspace configuration and pass its **message
   verbatim** on stdin following the [Cursor review procedure](references/review-protocol.md#fresh-cursor-cli-review).
@@ -225,7 +235,7 @@ task work and changes hidden by index flags are outside it
 
 With the CLI backend, a reviewer's terminal final message is the complete review
 JSON object. The matching renderer supplies this contract with the recorded
-identities for ordinary native, Claude CLI, Antigravity CLI and Cursor CLI reviewers. Quota continuations
+identities for ordinary native, Claude CLI, Antigravity CLI, Grok Build and Cursor CLI reviewers. Quota continuations
 receive the full JSON contract through the
 [quota continuation dispatch procedure](references/backend.md#dispatch-the-quota-replacement).
 The manual packet uses prose.

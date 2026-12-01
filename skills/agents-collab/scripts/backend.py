@@ -11,8 +11,13 @@ import argparse
 import json
 import os
 import re
+import selectors
+import shutil
+import signal
+import stat
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -144,7 +149,7 @@ def load_profile_document(path):
     return validator.parse_text(text), safe.digest(text.encode("utf-8"))
 
 
-def selected_backend(config):
+def selected_config(config):
     path = safe.safe_path(config)
     if not path.exists():
         return None
@@ -162,7 +167,13 @@ def selected_backend(config):
     binary = safe.safe_path(data["binary"])
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise ValueError("configured CLI binary is unavailable; no manual fallback")
-    return binary
+    data["binary"] = binary
+    return data
+
+
+def selected_backend(config):
+    data = selected_config(config)
+    return data["binary"] if data is not None else None
 
 
 def decode_response(result):
@@ -179,9 +190,11 @@ def decode_response(result):
 class Backend:
     def __init__(self, args):
         self.args = args
-        self.binary = selected_backend(args.config)
-        if self.binary is None:
+        config = selected_config(args.config)
+        if config is None:
             raise ValueError("manual mode: explicitly install/enable the optional CLI before backend commands")
+        self.binary = config["binary"]
+        self.claude_quota_snapshot = config.get("claude_quota_snapshot")
         self.record = None
         self.host = None
         self.workflow = None
@@ -273,33 +286,33 @@ class Backend:
         return raw
 
 
-def require_transports(binary, required, *, writer_recipes=False):
-    """Read-only capability probe, run before any task record or host trace exists.
-
-    A version number alone cannot show which transports a build accepts. A missing
-    probe, unsuitable response or old binary fails closed.
-    """
-    transports = []
-    supports_writer_recipes = False
+def read_capabilities(binary):
+    """Return only a recognized read-only capability response."""
     try:
         probe = subprocess.run([str(binary), "backend", "capabilities", "--json"],
                                capture_output=True, timeout=15)
         data = decode_response(probe)
-        if (data.get("capabilities") == 1 and data.get("writes") is False
+        if (type(data.get("capabilities")) is int and data["capabilities"] == 1
+                and data.get("writes") is False
                 and isinstance(data.get("transports"), list)
                 and all(isinstance(name, str) for name in data["transports"])):
-            transports = data["transports"]
-            supports_writer_recipes = data.get("writer_recipes") is True
-    except (ValueError, OSError, AttributeError, subprocess.SubprocessError):
+            return data
+    except (ValueError, OSError, AttributeError, KeyError, TypeError, subprocess.SubprocessError):
         pass
-    missing = sorted(set(required) - set(transports))
+    return {}
+
+
+def require_transports(binary, required, *, writer_recipes=False):
+    """Establish required capabilities before creating task records or host traces."""
+    data = read_capabilities(binary)
+    missing = sorted(set(required) - set(data.get("transports", [])))
     if missing:
         raise ValueError(
             "configured backend does not report support for " + ", ".join(missing) +
             " required by this profile (capability probe missing, unsuitable or old binary). "
             "Rebuild the optional CLI from current source, reinstall and re-enable it, then retry. "
             "Nothing was created")
-    if writer_recipes and not supports_writer_recipes:
+    if writer_recipes and data.get("writer_recipes") is not True:
         raise ValueError("configured backend does not report writer recipe support. "
                          "Build and enable a compatible CLI before using this profile. Nothing was created")
 
@@ -718,7 +731,8 @@ LEAD_EFFORT_PREFIX = "Host supplied the lead's effort for this assignment: "
 
 def resolve_assignment_effort(backend, state, requested, role, packet_id, *,
                               lead_effort=None, new_intent=False):
-    delegates = requested.get("transport") in {"codex-native", "claude-cli", validator.AGY_TRANSPORT}
+    delegates = requested.get("transport") in {"codex-native", "claude-cli", validator.AGY_TRANSPORT,
+                                                validator.GROK_TRANSPORT}
     if requested.get("reasoning") == validator.INHERIT and delegates:
         if lead_effort is None:
             if new_intent:
@@ -806,21 +820,21 @@ AGY_CHECKPOINT_LABEL = "Agents-Collab-Checkpoint "
 # Maximum frozen bytes between consecutive witnesses inside one section, whatever the line lengths.
 AGY_CHECKPOINT_SPAN = 32 * 1024
 # A verification description that claims to carry a witness. Only these entries are checked.
-AGY_WITNESS_ENTRY_RE = re.compile(r"\s*(?:checkpoint\b|end[\s-]*marker\b)|.*agy-(?:cp|end)-", re.I | re.S)
+AGY_WITNESS_ENTRY_RE = re.compile(r"\s*(?:checkpoint\b|end[\s-]*marker\b)|.*(?:agy|grok)-(?:cp|end)-", re.I | re.S)
 
 
-def agy_end_marker(assignment, packet_id, artifact_id, body):
+def agy_end_marker(assignment, packet_id, artifact_id, body, prefix="agy"):
     """Deterministic tail marker derived from the identities and full frozen context bytes."""
-    raw = json.dumps(["agents-collab-agy-end-v1", assignment, packet_id, artifact_id, safe.digest(body)],
+    raw = json.dumps([f"agents-collab-{prefix}-end-v1", assignment, packet_id, artifact_id, safe.digest(body)],
                      ensure_ascii=True, separators=(",", ":")).encode()
-    return "agy-end-" + safe.digest(raw)[:32]
+    return prefix + "-end-" + safe.digest(raw)[:32]
 
 
-def agy_checkpoint(assignment, packet_id, artifact_id, body, number):
+def agy_checkpoint(assignment, packet_id, artifact_id, body, number, prefix="agy"):
     """Deterministic position checkpoint value for one numbered position."""
-    raw = json.dumps(["agents-collab-agy-checkpoint-v1", assignment, packet_id, artifact_id,
+    raw = json.dumps([f"agents-collab-{prefix}-checkpoint-v1", assignment, packet_id, artifact_id,
                       safe.digest(body), number], ensure_ascii=True, separators=(",", ":")).encode()
-    return "agy-cp-" + safe.digest(raw)[:32]
+    return prefix + "-cp-" + safe.digest(raw)[:32]
 
 
 def agy_cut_points(content):
@@ -842,7 +856,7 @@ def agy_cut_points(content):
     return cuts
 
 
-def agy_witnessed_context(backend, assignment, packet_id, artifact_id):
+def agy_witnessed_context(backend, assignment, packet_id, artifact_id, marker_prefix="agy"):
     """Frozen context with numbered checkpoint lines placed beside the content they witness.
 
     A checkpoint follows every section except the last (the sealed packet, then each source
@@ -858,7 +872,7 @@ def agy_witnessed_context(backend, assignment, packet_id, artifact_id):
 
     def checkpoint():
         number = len(echoes) + 1
-        value = agy_checkpoint(assignment, packet_id, artifact_id, body, number)
+        value = agy_checkpoint(assignment, packet_id, artifact_id, body, number, marker_prefix)
         echoes.append(f"Checkpoint {number}: {value}")
         return f"\n{AGY_CHECKPOINT_LABEL}{number}: {value}\n".encode()
 
@@ -871,13 +885,13 @@ def agy_witnessed_context(backend, assignment, packet_id, artifact_id):
         out += [content[start:], suffix]
         if index < len(sections) - 1:
             out.append(checkpoint())
-    end = agy_end_marker(assignment, packet_id, artifact_id, body)
+    end = agy_end_marker(assignment, packet_id, artifact_id, body, marker_prefix)
     return b"".join(out).decode("utf-8"), echoes + ["End marker: " + end], end
 
 
-def agy_witness_instructions(count):
+def agy_witness_instructions(count, provider="Antigravity"):
     return (
-        "Antigravity position check. The host placed position witnesses in the frozen context below so a "
+        f"{provider} position check. The host placed position witnesses in the frozen context below so a "
         "truncated message can be detected:\n"
         f"- {count} checkpoint lines, numbered 1 to {count}, each on its own line in the form "
         f"\"{AGY_CHECKPOINT_LABEL}<number>: <value>\".\n"
@@ -894,8 +908,8 @@ def agy_witness_instructions(count):
         "not that every span between witnesses was read or understood.")
 
 
-def agy_marker_refusal(backend, state, raw):
-    """Reason to refuse an Antigravity result before import, or None for other results."""
+def packet_witness_refusal(backend, state, raw):
+    """Reason to refuse a packet-only witness result before import."""
     try:
         review = safe.strict_json(raw)
     except (ValueError, UnicodeError):
@@ -909,19 +923,23 @@ def agy_marker_refusal(backend, state, raw):
     if not isinstance(review, dict):
         return None
     matches = [a for a in state["assignments"] if a["spec"]["id"] == review.get("assignment")]
-    if len(matches) != 1 or (matches[0].get("requested") or {}).get("transport") != validator.AGY_TRANSPORT:
+    if len(matches) != 1:
         return None
+    transport = (matches[0].get("requested") or {}).get("transport")
+    if transport not in (validator.AGY_TRANSPORT, validator.GROK_TRANSPORT):
+        return None
+    language, prefix = ("Antigravity", "agy") if transport == validator.AGY_TRANSPORT else ("Grok Build", "grok")
     if not strict:
-        return "Antigravity result is not strict JSON"
+        return f"{language} result is not strict JSON"
     packet_id = matches[0]["spec"]["packet"]
     packets = [p for p in state["packets"] if p["id"] == packet_id]
     if len(packets) != 1:
-        return "Antigravity assignment packet is not uniquely registered"
+        return f"{language} assignment packet is not uniquely registered"
     artifact_id = packets[0]["spec"]["artifact"]
-    _, expected, _ = agy_witnessed_context(backend, review["assignment"], packet_id, artifact_id)
+    _, expected, _ = agy_witnessed_context(backend, review["assignment"], packet_id, artifact_id, prefix)
     verification = review.get("verification")
     if not isinstance(verification, list):
-        return "Antigravity result has no verification array carrying its position witnesses"
+        return f"{language} result has no verification array carrying its position witnesses"
     # Only designated verification entries carry witnesses; text quoted elsewhere is not checked.
     designated = [entry for entry in verification if isinstance(entry, dict)
                   and isinstance(entry.get("description"), str)
@@ -929,17 +947,17 @@ def agy_marker_refusal(backend, state, raw):
     descriptions = [entry["description"] for entry in designated]
     wrong = [text for text in descriptions if text not in expected]
     if wrong:
-        return ("Antigravity result carries a wrong or malformed position witness entry: " +
+        return (f"{language} result carries a wrong or malformed position witness entry: " +
                 listed(wrong, 3) + "; each must be exactly \"Checkpoint N: VALUE\" or \"End marker: VALUE\"")
     if any(entry.get("category") != "verified_observation" or entry.get("object") != artifact_id
            for entry in designated):
-        return "Antigravity position witness entries must use category verified_observation and the artifact hash"
+        return f"{language} position witness entries must use category verified_observation and the artifact hash"
     repeated = sorted({text.split(":", 1)[0] for text in descriptions if descriptions.count(text) > 1})
     if repeated:
-        return "Antigravity result repeats position witness " + ", ".join(repeated)
+        return f"{language} result repeats position witness " + ", ".join(repeated)
     missing = [text.split(":", 1)[0] for text in expected if text not in descriptions]
     if missing:
-        return ("Antigravity result lacks position witness " + ", ".join(missing) +
+        return (f"{language} result lacks position witness " + ", ".join(missing) +
                 "; the reviewer may have seen a truncated packet")
     return None
 
@@ -1009,22 +1027,286 @@ def agy_launch_arguments(requested, effort):
     return argv + ["--effort", level]
 
 
-def render_dispatch(backend, args, state, transport):
-    """Render an ordinary dispatch from registered immutable objects; never launch."""
+def claude_quota_plan(backend):
+    """Render the opt-in pipe controls without touching the snapshot or delegate bytes."""
+    configured = backend.claude_quota_snapshot
+    if configured is None:
+        return {}
+    try:
+        path = safe.safe_path(configured)
+        protected = (backend.record.parent, backend.binary, safe.safe_path(backend.args.config),
+                     safe.safe_path(backend.args.profile))
+        if any(overlap(path, entry) for entry in protected):
+            raise ValueError("snapshot overlaps task or configuration files")
+        parent = path.parent.lstat()
+        if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
+            raise ValueError("snapshot needs an owner-private parent directory")
+        if path.exists():
+            target = path.stat()
+            if not stat.S_ISREG(target.st_mode) or target.st_uid != os.geteuid() or target.st_mode & 0o077:
+                raise ValueError("snapshot needs an owner-private regular file")
+        require_outside_git(path.parent)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return {"quota_capture": {"state": "unavailable", "reason": "unsafe_snapshot_path"}}
+    capabilities = read_capabilities(backend.binary)
+    if not all(capabilities.get(key) is True for key in ("claude_quota_capture", "claude_quota_directory_pin")):
+        return {"quota_capture": {"state": "unavailable", "reason": "unsupported_backend"}}
+    return {"quota_capture": {
+        "state": "ready",
+        "claude_output_args": ["--output-format", "stream-json", "--verbose"],
+        "collector_argv": [str(backend.binary), "subscription", "claude-stream",
+                           "--claude-quota-snapshot", str(path),
+                           "--claude-quota-directory-id", f"{parent.st_dev}:{parent.st_ino}"],
+    }}
+
+
+VERSION_PROBE_TIMEOUT = 5
+VERSION_PROBE_LIMIT = 1024
+
+
+def version_output(argv, *, cwd=None, env=None):
+    """Read a small version banner, killing and reaping a failed probe."""
+    deadline = time.monotonic() + VERSION_PROBE_TIMEOUT
+    proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    output = bytearray()
+    try:
+        with selectors.DefaultSelector() as reader:
+            reader.register(proc.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not reader.select(remaining):
+                    raise subprocess.TimeoutExpired(argv, VERSION_PROBE_TIMEOUT)
+                chunk = os.read(proc.stdout.fileno(), VERSION_PROBE_LIMIT + 1 - len(output))
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if len(output) > VERSION_PROBE_LIMIT:
+                    raise subprocess.SubprocessError("version probe output limit exceeded")
+        if proc.wait(timeout=max(0, deadline - time.monotonic())) != 0:
+            raise subprocess.SubprocessError("version probe returned a nonzero exit")
+        return bytes(output)
+    finally:
+        if proc.returncode is None:
+            # The group leader is still unreaped, so its ID cannot be reused.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+        proc.stdout.close()
+
+
+def grok_version_token(banner):
+    """Recognize the managed and standalone Grok Build version banners."""
+    try:
+        text = banner.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return None
+    match = re.fullmatch(
+        r"grok ([0-9]{1,6}(?:\.[0-9]{1,6}){2}) \([0-9a-fA-F]{7,64}\)"
+        r"(?: \[(?:stable|beta|nightly|canary)\])?",
+        text,
+    )
+    return match[1] if match else None
+
+
+def grok_startup_env():
+    env = {key: value for key, value in os.environ.items()
+           if key == "GROK_HOME" or not key.startswith(("GROK_", "XAI_"))}
+    env.update(GROK_DISABLE_AUTOUPDATER="1", GROK_TELEMETRY_ENABLED="0",
+               GROK_TELEMETRY_TRACE_UPLOAD="0", GROK_WORKFLOWS="0")
+    return env
+
+
+def cursor_executable():
+    """Resolve Cursor's generic executable name before exposing a review packet."""
+    candidate = shutil.which("agent")
+    if candidate is None:
+        raise ValueError("Cursor CLI executable 'agent' was not found on PATH")
+    try:
+        path = Path(candidate).resolve(strict=True)
+        # The generic agent name can resolve to Grok before identification.
+        banner = version_output([str(path), "--version"], cwd="/", env=grok_startup_env())
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        raise ValueError("Cursor CLI executable identity could not be verified with 'agent --version'") from None
+    # Cursor prints a dated build plus a seven-character Git hash. Keep this in
+    # sync with the Cursor version token accepted by the subscription CLI.
+    if not re.fullmatch(
+        rb"[0-9]{4}\.(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12][0-9]|3[01])-[0-9a-fA-F]{7}",
+        banner.strip(),
+    ):
+        raise ValueError("'agent --version' did not identify a supported Cursor CLI executable")
+    return str(path)
+
+
+def grok_launch_arguments(requested, effort, *, environment=None):
+    level = effort["resolved"] if effort else requested["reasoning"]
+    if level == validator.INHERIT:
+        raise ValueError("Grok Build requires a concrete lead effort recorded at launch intent")
+    candidate = shutil.which("grok")
+    if candidate is None:
+        raise ValueError("Grok Build executable 'grok' was not found on PATH")
+    try:
+        path = Path(candidate).resolve(strict=True)
+        banner = version_output([str(path), "--no-auto-update", "--version"], cwd="/",
+                                env=grok_startup_env() if environment is None else environment)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        raise ValueError("Grok Build executable identity could not be verified") from None
+    if grok_version_token(banner) is None:
+        raise ValueError("'grok --version' did not identify Grok Build")
+    argv = [str(path), "--no-auto-update", "--verbatim", "--output-format", "streaming-messages-json",
+            "--permission-mode", "dontAsk", "--sandbox", "strict", "--tools", "read_file",
+            "--disallowed-tools", "read_file,search_tool,use_tool,Agent",
+            "--deny", "**", "--no-memory", "--no-subagents", "--disable-web-search", "--no-plan",
+            "--max-turns", "1", "--model", requested["model"]]
+    return argv if level == validator.INTERFACE_DEFAULT else argv + ["--reasoning-effort", level]
+
+
+GROK_DISPATCH_TITLE = "Agents Collab Grok Build CLI dispatch v1"
+
+
+def grok_terminal_response(raw, expected_model, invocation):
+    """Validate a fresh tool-free OAuth turn before accepting its exact terminal text."""
+    events = [safe.strict_json(line) for line in raw.splitlines() if line.strip()]
+    if len(events) < 2 or any(not isinstance(event, dict) for event in events):
+        raise ValueError("invalid Grok Build reviewer stream")
+    if not invocation or any(event.get("session_id") != invocation for event in events):
+        raise ValueError("Grok Build reviewer stream does not match the recorded invocation")
+    init, terminal = events[0], events[-1]
+    if (init.get("type") != "system" or init.get("subtype") != "init"
+            or init.get("model") != expected_model or init.get("permissionMode") != "dontAsk"
+            or init.get("apiKeySource") != "oauth" or init.get("tools") != []
+            or init.get("mcp_servers") != [] or init.get("skills") != []):
+        raise ValueError("Grok Build initialization did not confirm the model, OAuth, and empty tool context")
+    for event in events[1:-1]:
+        message = event.get("message")
+        if event.get("type") != "assistant" or not isinstance(message, dict):
+            raise ValueError("unexpected event in Grok Build reviewer stream")
+        content = message.get("content")
+        if (message.get("model") != expected_model or message.get("role") != "assistant"
+                or event.get("parent_tool_use_id") is not None
+                or not isinstance(content, list)
+                or any(not isinstance(item, dict) or item.get("type") not in ("text", "thinking", "redacted_thinking")
+                       for item in content)):
+            raise ValueError("Grok Build reviewer stream exposed tools or changed model")
+    result = terminal.get("result")
+    usage = terminal.get("usage")
+    server_tools = usage.get("server_tool_use") if isinstance(usage, dict) else None
+    tool_use_observed = server_tools is not None and (
+        not isinstance(server_tools, dict) or any(server_tools.values())
+    )
+    if (terminal.get("type") != "result" or terminal.get("subtype") != "success"
+            or terminal.get("is_error") is not False or terminal.get("stop_reason") != "end_turn"
+            or type(terminal.get("num_turns")) is not int or terminal["num_turns"] != 1
+            or not isinstance(result, str) or not result.strip() or tool_use_observed):
+        raise ValueError("Grok Build reviewer has no single clean terminal result")
+    return result.encode("utf-8")
+
+
+def registered_review_input(backend, state, input_path):
+    """Identify the registered owner, including other names for the same file."""
+    input_info = input_path.lstat()
+    owners = []
+    for assignment in state["assignments"]:
+        destination = Path(assignment["spec"]["output_destination"])
+        if destination != input_path:
+            if backend.host not in destination.parents:
+                continue
+            try:
+                destination_info = safe.safe_path(destination).lstat()
+            except (OSError, ValueError):
+                continue
+            if not os.path.samestat(input_info, destination_info):
+                continue
+        owners.append(assignment)
+    if len(owners) > 1:
+        raise ValueError("review input matches more than one registered output destination")
+    return owners[0] if owners else None
+
+
+def check_review_import(backend, state, events_path, input_path, raw):
+    owner = registered_review_input(backend, state, input_path)
+    owner_transport = ((owner or {}).get("requested") or {}).get("transport")
+    try:
+        review = safe.strict_json(raw)
+    except (ValueError, UnicodeError):
+        if events_path is not None or owner_transport == validator.GROK_TRANSPORT:
+            raise ValueError("Grok Build terminal output must itself be strict review JSON") from None
+        return
+    ident = review.get("assignment") if isinstance(review, dict) else None
+    if owner is not None and isinstance(ident, str) and ident != owner["spec"]["id"]:
+        raise ValueError("review result assignment does not match the registered output destination")
+    assignment = owner or next((a for a in state["assignments"] if a["spec"]["id"] == ident), None)
+    requested = (assignment or {}).get("requested") or {}
+    if requested.get("transport") != validator.GROK_TRANSPORT:
+        if events_path is not None:
+            raise ValueError("--grok-events requires a Grok Build reviewer assignment")
+        return
+    if events_path is None:
+        raise ValueError("Grok Build import requires the original --grok-events stream")
+    stream_path = safe.safe_path(events_path)
+    spec = assignment["spec"]
+    if backend.host not in stream_path.parents or str(input_path) != spec["output_destination"]:
+        raise ValueError("Grok Build import needs the registered result and private stream file")
+    receipt = (assignment.get("observations") or [{}])[-1].get("receipt", {})
+    if assignment["state"] != "completed" or receipt.get("exit_code") != 0:
+        raise ValueError("completed Grok Build reviewer with exit zero required")
+    invocation = receipt.get("invocation")
+    check_grok_preparation(backend, state, assignment, invocation)
+    stream = safe.read_regular(stream_path, MAX_INPUT)
+    if grok_terminal_response(stream, requested["model"], invocation) != raw:
+        raise ValueError("Grok Build imported bytes do not match the terminal result")
+    if (backend.host / "grok-attempts") in stream_path.parents:
+        # Keep the exact validated bytes outside any runtime that cleanup can remove.
+        stream_path = backend.workflow.with_suffix(".grok-events.ndjson")
+        safe.atomic_write(stream_path, stream)
+    backend.workflow_data["grok_event_stream"] = {"path": str(stream_path), "sha256": safe.digest(stream)}
+
+
+def render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
+                            title, transport_header, instructions):
+    spec = assignment["spec"]
+    assignment_id = spec["id"]
+    identity = f"Assignment: {assignment_id}\nPacket-SHA256: {packet_id}\nArtifact-SHA256: {artifact_id}\n"
+    if transport in (validator.AGY_TRANSPORT, validator.GROK_TRANSPORT):
+        language, prefix = ("Grok Build", "grok") if transport == validator.GROK_TRANSPORT else ("Antigravity", "agy")
+        body, echoes, marker = agy_witnessed_context(backend, assignment_id, packet_id, artifact_id, prefix)
+        instructions += "\n\n" + agy_witness_instructions(len(echoes) - 1, language)
+    else:
+        body = render_context(backend, packet_id, artifact_id).decode("utf-8")
+    message = (f"{title}\n{identity}{transport_header}Role: {spec['role']}\n"
+               f"Output destination: {spec['output_destination']}\n\n"
+               + instructions + "\n\n" + body)
+    if transport in (validator.AGY_TRANSPORT, validator.GROK_TRANSPORT):
+        message += AGY_END_LABEL + marker + "\n"
+        if any(message.count(echo.split(": ", 1)[1]) != 1 for echo in echoes):
+            raise ValueError("position witness collides with frozen context; inspect the packet")
+    if transport == validator.CURSOR_TRANSPORT:
+        # Cursor trims piped prompts. Preserve the final whitespace of the frozen source.
+        message += "\nEnd of frozen collaboration context."
+    return message
+
+
+def render_dispatch(backend, args, state, transport, *, prepared_assignment=None, grok_environment=None):
+    """Render an ordinary dispatch from registered immutable objects without submitting a prompt."""
     native = transport == "codex-native"
     agy = transport == validator.AGY_TRANSPORT
     cursor = transport == validator.CURSOR_TRANSPORT
+    grok = transport == validator.GROK_TRANSPORT
     label = {validator.AGY_TRANSPORT: "Antigravity CLI dispatch",
              validator.CURSOR_TRANSPORT: "Cursor CLI dispatch",
+             validator.GROK_TRANSPORT: "Grok Build CLI dispatch",
              "codex-native": "native dispatch", "claude-cli": "Claude CLI dispatch"}[transport]
-    assignment = launching_assignment(state, args.assignment, label)
+    assignment = prepared_assignment if prepared_assignment is not None else launching_assignment(state, args.assignment, label)
     if assignment.get("continuation"):
         raise ValueError(f"{label} does not render quota continuations; use check-replacement-output and the documented handoff instructions")
     requested = assignment.get("requested") or {}
     if requested.get("transport") != transport:
         raise ValueError(f"{label} supports only a configured {transport} assignment")
     role = assignment["spec"]["role"]
-    if (agy or cursor) and role != "reviewer":
+    if (agy or cursor or grok) and role != "reviewer":
         raise ValueError(f"{label} renderer supports only reviewer assignments")
     packet_id, packet = dispatch_packet(state, assignment)
     artifact_id = packet["artifact"]
@@ -1033,9 +1315,7 @@ def render_dispatch(backend, args, state, transport):
     sealed = safe.strict_json(backend.frozen(packet_id))
     if sealed["packet"] != packet:
         raise ValueError("registered packet differs from immutable packet object")
-    body = render_context(backend, packet_id, artifact_id).decode("utf-8")
     contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id)
-    identity = f"Assignment: {args.assignment}\nPacket-SHA256: {packet_id}\nArtifact-SHA256: {artifact_id}\n"
     effort = assignment_effort(backend, state, assignment)
     if native:
         task_name = native_task_name(args.assignment, packet_id, artifact_id)
@@ -1056,35 +1336,30 @@ def render_dispatch(backend, args, state, transport):
         title = "Agents Collab Cursor CLI dispatch v1"
         transport_header = ""
         transport_fields = {
-            "argv": ["agent", "--print", "--trust", "--mode", "ask", "--sandbox", "enabled",
+            "argv": [cursor_executable(), "--print", "--trust", "--mode", "ask", "--sandbox", "enabled",
                      "--model", requested["model"], "--output-format", "stream-json"],
             "workspace_config": CURSOR_PACKET_CONFIG,
         }
         launch = ("Write workspace_config to .cursor/cli.json in a new private working directory. "
                   "Use the supplied argv in that directory. Pass the exact UTF-8 message on stdin "
                   "and retain the terminal result from a fresh process.")
+    elif grok:
+        title = GROK_DISPATCH_TITLE
+        transport_header = ""
+        transport_fields = {"argv": grok_launch_arguments(requested, effort, environment=grok_environment)}
+        launch = ("The Grok message and argv are a read-only preview. Before every launch, use "
+                  "grok-prepare --record RECORD --assignment ID to allocate the session and write its receipt. "
+                  "Verify the sandbox and read-only OAuth access, then use the prepared argv, cwd, and environment "
+                  "as described in the Grok review procedure.")
     else:
         title = "Agents Collab Claude CLI dispatch v1"
         transport_header = ""
-        transport_fields = {}
+        transport_fields = claude_quota_plan(backend)
         launch = ("Pass message verbatim as UTF-8 on standard input to a fresh Claude CLI process "
                   "with the requested controls. Retain the CLI-reported terminal message exactly.")
-    destination = backend.output_path(assignment["spec"]["output_destination"], registered=True)
-    if agy:
-        # Each witness value appears once, beside its position; the instructions give only the count.
-        body, echoes, marker = agy_witnessed_context(backend, args.assignment, packet_id, artifact_id)
-        instructions += "\n\n" + agy_witness_instructions(len(echoes) - 1)
-    message = (f"{title}\n{identity}{transport_header}Role: {role}\n"
-               f"Output destination: {destination}\n\n"
-               + instructions + "\n\n" + body)
-    if agy:
-        message += AGY_END_LABEL + marker + "\n"
-        if any(message.count(echo.split(": ", 1)[1]) != 1 for echo in echoes):
-            raise ValueError("position witness collides with frozen context; inspect the packet")
-    if cursor:
-        # Cursor trims piped prompts. Preserve the boundary whitespace of the
-        # frozen source by making it interior to the supplied message.
-        message += "\nEnd of frozen collaboration context."
+    backend.output_path(assignment["spec"]["output_destination"], registered=True)
+    message = render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
+                                      title, transport_header, instructions)
     terminal = (" A reviewer's terminal final message must itself be the complete review JSON; import that retained message, "
                 "and treat a result file, preview, wait summary or self-report as no terminal evidence."
                 if role == "reviewer" else " Retain the writer's final report and observe actual completion before freezing a review packet.")
@@ -1100,6 +1375,216 @@ def render_dispatch(backend, args, state, transport):
 
 def native_dispatch(backend, args, state):
     return render_dispatch(backend, args, state, "codex-native")
+
+
+GROK_PRIVATE_CONFIG = b"""[features]
+telemetry = false
+[marketplace]
+default_skills_installs_purged = true
+official_marketplace_auto_installed = true
+[[marketplace.sources]]
+name = "xAI Official"
+git = "https://github.com/xai-org/plugin-marketplace.git"
+"""
+
+
+def grok_attempt_assignment(state, assignment_id):
+    matches = [a for a in state["assignments"] if a["spec"]["id"] == assignment_id]
+    if (len(matches) != 1 or matches[0]["spec"]["role"] != "reviewer"
+            or (matches[0].get("requested") or {}).get("transport") != validator.GROK_TRANSPORT):
+        raise ValueError("Grok attempt requires one registered Grok Build reviewer")
+    return matches[0]
+
+
+def last_invocation(assignment):
+    return next((observation["receipt"]["invocation"]
+                 for observation in reversed(assignment.get("observations", []))
+                 if observation.get("receipt", {}).get("invocation")), None)
+
+
+def check_private_grok_directory(path):
+    info = path.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError("Grok attempt storage must be a private directory owned by the host user")
+
+
+def grok_attempt_location(backend, assignment_id):
+    return backend.host / "grok-attempts" / safe.digest(assignment_id.encode("utf-8"))
+
+
+def grok_attempt_root(backend, assignment_id):
+    root = safe.private_dir(grok_attempt_location(backend, assignment_id))
+    check_private_grok_directory(root)
+    return root
+
+
+def open_attempt_lock(root):
+    try:
+        import fcntl
+    except ImportError:
+        raise ValueError("Grok attempt preparation requires POSIX file locks") from None
+    fd = os.open(root / "lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    lock = os.fdopen(fd, "rb+")
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("Grok attempt lock must be a private file")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BaseException:
+        lock.close()
+        raise
+    return lock
+
+
+def read_grok_attempt_receipt(attempt, assignment_id):
+    receipt = safe.strict_json(safe.read_regular(attempt / "prepared.json", MAX_INPUT))
+    if (not isinstance(receipt, dict) or receipt.get("session_id") != attempt.name
+            or receipt.get("assignment") != assignment_id or receipt.get("attempt") != str(attempt)):
+        raise ValueError("Grok preparation receipt does not match its session and assignment")
+    return receipt
+
+
+def check_grok_preparation(backend, state, assignment, invocation):
+    spec = assignment["spec"]
+    error = "Grok Build import requires a matching preparation receipt for the completed session"
+    try:
+        if not isinstance(invocation, str) or str(uuid.UUID(invocation)) != invocation:
+            raise ValueError("invalid session UUID")
+        attempt = grok_attempt_location(backend, spec["id"]) / invocation
+        prepared = read_grok_attempt_receipt(attempt, spec["id"])
+    except (OSError, ValueError):
+        raise ValueError(error) from None
+
+    packet_id, packet = dispatch_packet(state, assignment)
+    artifact_id = packet["artifact"]
+    _, _, instructions = output_contract(spec["role"], spec["id"], packet_id, artifact_id)
+    message = render_dispatch_message(backend, assignment, packet_id, artifact_id,
+                                      validator.GROK_TRANSPORT, GROK_DISPATCH_TITLE, "", instructions)
+    expected = {
+        "packet": packet_id,
+        "artifact": artifact_id,
+        "requested": assignment["requested"],
+        "effort_resolution": assignment_effort(backend, state, assignment),
+        "message_sha256": safe.digest(message.encode("utf-8")),
+    }
+    if any(prepared.get(key) != value for key, value in expected.items()):
+        raise ValueError(error)
+
+
+def grok_prepare(backend, args, state):
+    assignment = grok_attempt_assignment(state, args.assignment)
+    if state["state"] != "active":
+        raise ValueError("Grok attempt preparation requires an active task")
+    previous = last_invocation(assignment)
+    if args.retry_reason is None:
+        launching_assignment(state, args.assignment, "Grok preparation")
+        if args.absence_established:
+            raise ValueError("--absence-established is reserved for a reconciled retry")
+    elif assignment["state"] != "interrupted" or not previous or not args.absence_established:
+        raise ValueError("Grok retry requires an interrupted invocation and confirmed absence")
+    else:
+        nonempty(args.retry_reason)
+    dispatch_packet(state, assignment)
+    root = grok_attempt_root(backend, args.assignment)
+    with open_attempt_lock(root):
+        # Re-read under the local lock before creating a single private attempt.
+        current = backend.call("task", "show")["record"]
+        if current["revision"] != state["revision"]:
+            raise ValueError("assignment changed during Grok attempt preparation; inspect show/check")
+        for attempt in root.iterdir():
+            if attempt.name != "lock" and safe.safe_path(attempt / "runtime").exists():
+                raise ValueError(f"Grok attempt {attempt.name} still has a runtime. "
+                                 "Reconcile and clean it before preparation.")
+        prior = None
+        if args.retry_reason is not None:
+            try:
+                if str(uuid.UUID(previous)) != previous:
+                    raise ValueError("previous session ID is not a canonical UUID")
+                prior = read_grok_attempt_receipt(root / previous, args.assignment)
+            except (OSError, ValueError):
+                raise ValueError("Grok retry requires a matching prior preparation receipt. "
+                                 "Reconcile the recorded session before retrying.") from None
+        session = str(uuid.uuid4())
+        attempt = root / session
+        attempt.mkdir(mode=0o700)
+        try:
+            runtime = safe.private_dir(attempt / "runtime")
+            workspace, user_home, grok_home, temp = (
+                safe.private_dir(runtime / name) for name in ("workspace", "user-home", "grok-home", "tmp"))
+            safe.atomic_write(grok_home / "config.toml", GROK_PRIVATE_CONFIG)
+            environment = {
+                "HOME": str(user_home), "GROK_HOME": str(grok_home), "TMPDIR": str(temp),
+                "PATH": os.defpath, "LANG": "en_US.UTF-8",
+                "GROK_DISABLE_AUTOUPDATER": "1", "GROK_TELEMETRY_ENABLED": "0",
+                "GROK_TELEMETRY_TRACE_UPLOAD": "0", "GROK_WORKFLOWS": "0",
+            }
+            dispatch = render_dispatch(backend, args, current, validator.GROK_TRANSPORT,
+                                       prepared_assignment=assignment, grok_environment=environment)
+            if prior is not None:
+                for key in ("assignment", "packet", "artifact", "message_sha256", "requested", "effort_resolution"):
+                    if prior.get(key) != dispatch.get(key):
+                        raise ValueError("Grok retry differs from the earlier frozen request")
+            prompt = workspace / "prompt.txt"
+            safe.atomic_write(prompt, dispatch["message"].encode("utf-8"))
+            receipt = {key: dispatch[key] for key in ("assignment", "packet", "artifact", "message_sha256", "requested")}
+            if "effort_resolution" in dispatch:
+                receipt["effort_resolution"] = dispatch["effort_resolution"]
+            receipt.update(
+                session_id=session, previous_invocation=previous, retry_reason=args.retry_reason,
+                argv=[*dispatch["argv"], "--session-id", session, "--prompt-file", str(prompt)],
+                cwd=str(workspace), environment=environment, grok_home=str(grok_home),
+                prompt_file=str(prompt), oauth_location=str(grok_home / "auth.json"), attempt=str(attempt))
+            safe.atomic_write(attempt / "prepared.json", encoded(receipt))
+        except BaseException:
+            shutil.rmtree(attempt)
+            raise
+    return {**receipt, "writes": True, "dispatch": "none",
+            "limits": "Host must verify the effective boundary and read-only OAuth access before launch. "
+                      "This command does not attach credentials, preflight extensions, launch, or attest worker state."}
+
+
+def grok_cleanup(backend, args, state):
+    assignment = grok_attempt_assignment(state, args.assignment)
+    if not args.absence_established:
+        raise ValueError("Grok cleanup requires the host to establish process absence")
+    if str(uuid.UUID(args.session_id)) != args.session_id:
+        raise ValueError("Grok attempt session ID must be a canonical UUID")
+    root = grok_attempt_root(backend, args.assignment)
+    with open_attempt_lock(root):
+        current = backend.call("task", "show")["record"]
+        if current["revision"] != state["revision"]:
+            raise ValueError("assignment changed during Grok attempt cleanup; inspect show/check")
+        if assignment["state"] in {"running", "unknown"}:
+            raise ValueError("reconcile the Grok assignment before cleanup")
+        attempt = safe.safe_path(root / args.session_id)
+        check_private_grok_directory(attempt)
+        receipt = {"session_id": args.session_id, "runtime_removed": True}
+        try:
+            read_grok_attempt_receipt(attempt, args.assignment)
+        except FileNotFoundError:
+            if any(observation["receipt"].get("invocation") == args.session_id
+                   for observation in assignment["observations"]):
+                raise ValueError("A recorded Grok session requires its preparation receipt for cleanup.") from None
+            receipt["incomplete_preparation"] = True
+        runtime = safe.safe_path(attempt / "runtime")
+        if runtime.exists():
+            if not shutil.rmtree.avoids_symlink_attacks:
+                raise ValueError("safe recursive cleanup is unavailable on this host")
+            # A provider refresh could replace the staged OAuth link by rename.
+            auth = safe.safe_path(runtime / "grok-home") / "auth.json"
+            try:
+                auth_mode = auth.lstat().st_mode
+            except FileNotFoundError:
+                pass
+            else:
+                if not stat.S_ISLNK(auth_mode):
+                    raise ValueError(f"Grok cleanup found an unexpected OAuth entry at {auth}. "
+                                     "The private runtime was retained for reconciliation.")
+            shutil.rmtree(runtime)
+        cleanup = attempt / "cleaned.json"
+        if not cleanup.exists():
+            safe.atomic_write(cleanup, encoded({**receipt, "assignment": args.assignment}))
+    return {**receipt, "receipt": str(cleanup), "dispatch": "none"}
 
 
 LAUNCH_REASON = "Persist intent before authorized host dispatch"
@@ -1226,7 +1711,8 @@ def run_bound(backend, args, state, plan=None):
     if args.command == "import-review":
         input_path = safe.safe_path(args.input)
         raw = safe.read_regular(input_path, MAX_INPUT)
-        refusal = agy_marker_refusal(backend, state, raw)
+        check_review_import(backend, state, getattr(args, "grok_events", None), input_path, raw)
+        refusal = packet_witness_refusal(backend, state, raw)
         if refusal:
             kept = backend.host / ("rejected-review-" + uuid.uuid4().hex + ".json")
             safe.atomic_write(kept, raw)
@@ -1293,6 +1779,9 @@ HELP = {
     "claude-dispatch": "read-only identity-bound message for a launching claude-cli writer or reviewer; does not dispatch",
     "agy-dispatch": "read-only identity-bound message and argv for a launching antigravity-cli reviewer; does not dispatch",
     "cursor-dispatch": "read-only identity-bound message and argv for a launching cursor-cli reviewer; does not dispatch",
+    "grok-dispatch": "preview the Grok Build message and arguments; use grok-prepare before launch",
+    "grok-prepare": "allocate a private Grok home and exact prompt for one host-run attempt",
+    "grok-cleanup": "remove a prepared Grok runtime after the host established process absence",
     "check-replacement-output": "revalidate the saved output path for a launching quota replacement; read-only",
     "command": "send a JSON file to one supported low-level command: finding resolve or task block/activate/cancel/reconcile/complete",
 }
@@ -1329,6 +1818,7 @@ def parser():
                         help="attribution on each mutation, declared as decision authority at start; not authentication or human approval")
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="manual when absent, otherwise probe configured CLI --version")
+    commands.add_parser("cursor-preflight", help="verify legacy Cursor executable identity without a profile or record")
     storage_parser = commands.add_parser("storage", help="read-only profile-derived record/host path preview; no task creation or write-access claim")
     storage_parser.add_argument("--repository", required=True, metavar="DIR", help="canonical absolute Git root")
     storage_parser.add_argument("--project", required=True, metavar="ID")
@@ -1364,7 +1854,7 @@ def parser():
             ("approval", "NAME", "required real approval; helper cannot complete such tasks"),
         ):
             task_parser.add_argument("--" + flag, action="append", default=[], metavar=metavar, help=description)
-    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "check-replacement-output",
+    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "grok-prepare", "grok-cleanup", "check-replacement-output",
                  "extend-review", "handoff", "observe", "import-review", "evidence", "complete",
                  "show", "check", "packet", "command"):
         p = commands.add_parser(name, help=HELP[name])
@@ -1391,8 +1881,15 @@ def parser():
             p.add_argument("--output-destination", required=True, metavar="FILE", help="new file inside task host/")
             p.add_argument("--role", choices=("writer", "reviewer"), required=True)
             p.add_argument("--lead-effort", metavar="LEVEL", help="active lead effort for a delegate using inherit")
-        elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "check-replacement-output"):
+        elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "check-replacement-output"):
             p.add_argument("--assignment", required=True, metavar="ID")
+        elif name in ("grok-prepare", "grok-cleanup"):
+            p.add_argument("--assignment", required=True, metavar="ID")
+            p.add_argument("--absence-established", action="store_true", help="host confirmed the earlier process is absent")
+            if name == "grok-prepare":
+                p.add_argument("--retry-reason", metavar="TEXT", help="reason for reusing the interrupted assignment, after cleanup")
+            else:
+                p.add_argument("--session-id", required=True, metavar="UUID")
         elif name == "observe":
             p.add_argument("--assignment", required=True, metavar="ID")
             p.add_argument("--state", required=True, choices=("launching", "running", "completed", "interrupted", "blocked", "unknown"),
@@ -1413,6 +1910,8 @@ def parser():
             kind = {"extend-review": "explicit review allowance JSON contract (see backend reference)", "handoff": "explicit handoff JSON contract (see backend reference)", "import-review": "review result JSON file", "evidence": "UTF-8 text file with actual output",
                     "command": "low-level JSON input file"}[name]
             p.add_argument("--input", required=True, metavar="FILE", help=kind)
+            if name == "import-review":
+                p.add_argument("--grok-events", metavar="FILE", help="original Grok Build reviewer stream inside task host/")
             if name == "evidence":
                 p.epilog = ("The text is stored as the reason of a task reconcile mutation. Reconcile also moves "
                             "incomplete files from the record's staging/ to quarantine/ and would mark unattached "
@@ -1436,11 +1935,12 @@ def parser():
 
 # Reviewer transports that only the CLI renderer and importer can check. Manual mode has
 # neither, so an assignment on one of these transports is blocked before any packet or launch.
-MANUAL_BLOCKED_TRANSPORTS = (validator.AGY_TRANSPORT,)
+MANUAL_BLOCKED_TRANSPORTS = (validator.AGY_TRANSPORT, validator.GROK_TRANSPORT)
 MANUAL_NEXT_ACTION = (
     "Use the skill manual procedure; settings are absent at this selected path. "
     "Block every antigravity-cli assignment before writing its packet or invoking agy: its position "
-    "witnesses need the CLI agy-dispatch renderer and import-review gate. Other manual reviews stay available.")
+    "witnesses need the CLI agy-dispatch renderer and import-review gate. Grok Build also requires CLI records. "
+    "Other manual reviews stay available.")
 
 
 def main(argv=None):
@@ -1451,6 +1951,8 @@ def main(argv=None):
             value = {"route": "solo", "review_required": False, "record": None}
         elif args.command == "writer-plan":
             value = writer_plan(load_profile(args.profile), args)
+        elif args.command == "cursor-preflight":
+            value = {"executable": cursor_executable()}
         elif args.command == "status":
             binary = selected_backend(args.config)
             if binary is None:
@@ -1497,6 +1999,12 @@ def main(argv=None):
                     value = render_dispatch(backend, args, state, validator.AGY_TRANSPORT)
                 elif args.command == "cursor-dispatch":
                     value = render_dispatch(backend, args, state, validator.CURSOR_TRANSPORT)
+                elif args.command == "grok-dispatch":
+                    value = render_dispatch(backend, args, state, validator.GROK_TRANSPORT)
+                elif args.command == "grok-prepare":
+                    value = grok_prepare(backend, args, state)
+                elif args.command == "grok-cleanup":
+                    value = grok_cleanup(backend, args, state)
                 elif args.command == "check-replacement-output":
                     value = check_replacement_output(backend, args, state)
                 else:
