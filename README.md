@@ -9,12 +9,11 @@ plus the lab notebook of how it came about.
 > Licensed under the [MIT License](LICENSE).
 > [Source](https://github.com/jaredchu/agents-collab) ·
 > [Website and experiment journal](https://agents-collab.com).
-> [v0.2.0-preview.2](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.2)
-> is an experimental prerelease with Antigravity and Cursor reviewer transports.
-> It pairs the skill ZIP with CLI v0.1.2 for macOS arm64 and SHA-256 checksums.
-> One synthetic Cursor review completed and imported successfully.
-> [Transport verification](docs/project-context.md#antigravity-and-cursor-reviewer-transports) ·
-> [Release notes and downloads](docs/releases/v0.2.0-preview.2.md) ·
+> [v0.2.0-preview.3](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.3)
+> adds a live subscription dashboard, named writer recipes, and Grok Build
+> review support. It pairs the skill ZIP with CLI v0.1.3 for macOS arm64 and
+> SHA-256 checksums.
+> [Release notes and downloads](docs/releases/v0.2.0-preview.3.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 

@@ -9,15 +9,15 @@ The binary leaves provider authentication and model dispatch to their hosts.
 ## Optional backend installation
 
 The skill includes a reusable adapter and offline archive installer. Installing
-the skill alone keeps the manual workflow. The published
-[v0.1.1 release](https://github.com/jaredchu/agents-collab/releases/tag/v0.1.1)
-has a macOS arm64 archive and `SHA256SUMS`. Verify your chosen archive's digest
+the skill alone keeps the manual workflow. The
+[v0.2.0-preview.3 downloads](releases/v0.2.0-preview.3.md#downloads)
+include CLI v0.1.3 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
-For the Antigravity reviewer transport, or Cursor with the backend enabled, use
-a compatible CLI v0.1.2 or newer. The read-only `backend capabilities --json`
-probe must list every configured external reviewer transport. See the
-[v0.2.0-preview.2 downloads](releases/v0.2.0-preview.2.md#downloads).
+For Grok Build review or subscription status and watch, use CLI v0.1.3.
+Antigravity and Cursor review with CLI records also work with compatible
+v0.1.2 builds. The read-only `backend capabilities --json` probe must list
+every configured external reviewer transport.
 
 To package your own native release executable, use a selected private
 output directory:
@@ -203,7 +203,7 @@ claim establishes truthful evidence, identity, independence or authority.
 
 ## Subscription status
 
-Build the current source and run either output mode:
+With CLI v0.1.3 enabled, run either output mode:
 
 ```sh
 agents-collab subscription status
