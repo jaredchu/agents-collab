@@ -1,14 +1,18 @@
 # Agents Collab
 
-An experimental skill for configured model collaboration and independent review,
-plus the lab notebook of how it came about.
+Agents Collab is an experimental agent skill for developers who use Codex to
+coordinate AI coding agents and independent code review. Configure who writes
+the change and who reviews it, then give each reviewer the same frozen version
+of the change. Claude Code can write or review. Gemini through Antigravity and
+Grok through Grok Build can review.
+
+[Quick start](#quick-start) · [Setup guide](docs/guide.md) ·
+[Experiments](docs/experiments.md) · [Project website](https://agents-collab.com)
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
-> [Source](https://github.com/jaredchu/agents-collab) ·
-> [Website and experiment journal](https://agents-collab.com).
 > [v0.2.0-preview.3](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.3)
 > adds a live subscription dashboard, named writer recipes, and Grok Build
 > review support. It pairs the skill ZIP with CLI v0.1.3 for macOS arm64 and
@@ -16,19 +20,6 @@ plus the lab notebook of how it came about.
 > [Release notes and downloads](docs/releases/v0.2.0-preview.3.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
-
-> **Product target and current limitation.** The goal is that a lead agent uses
-> Agents Collab for appropriate configured teamwork without the user naming the
-> skill. That implicit activation is **not achieved**: in the
-> [public routing gate](evals/automatic-routing/2026-11-09/report.md), ordinary
-> prompts missed both required collaboration routes. Explicit invocation
-> (`Use $agents-collab ...`) matched all three expected routes in that small
-> diagnostic and remains the supported fallback, not the target. A
-> [draft activation study](docs/plans/implicit-activation-study.md) defines the
-> proposed next measurement. Method review passed for the earlier draft; the
-> 18-run study remains unexecuted, unapproved and unpreregistered. The source
-> now carries the experimental activation description, which does not establish
-> dependable implicit activation.
 
 ## Quick start
 
@@ -58,13 +49,33 @@ It keeps an existing profile unless you pass `--replace`; `--dry-run` previews
 without writing. It asks for no credentials, calls no model and cannot check
 that a model or reasoning level is available to you. You can also
 [copy a template and edit it by hand](docs/guide.md#2-create-or-keep-a-profile)
-and validate its structure. Invoke it with:
-`Use $agents-collab to implement this change with independent review.`
-Installation alone does not configure model access or enable automatic routing.
-A [public routing gate](evals/automatic-routing/2026-11-09/report.md) missed both
-required collaboration routes on ordinary prompts. Explicit skill invocation
-matched all three expected routes in that small diagnostic, including staying
-solo for routine work; no model names were supplied in the prompts.
+and validate its structure.
+
+With your profile and model access set up, give Codex an explicit request.
+
+```text
+Use $agents-collab to implement this change with independent review.
+```
+
+For a supported review, Codex selects the writer and reviewers using your
+profile, gives reviewers the frozen change, and reports their findings and any
+remaining limits. See [invocation and review](docs/guide.md#4-invoke-it).
+
+Prefer no Node.js? Use the [manual ZIP or checkout instructions](docs/guide.md#manual-installation).
+The workflow currently targets a Codex lead. Other lead assistants require
+separate validation. Report setup problems or documentation gaps through
+[GitHub Issues](https://github.com/jaredchu/agents-collab/issues).
+
+## Evaluation and limits
+
+The goal is dependable implicit activation for appropriate teamwork. The
+[public routing gate](evals/automatic-routing/2026-11-09/report.md) missed both
+required collaboration routes on ordinary prompts. Explicit invocation matched
+all three expected routes in that small diagnostic, including staying solo for
+routine work. The prompts omitted model names. Use explicit invocation for
+this preview. The [draft activation study](docs/plans/implicit-activation-study.md)
+describes the proposed next measurement. Method review passed for the earlier
+draft. The proposed 18 runs still require approval and preregistration.
 
 A [completed six-task quality pilot](evals/quality/2026-11-09/report.md)
 found a reproduced regression corrected by both independent-review paths and
@@ -73,17 +84,11 @@ established for the skill. Review-versus-self-check thresholds are sensitive to
 an existing test failure supplying a second initially material draft; the report
 preserves the primary counts, sensitivity and recovered grading receipts.
 
-Prefer no Node.js? Use the [manual ZIP or checkout instructions](docs/guide.md#manual-installation).
-The workflow currently targets a Codex lead; installing the files for another
-agent does not establish support for that lead.
-
 ## What it is
 
 `skills/agents-collab/` is an agent skill: Markdown instructions, a reference
 contract, inert templates, configuration helpers, an optional CLI adapter and
-installer, and a copy of the MIT `LICENSE`. It
-helps a
-lead assistant session:
+installer, and a copy of the MIT `LICENSE`. It helps the lead assistant session:
 
 - choose a writer and independent reviewers from a **personal profile** kept
   outside every project (`~/.config/agents-collab/profile.json`);
@@ -113,7 +118,8 @@ Read these before relying on it:
   automatic dispatcher, deadline supervisor or model/authority attestation.
 - **Codex-led pilot.** The design targets a Codex lead with native subagents,
   Claude CLI and packet-only [Antigravity](docs/guide.md#add-an-antigravity-reviewer)
-  and [Cursor](docs/guide.md#add-a-cursor-reviewer) reviews.
+  and [Grok Build](docs/guide.md#add-a-grok-build-reviewer) reviews. It also supports
+  [legacy Cursor profiles](docs/guide.md#add-a-cursor-reviewer).
   Other lead assistants need their own validation.
 - **Accepted effort is not attested effort.** An interface accepting a requested
   model or reasoning level differs from runtime attestation. A model's claim
