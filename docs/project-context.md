@@ -16,8 +16,9 @@ invocation remains the supported fallback.
 
 - The MIT-licensed [skill package](../skills/agents-collab/SKILL.md)
   includes the profile wizard, workflow and optional backend helpers. The
-  workflow targets a Codex lead, with Claude CLI and packet-only Antigravity
-  and Cursor CLI reviewer transports. Other leads need validation.
+  workflow targets a Codex lead. Claude CLI can write or review. Antigravity
+  and Grok Build support packet-only review, with Cursor retained for legacy
+  profiles. Other leads need validation.
   [License](../LICENSE) · [Installation](guide.md)
 - The optional Rust backend records sealed packets, reviews and task state.
   The host owns dispatch, worker supervision, deadline enforcement and receipt
@@ -39,11 +40,17 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
-Unreleased source includes [named writer recipes](../skills/agents-collab/references/configuration.md#writer-recipes)
+The [v0.2.0-preview.3 experimental prerelease](releases/v0.2.0-preview.3.md)
+pairs the skill with CLI v0.1.3 for macOS arm64. It includes a subscription
+dashboard, opt-in Claude quota snapshots, and packet-only Grok Build review.
+The default subscription JSON uses schema version 2. Version 1 is available
+for consumers that need Cursor.
+
+The prerelease includes [named writer recipes](../skills/agents-collab/references/configuration.md#writer-recipes)
 with ordered candidates and per-run effort. The host checks availability.
 An authorized Claude-to-Codex continuation preserves the writer slot, deadline,
 and partial work. An enabled record backend needs a build that advertises
-writer-recipe support. Source also includes scoped recovery of Cursor review
+writer-recipe support. The prerelease includes scoped recovery of Cursor review
 JSON preceded by narration. [Changelog](../CHANGELOG.md)
 
 ### v0.2.0-preview.1 experimental prerelease
@@ -66,7 +73,7 @@ sample message visibility. Hosts check capacity before dispatch.
 A live Antigravity run passed the byte-interval witness check. A separate
 synthetic Cursor review with Grok 4.7 on Cursor Plus completed and imported.
 An earlier paired Cursor run remains unfinished after a quota interruption.
-The unreleased narration-recovery fix addresses a separate import failure.
+The preview.3 narration-recovery fix addresses a separate import failure.
 Review quality, runtime reasoning and filesystem isolation remain unmeasured.
 [Transport verification](verification-history.md#antigravity-and-cursor-transport-verification) ·
 [Antigravity setup](guide.md#add-an-antigravity-reviewer) ·
@@ -160,8 +167,8 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   binds new Grok imports to the prepared session and frozen prompt.
   Antigravity uses one resolved executable across its subscription probes.
   The Grok preview directs callers to prepare each attempt before launch.
-  Independent recheck of the preflight change, native strict sandbox startup,
-  and saved-profile migration remain open.
+  The release-candidate follow-up passed for both reviewers. Native strict
+  sandbox startup on the tested Mac remains blocked by the runtime socket.
 - [ ] Review wording for [subscription-status scope](tickets/clarify-subscription-status-capabilities.md),
   backend and isolation, and implicit activation.
 - [ ] Reconcile current source and prior exploratory exposure before freezing

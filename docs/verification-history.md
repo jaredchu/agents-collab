@@ -657,7 +657,7 @@ observed in the Cursor stream, and the host's three local fixture checks passed.
 In a later three-case synthetic pilot, two Cursor terminal results prepended
 assistant narration to the review JSON. The unchanged v0.1.2 parser rejected
 both, and a private replay recovered the trailing objects while preserving
-the original bytes and rejections. The unreleased helper now handles this
+the original bytes and rejections. The preview.3 helper handles this
 framing at import for the registered output of a completed Cursor invocation
 with exit code 0 and matching review identities. The helper records the
 recovery in its private workflow receipt. [Cursor output format](https://cursor.com/docs/cli/reference/output-format)

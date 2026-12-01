@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-preview.3 · 2026-12-01
+
+- Add `subscription status` and a live `subscription watch` dashboard for
+  Codex, Claude, Grok Build, and Antigravity. Quota uses remaining percentages.
+  JSON defaults to schema version 2. Select `--schema-version 1` to keep the
+  Cursor provider and version 1 contract.
+- Add opt-in Claude quota snapshots from supported status-line and delegation
+  flows. The status and watch commands can read a configured snapshot.
+- Add packet-only Grok Build reviewers with a fresh private runtime per
+  attempt, preparation receipts, and session-bound import that retains the
+  original event stream. Pin the Antigravity executable across status probes.
 
 - Add named writer recipes with ordered delegated candidates, a read-only
   planner and per-run effort. Record confirmed pre-launch unavailability and
@@ -11,6 +21,8 @@
   prose in a completed Cursor terminal result. Keep the full original in
   private host storage and report the byte offset and both hashes. Ambiguous
   framing and mismatched review identities still fail import.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.3.md)
 
 ## v0.2.0-preview.2 · 2026-11-30
 
