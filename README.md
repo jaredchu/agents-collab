@@ -3,7 +3,7 @@
 An experimental skill for configured model collaboration and independent review,
 plus the lab notebook of how it came about.
 
-![GPT says, “It passed on my machine.” Claude lifts a rubber duck, revealing a bug on the keyboard, and replies, “The bug is on your machine.”](website/assets/gpt-claude-debugging.jpg)
+![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
