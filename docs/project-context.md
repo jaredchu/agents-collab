@@ -45,20 +45,23 @@ adds optional AI commit attribution, early Grok Build startup validation, and
 a 170,000-byte limit on rendered Antigravity review messages. It pairs the
 updated skill ZIP with CLI v0.1.3 for macOS arm64.
 
-The unreleased skill checks Antigravity message size before recording launch
+The [v0.2.0-preview.5 release candidate](releases/v0.2.0-preview.5.md) pairs the
+skill ZIP with CLI v0.1.4 for macOS arm64.
+
+The release candidate checks Antigravity message size before recording launch
 intent and checks it again at dispatch. Recovery requires an assignment in the
 snapshot used for preflight. An oversized message leaves the frozen record
 unchanged. A matched Neon and Carbon control found the same cutoff in Antigravity
 generation metadata. Follow-up UTF-8 controls support measuring the decoded
 message and retaining the 170,000-byte budget. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#decoded-input-and-json-framing-controls)
 
-The unreleased CLI restores Antigravity quota for 1.5.22 in one-shot status
+CLI v0.1.4 restores Antigravity quota for 1.5.22 in one-shot status
 and watch. The standalone JSON usage command is checked through help output.
 Version reporting runs afterward. Watch pauses polling after an unexpected
 model session or unusable quota response.
 [Quota verification](subscription-status-sources.md#antigravity-cli)
 
-The unreleased CLI restores Claude delegation quota capture on Claude Code
+CLI v0.1.4 restores Claude delegation quota capture on Claude Code
 2.1.334. A live check refreshed both quota windows in the configured snapshot
 and displayed them in status and watch. The collector validates the event,
 session, and account. It records the stream's version when available.

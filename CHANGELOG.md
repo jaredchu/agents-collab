@@ -1,10 +1,20 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-preview.5
 
+- Restore opt-in Claude quota capture when the CLI omits its version or
+  changes its version format. Keep account and session checks as well as
+  byte-for-byte forwarding of the terminal result.
+- Detect the standalone Antigravity JSON usage command through help output.
+  Pause Antigravity polling in watch after unexpected model activity or an
+  unusable quota response.
 - Check the complete Antigravity review message before recording launch intent.
   Oversized messages leave the frozen record unchanged. The dispatch check still
   protects existing launch intents.
+- Run the Rust suite and Python CLI integration tests in GitHub Actions.
+- Package the updated CLI as v0.1.4 for macOS arm64.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.5.md)
 
 ## v0.2.0-preview.4 · 2026-12-02
 

@@ -10,11 +10,12 @@ The binary leaves provider authentication and model dispatch to their hosts.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.4 downloads](releases/v0.2.0-preview.4.md#downloads)
-include CLI v0.1.3 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
+[v0.2.0-preview.5 downloads](releases/v0.2.0-preview.5.md#downloads)
+include CLI v0.1.4 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
-For Grok Build review or subscription status and watch, use CLI v0.1.3.
+For subscription status and watch, use CLI v0.1.4. Grok Build review also
+works with compatible v0.1.3 builds.
 Antigravity and Cursor review with CLI records also work with compatible
 v0.1.2 builds. The read-only `backend capabilities --json` probe must list
 every configured external reviewer transport.
@@ -211,7 +212,7 @@ claim establishes truthful evidence, identity, independence or authority.
 
 ## Subscription status
 
-With CLI v0.1.3 enabled, run either output mode:
+With CLI v0.1.4 enabled, run either output mode:
 
 ```sh
 agents-collab subscription status
@@ -242,8 +243,8 @@ Use Claude **Settings > Usage** to check the Fable limit on an eligible plan.
 Pass `--agy-gemini-only` to `subscription status` or `subscription watch` to
 filter Antigravity to its Gemini Models windows. `--gemini-only` remains an alias.
 
-Published Agents Collab CLI v0.1.3 reads Antigravity quota on `agy` 1.5.20
-and 1.5.21 through the headless `/usage` command. The current source requires
+Agents Collab CLI v0.1.3 read Antigravity quota on `agy` 1.5.20
+and 1.5.21 through the headless `/usage` command. CLI v0.1.4 requires
 the standalone `agy usage --json` interface verified on 1.5.22. It checks
 the command and flag in help output, runs with stdin closed, and validates
 that the response came from the built-in command with zero model turns.
