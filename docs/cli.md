@@ -682,6 +682,9 @@ the backend procedure's retry section.
 For `route --review-required`, an interrupted Grok Build reviewer may attach a
 fresh session with both flags. Its session ID must be unused anywhere in the
 task. The original reviewer slot, frozen packet, and deadline still apply.
+The skill's [Grok Build startup check](../skills/agents-collab/references/review-protocol.md#fresh-grok-build-cli-review)
+checks the first event for a running reviewer so the host can interrupt a bad
+startup while the worker is still running.
 
 The first launch UTC time and absolute advisory deadline persist through every
 observation, interruption and recovery; they never reset. A handoff preserves

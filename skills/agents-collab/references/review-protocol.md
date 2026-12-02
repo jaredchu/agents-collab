@@ -273,9 +273,9 @@ for the transport protocol and supported rule syntax.
 
 Use an explicit `grok-build-cli` reviewer and a compatible CLI backend. Every
 inference attempt needs its own private workspace, Grok home, and process,
-including a retry of the same packet. On Grok Build 1.0.97, one reused home
-exposed bundled skills at initialization after a fresh home passed inspection.
-The exact loading mechanism remains unverified.
+including a retry of the same packet. Grok Build 1.0.97 exposed bundled skills
+at initialization in both reused and fresh homes. The exact loading mechanism
+remains unverified.
 
 1. After recording launch intent, run `backend.py grok-prepare --record RECORD
    --assignment ID`. It writes a private `prepared.json` receipt, the exact
@@ -293,12 +293,29 @@ The exact loading mechanism remains unverified.
    link itself. Keep credential material out of the receipt. If OAuth needs a
    refresh the boundary prevents, report the failure. For native startup
    failure, use the verified host sandbox procedure below. Launch directly
-   without a shell, and retain the original event stream and terminal result
-   outside the disposable runtime, inside task `host/`. After launch,
-   observe the running process with the actual session UUID and the resolved
-   interface effort.
+   without a shell, in a process group the host can stop and reap. Capture
+   stdout incrementally and drain stderr concurrently or direct it to a private
+   file. Retain evidence outside the disposable runtime, inside task `host/`.
+   After launch, observe the running process with the actual session UUID and
+   the resolved interface effort.
    [Grok Build permissions](https://docs.x.ai/build/features/permissions).
-3. Verify exit zero, one `system` initialization with the requested model,
+3. Read the first nonblank NDJSON event from stdout as it arrives. Save that
+   complete line, including its newline, in a new private file under `host/`
+   outside `grok-attempts/`. Before waiting for the terminal result, run:
+
+   ```sh
+   python3 <skill-dir>/scripts/backend.py grok-check-init --record RECORD \
+     --assignment ID --input FIRST_EVENT
+   ```
+
+   If the check exits nonzero or the process exits without a complete first
+   event, stop and reap the worker. Retain the original bytes and diagnostics.
+   Record `observe --state interrupted` with the actual exit code and confirm
+   process absence before cleanup or retry. A successful startup check confirms
+   the event matches the recorded session and tool context. It cannot establish
+   prompt delivery or whether inference had already started.
+4. Continue capturing the original NDJSON stream, including the checked event.
+   Verify exit zero, one `system` initialization with the requested model,
    `oauth`, `dontAsk`, and empty tools, MCP servers and skills, one matching
    successful terminal result, and absence of tool events. Record the actual
    session ID with `observe --state completed`. Preserve the terminal result's
@@ -311,7 +328,7 @@ The exact loading mechanism remains unverified.
    an exact private copy in `host/` and records its path and SHA-256 in the
    import workflow before committing the review. Runtime reasoning and kernel
    isolation require separate evidence.
-4. After the process is reaped and its outcome recorded, run
+5. After the process is reaped and its outcome recorded, run
    `backend.py grok-cleanup --record RECORD --assignment ID --session-id UUID
    --absence-established`. Use the same cleanup after preflight failure,
    cancellation, or a rejected result once no process can use the attempt.

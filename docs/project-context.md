@@ -180,6 +180,10 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   The Grok preview directs callers to prepare each attempt before launch.
   The release-candidate follow-up passed for both reviewers. Native strict
   sandbox startup on the tested Mac remains blocked by the runtime socket.
+  A later review exposed bundled skills even from a fresh home. The
+  [startup check](plans/grok-build-migration.md#fresh-home-for-each-attempt)
+  lets the host reject that condition on the first event. An offline integration
+  test verified early interruption, evidence retention, and a clean retry import.
 - [ ] Review wording for [subscription-status scope](tickets/clarify-subscription-status-capabilities.md),
   backend and isolation, and implicit activation.
 - [ ] Reconcile current source and prior exploratory exposure before freezing

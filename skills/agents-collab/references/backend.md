@@ -765,8 +765,13 @@ For a `grok-build-cli` reviewer, `grok-dispatch --record RECORD --assignment ID`
 previews the witnessed message and headless arguments. Before every launch,
 run `grok-prepare --record RECORD --assignment ID` to create the prompt file,
 session, and preparation receipt. Verify the sandbox and read-only OAuth
-access, then use its `argv`, `cwd`, and `environment`. After the restricted
-run, `import-review --input RESULT
+access, then use its `argv`, `cwd`, and `environment`. After observing the
+assignment running, save the first complete NDJSON event and run the read-only
+`grok-check-init --record RECORD --assignment ID --input FIRST_EVENT`. It
+checks the preparation receipt and rejects mismatched sessions, model or
+permission settings and unexpected skills, tools or MCP servers. On failure,
+the host stops the worker, retains the evidence and records an interruption.
+After a clean run, `import-review --input RESULT
 --grok-events STREAM` checks the completed invocation against its retained
 preparation receipt and the frozen prompt, then verifies the original stream
 and exact result bytes. If the stream is inside attempt storage,

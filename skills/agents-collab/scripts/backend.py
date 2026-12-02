@@ -1167,19 +1167,28 @@ def grok_launch_arguments(requested, effort, *, environment=None):
 GROK_DISPATCH_TITLE = "Agents Collab Grok Build CLI dispatch v1"
 
 
+def validate_grok_initialization(event, expected_model, invocation):
+    if not isinstance(event, dict) or event.get("type") != "system" or event.get("subtype") != "init":
+        raise ValueError("Grok Build first event must be a system initialization")
+    if not invocation or event.get("session_id") != invocation:
+        raise ValueError("Grok Build initialization does not match the recorded invocation")
+    expected = {"model": expected_model, "permissionMode": "dontAsk", "apiKeySource": "oauth",
+                "tools": [], "mcp_servers": [], "skills": []}
+    mismatches = [name for name, value in expected.items() if event.get(name) != value]
+    if mismatches:
+        raise ValueError("Grok Build initialization did not confirm the model, OAuth, and empty tool context: "
+                         + ", ".join(mismatches))
+
+
 def grok_terminal_response(raw, expected_model, invocation):
     """Validate a fresh tool-free OAuth turn before accepting its exact terminal text."""
     events = [safe.strict_json(line) for line in raw.splitlines() if line.strip()]
     if len(events) < 2 or any(not isinstance(event, dict) for event in events):
         raise ValueError("invalid Grok Build reviewer stream")
-    if not invocation or any(event.get("session_id") != invocation for event in events):
+    validate_grok_initialization(events[0], expected_model, invocation)
+    if any(event.get("session_id") != invocation for event in events[1:]):
         raise ValueError("Grok Build reviewer stream does not match the recorded invocation")
-    init, terminal = events[0], events[-1]
-    if (init.get("type") != "system" or init.get("subtype") != "init"
-            or init.get("model") != expected_model or init.get("permissionMode") != "dontAsk"
-            or init.get("apiKeySource") != "oauth" or init.get("tools") != []
-            or init.get("mcp_servers") != [] or init.get("skills") != []):
-        raise ValueError("Grok Build initialization did not confirm the model, OAuth, and empty tool context")
+    terminal = events[-1]
     for event in events[1:-1]:
         message = event.get("message")
         if event.get("type") != "assistant" or not isinstance(message, dict):
@@ -1446,7 +1455,7 @@ def read_grok_attempt_receipt(attempt, assignment_id):
 
 def check_grok_preparation(backend, state, assignment, invocation):
     spec = assignment["spec"]
-    error = "Grok Build import requires a matching preparation receipt for the completed session"
+    error = "Grok Build requires a matching preparation receipt for the observed session"
     try:
         if not isinstance(invocation, str) or str(uuid.UUID(invocation)) != invocation:
             raise ValueError("invalid session UUID")
@@ -1469,6 +1478,23 @@ def check_grok_preparation(backend, state, assignment, invocation):
     }
     if any(prepared.get(key) != value for key, value in expected.items()):
         raise ValueError(error)
+
+
+def grok_check_init(backend, args, state):
+    assignment = grok_attempt_assignment(state, args.assignment)
+    if state["state"] != "active" or assignment["state"] != "running":
+        raise ValueError("Grok Build startup check requires an active, running reviewer")
+    invocation = last_invocation(assignment)
+    check_grok_preparation(backend, state, assignment, invocation)
+    input_path = safe.safe_path(args.input)
+    if backend.host not in input_path.parents or (backend.host / "grok-attempts") in input_path.parents:
+        raise ValueError("Grok Build startup evidence must be inside task host/ and outside attempt storage")
+    raw = safe.read_regular(input_path, MAX_INPUT)
+    if not raw.endswith(b"\n") or len(raw.splitlines()) != 1:
+        raise ValueError("expected one complete Grok Build NDJSON initialization event")
+    validate_grok_initialization(safe.strict_json(raw), assignment["requested"]["model"], invocation)
+    return {"valid_initialization": True, "assignment": args.assignment, "session_id": invocation,
+            "event_sha256": safe.digest(raw), "writes": False}
 
 
 def grok_prepare(backend, args, state):
@@ -1540,6 +1566,7 @@ def grok_prepare(backend, args, state):
             raise
     return {**receipt, "writes": True, "dispatch": "none",
             "limits": "Host must verify the effective boundary and read-only OAuth access before launch. "
+                      "Run grok-check-init on the first complete stdout event while the reviewer is running. "
                       "This command does not attach credentials, preflight extensions, launch, or attest worker state."}
 
 
@@ -1781,6 +1808,7 @@ HELP = {
     "cursor-dispatch": "read-only identity-bound message and argv for a launching cursor-cli reviewer; does not dispatch",
     "grok-dispatch": "preview the Grok Build message and arguments; use grok-prepare before launch",
     "grok-prepare": "allocate a private Grok home and exact prompt for one host-run attempt",
+    "grok-check-init": "validate the first Grok Build event for a running prepared reviewer; read-only",
     "grok-cleanup": "remove a prepared Grok runtime after the host established process absence",
     "check-replacement-output": "revalidate the saved output path for a launching quota replacement; read-only",
     "command": "send a JSON file to one supported low-level command: finding resolve or task block/activate/cancel/reconcile/complete",
@@ -1854,7 +1882,7 @@ def parser():
             ("approval", "NAME", "required real approval; helper cannot complete such tasks"),
         ):
             task_parser.add_argument("--" + flag, action="append", default=[], metavar=metavar, help=description)
-    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "grok-prepare", "grok-cleanup", "check-replacement-output",
+    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "grok-prepare", "grok-check-init", "grok-cleanup", "check-replacement-output",
                  "extend-review", "handoff", "observe", "import-review", "evidence", "complete",
                  "show", "check", "packet", "command"):
         p = commands.add_parser(name, help=HELP[name])
@@ -1883,6 +1911,9 @@ def parser():
             p.add_argument("--lead-effort", metavar="LEVEL", help="active lead effort for a delegate using inherit")
         elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "check-replacement-output"):
             p.add_argument("--assignment", required=True, metavar="ID")
+        elif name == "grok-check-init":
+            p.add_argument("--assignment", required=True, metavar="ID")
+            p.add_argument("--input", required=True, metavar="FILE", help="first complete NDJSON event retained in task host/")
         elif name in ("grok-prepare", "grok-cleanup"):
             p.add_argument("--assignment", required=True, metavar="ID")
             p.add_argument("--absence-established", action="store_true", help="host confirmed the earlier process is absent")
@@ -2003,6 +2034,8 @@ def main(argv=None):
                     value = render_dispatch(backend, args, state, validator.GROK_TRANSPORT)
                 elif args.command == "grok-prepare":
                     value = grok_prepare(backend, args, state)
+                elif args.command == "grok-check-init":
+                    value = grok_check_init(backend, args, state)
                 elif args.command == "grok-cleanup":
                     value = grok_cleanup(backend, args, state)
                 elif args.command == "check-replacement-output":

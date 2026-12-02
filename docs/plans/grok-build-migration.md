@@ -142,6 +142,22 @@ original OAuth file was unchanged. Native strict mode still refused the
 Docker socket on this Mac, so the live turn used the verified host sandbox.
 All 275 Python tests passed.
 
+In the commit-attribution follow-up, Grok Build 1.0.97 exposed 19 bundled
+skills in the initialization event despite starting from a fresh home. The
+host rejected the result after the turn finished. A retry on the same frozen
+packet also used a fresh home and a macOS host sandbox that denied reads from
+the bundled skills cache. Synthetic canaries verified that denial. The retry
+reported zero skills and passed import. The exact activation trigger remains
+unverified.
+
+The [startup check](../../skills/agents-collab/references/review-protocol.md#fresh-grok-build-cli-review)
+now validates the first event against the running assignment and its preparation
+receipt. It shares the importer's initialization checks. In an offline test with
+the record engine, the host rejected a synthetic worker's bundled skill, stopped
+the worker before a result, and preserved the original startup event. A clean
+retry preserved the assignment, frozen prompt, and advisory deadline and passed
+the full stream import.
+
 ### Opt-in retry follow-up
 
 An interrupted `route --review-required` Grok reviewer can attach a fresh
