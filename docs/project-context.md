@@ -40,6 +40,13 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
+The [v0.2.0-preview.4 experimental prerelease](releases/v0.2.0-preview.4.md)
+adds optional AI commit attribution, early Grok Build startup validation, and
+a 170,000-byte limit on rendered Antigravity review messages. It pairs the
+updated skill ZIP with CLI v0.1.3 for macOS arm64.
+
+### v0.2.0-preview.3 experimental prerelease
+
 The [v0.2.0-preview.3 experimental prerelease](releases/v0.2.0-preview.3.md)
 pairs the skill with CLI v0.1.3 for macOS arm64. It includes a subscription
 dashboard, opt-in Claude quota snapshots, and packet-only Grok Build review.
@@ -140,19 +147,23 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   The [snapshot-lock follow-up](tickets/subscription-status-watch.md#claude-snapshot-lock-follow-up)
   passed independent review and regression checks.
 
-### Open work
-
-- [ ] Roll out the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md).
-  The owner approved the same eligibility rules across repositories, with
-  automation off by default and repository rules taking precedence. The source
-  on `main` includes a packaged trailer helper with addresses observed in GitHub's
-  co-author display for Codex, Claude, Gemini and Grok. Fresh standalone
+- [x] Ship the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md)
+  in preview.4. The owner approved the same eligibility rules across
+  repositories, with automation off by default and repository rules taking
+  precedence. The helper includes addresses observed in GitHub's co-author
+  display for Codex, Claude, Gemini and Grok. Fresh standalone
   sessions generated the expected trailers in synthetic repositories using the
   earlier candidate ZIP.
   Claude Code created its fixture commit. The host committed Codex's draft
   after the workspace sandbox denied the Git index write. Both commits
-  preserved the human author. The next tagged release still needs to include
-  the helper.
+  preserved the human author.
+- [x] Ship the Antigravity size guard and Grok Build startup check in
+  [preview.4](releases/v0.2.0-preview.4.md). The Antigravity renderer refuses
+  messages above 170,000 UTF-8 bytes, with headroom below the intact
+  [1.5.21 control](verification-history.md#antigravity-1521-input-truncation).
+
+### Open work
+
 - [ ] Finish the [Grok Build migration](plans/grok-build-migration.md).
   A synthetic review imported under a verified independent macOS sandbox.
   The dashboard and default status report show Grok Build sign-in, plan and
@@ -184,9 +195,6 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   [startup check](plans/grok-build-migration.md#fresh-home-for-each-attempt)
   lets the host reject that condition on the first event. An offline integration
   test verified early interruption, evidence retention, and a clean retry import.
-- [ ] Include the Antigravity size guard in the next tagged preview. The
-  renderer refuses messages above 170,000 UTF-8 bytes, with headroom below
-  the intact [1.5.21 control](verification-history.md#antigravity-1521-input-truncation).
 - [ ] Review wording for [subscription-status scope](tickets/clarify-subscription-status-capabilities.md),
   backend and isolation, and implicit activation.
 - [ ] Reconcile current source and prior exploratory exposure before freezing
