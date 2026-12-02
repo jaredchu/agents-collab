@@ -274,7 +274,7 @@ review, owner execution approval and immutable preregistration before any call.
 No installed skill, product description, profile or global instruction changed,
 and the cancelled 36 comparison rows stay cancelled.
 
-`scripts/check_cli.py` is a maintained local regression gate, not CI. From a
+The initial `scripts/check_cli.py` gate was designed for local runs. From a
 clean checkout it archives one pinned commit into new caller-selected scratch
 outside Git, runs offline formatting, locked build, Clippy, Cargo tests and the
 full Python suite against a frozen copy of the fresh binary, and refuses skipped

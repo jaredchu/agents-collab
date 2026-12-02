@@ -170,12 +170,11 @@ python3 scripts/build_website.py   # writes dist/ only
 ```
 
 The separate Rust crate has additional dependencies and checks described in
-[CLI build and checks](docs/cli.md#build-and-checks); it does not change the
-Python helpers or skill installation. The maintained
-[local regression gate](docs/cli.md#local-regression-gate),
-`scripts/check_cli.py`, runs the Rust checks and the full Python suite against a
-freshly built binary from a clean pinned commit, inside caller-selected scratch.
-It is a local macOS arm64 check, not CI.
+[CLI build and checks](docs/cli.md#build-and-checks). The
+[regression gate](docs/cli.md#local-regression-gate), `scripts/check_cli.py`,
+runs the Rust checks and the full Python suite against a freshly built binary
+from a clean pinned commit. The [CLI checks workflow](.github/workflows/check-cli.yml)
+runs the same gate on macOS arm64 for pull requests and pushes to `main`.
 
 Tests create temporary files in the system temporary area. Results are reported
 by whoever runs them; this README does not pre-claim a pass count.

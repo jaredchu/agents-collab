@@ -64,6 +64,10 @@ and displayed them in status and watch. The collector validates the event,
 session, and account. It records the stream's version when available.
 [Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
 
+The [CLI checks workflow](cli.md#github-actions) uses the macOS arm64 regression
+gate for the Rust suite and Python integration tests, including subscription
+status and watch. It is configured for pull requests and pushes to `main`.
+
 ### v0.2.0-preview.3 experimental prerelease
 
 The [v0.2.0-preview.3 experimental prerelease](releases/v0.2.0-preview.3.md)
