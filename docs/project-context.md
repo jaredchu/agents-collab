@@ -40,15 +40,12 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
-The [v0.2.0-preview.4 experimental prerelease](releases/v0.2.0-preview.4.md)
-adds optional AI commit attribution, early Grok Build startup validation, and
-a 170,000-byte limit on rendered Antigravity review messages. It pairs the
-updated skill ZIP with CLI v0.1.3 for macOS arm64.
+The v0.2.0-preview.5 experimental prerelease was published on 3 December 2026
+from commit `1136eb5`. It pairs the skill ZIP with CLI v0.1.4 for macOS arm64.
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.5) ·
+[Release notes](releases/v0.2.0-preview.5.md)
 
-The [v0.2.0-preview.5 release candidate](releases/v0.2.0-preview.5.md) pairs the
-skill ZIP with CLI v0.1.4 for macOS arm64.
-
-The release candidate checks Antigravity message size before recording launch
+Preview.5 checks Antigravity message size before recording launch
 intent and checks it again at dispatch. Recovery requires an assignment in the
 snapshot used for preflight. An oversized message leaves the frozen record
 unchanged. A matched Neon and Carbon control found the same cutoff in Antigravity
@@ -69,7 +66,17 @@ session, and account. It records the stream's version when available.
 
 The [CLI checks workflow](cli.md#github-actions) uses the macOS arm64 regression
 gate for the Rust suite and Python integration tests, including subscription
-status and watch. It is configured for pull requests and pushes to `main`.
+status and watch. It runs on pull requests, pushes to `main`, and manual
+dispatch. The manual run on the preview.5 release commit built CLI v0.1.4 and
+passed all 128 Rust tests and 290 Python tests.
+[Passing CLI workflow](https://github.com/jaredchu/agents-collab/actions/runs/46946645627)
+
+### v0.2.0-preview.4 experimental prerelease
+
+The [v0.2.0-preview.4 experimental prerelease](releases/v0.2.0-preview.4.md)
+added optional AI commit attribution, early Grok Build startup validation, and
+a 170,000-byte limit on rendered Antigravity review messages. It paired the
+updated skill ZIP with CLI v0.1.3 for macOS arm64.
 
 ### v0.2.0-preview.3 experimental prerelease
 
@@ -187,6 +194,8 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   [preview.4](releases/v0.2.0-preview.4.md). The Antigravity renderer refuses
   messages above 170,000 UTF-8 bytes, with headroom below the intact
   [1.5.21 control](verification-history.md#antigravity-1521-input-truncation).
+- [x] Publish the subscription fixes and the macOS arm64 CLI v0.1.4 archive
+  in [preview.5](releases/v0.2.0-preview.5.md).
 
 ### Open work
 
