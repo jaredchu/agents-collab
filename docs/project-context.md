@@ -53,9 +53,16 @@ generation metadata. Follow-up UTF-8 controls support measuring the decoded
 message and retaining the 170,000-byte budget. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#decoded-input-and-json-framing-controls)
 
 The unreleased CLI restores Antigravity quota for 1.5.22 in one-shot status
-and watch. It checks for the standalone JSON usage command and pauses polling
-in watch after an unexpected model session or unusable quota response.
+and watch. The standalone JSON usage command is checked through help output.
+Version reporting runs afterward. Watch pauses polling after an unexpected
+model session or unusable quota response.
 [Quota verification](subscription-status-sources.md#antigravity-cli)
+
+The unreleased CLI restores Claude delegation quota capture on Claude Code
+2.1.334. A live check refreshed both quota windows in the configured snapshot
+and displayed them in status and watch. The collector validates the event,
+session, and account. It records the stream's version when available.
+[Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
 
 ### v0.2.0-preview.3 experimental prerelease
 

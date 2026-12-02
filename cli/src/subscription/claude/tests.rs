@@ -20,11 +20,11 @@ impl ProbeRunner for Fixture {
     fn one_shot(&mut self, executable: &Path, args: &[&str]) -> Result<CommandOutput, Reason> {
         assert_eq!(executable, Path::new(BIN));
         match args {
-            ["--version"] => self.version.take().unwrap(),
-            ["auth", "status", "--json"] => {
-                assert!(self.version.is_none());
-                self.status.take().unwrap()
+            ["--version"] => {
+                assert!(self.status.is_none());
+                self.version.take().unwrap()
             }
+            ["auth", "status", "--json"] => self.status.take().unwrap(),
             _ => panic!("unexpected command"),
         }
     }

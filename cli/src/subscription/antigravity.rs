@@ -24,22 +24,14 @@ pub(super) fn probe_with_account(
     gemini_only: bool,
     include_account: bool,
 ) -> ProviderReport {
-    // Use the same resolved target for the version check, quota, and account probes.
+    // Use the same resolved target for help, quota, account, and version probes.
     let Some(executable) = runner
         .find_executable("agy")
         .and_then(|path| path.canonicalize().ok())
     else {
         return ProviderReport::missing(Provider::Antigravity);
     };
-    let (version, version_probe) = version_probe(
-        Surface::AgyVersion,
-        runner.one_shot(&executable, &["--version"]),
-        |text| Some(text),
-    );
-    let (usage, mut usage_probe) = match &version {
-        Evidence::Observed { .. } => probe_json_usage(runner, &executable, gemini_only),
-        _ => skipped_usage(),
-    };
+    let (usage, mut usage_probe) = probe_json_usage(runner, &executable, gemini_only);
     let (mut authentication, mut plan, quota) = match usage {
         Ok(usage) => {
             if usage.malformed_rows {
@@ -63,7 +55,7 @@ pub(super) fn probe_with_account(
             Evidence::unavailable(reason, USAGE),
         ),
     };
-    let mut probes = vec![version_probe, usage_probe];
+    let mut probes = vec![usage_probe];
     if include_account && matches!(quota, Evidence::Observed { .. } | Evidence::Unknown { .. }) {
         match runner.agy_account(&executable) {
             Ok(Some(account)) => {
@@ -100,6 +92,13 @@ pub(super) fn probe_with_account(
             }
         }
     }
+    // Version is diagnostic. Give usage and account checks the probe budget first.
+    let (version, version_probe) = version_probe(
+        Surface::AgyVersion,
+        runner.one_shot(&executable, &["--version"]),
+        |text| Some(text),
+    );
+    probes.insert(0, version_probe);
     ProviderReport::new(
         Provider::Antigravity,
         probes,

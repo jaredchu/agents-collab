@@ -248,7 +248,7 @@ esac
 ''')
         self.executable("agy", r'''
 case "$*" in
-    --version) printf '1.5.99\n' ;;
+    --version) exit 1 ;;
 ''' + AGY_HELP + r'''
     'usage --json')
         printf 'attempt\n' >> "$HOME/agy-attempts"
@@ -394,7 +394,7 @@ esac
     def test_claude_delegation_preserves_the_last_envelope_and_binds_quota(self):
         self.executable("claude", r'''
 case "$*" in
-    --version) printf '2.1.332 (Claude Code)\n' ;;
+    --version) exit 1 ;;
     'auth status --json')
         read -r account < "$HOME/account"
         if [ -f "$HOME/switch-account" ]; then printf 'account-two\n' > "$HOME/account"; fi
@@ -411,7 +411,7 @@ esac
         status = [binary, "subscription", "status", "--json", *options]
         now = int(time.time())
         boot = {"type": "system", "subtype": "init", "session_id": "private-session",
-                "claude_code_version": "2.1.332"}
+                "claude_code_version": "2.1.334"}
         rate = {"type": "rate_limit_event", "session_id": "private-session",
                 "rate_limit_info": {"unifiedWindows": {
                     "five_hour": {"utilization": 0.25, "resetsAt": now + 600},
@@ -426,6 +426,7 @@ esac
         self.assertEqual(captured.stdout, last)
         self.assertEqual(captured.stderr, b"")
         snapshot_bytes = snapshot.read_bytes()
+        self.assertEqual(json.loads(snapshot_bytes)["delegation"]["cli_version"], "2.1.334")
         self.assertNotIn(b"account-one", snapshot_bytes)
         self.assertNotIn(b"fixture-org", snapshot_bytes)
         self.assertNotIn(b"private-session", snapshot_bytes)
@@ -529,6 +530,22 @@ esac
                 self.assertEqual(result.stderr, b"")
         saved = json.loads(parallel_path.read_text())
         self.assertEqual(set(saved["windows"]), {"five_hour", "seven_day"})
+
+        boot.pop("claude_code_version")
+        unversioned = b"".join(json.dumps(event).encode() + b"\n"
+                              for event in (boot, different_rate)) + last
+        updated = subprocess.run(collect, input=unversioned, env=self.env,
+                                 capture_output=True, check=True)
+        self.assertEqual((updated.stdout, updated.stderr), (last, b""))
+        saved = json.loads(snapshot.read_bytes())
+        self.assertEqual(saved["delegation"]["cli_version"], "")
+        self.assertEqual(saved["windows"]["five_hour"]["used_percentage"], 50.0)
+        self.assertEqual(set(saved["windows"]), {"five_hour", "seven_day"})
+        report = next(row for row in json.loads(subprocess.check_output(status, env=self.env))["data"]["providers"]
+                      if row["provider"] == "claude")
+        self.assertEqual(report["version"]["reason"], "exit_nonzero")
+        self.assertEqual({row["window"]: row["percentage"]["value"] for row in report["quota"]["value"]},
+                         {"five_hour": 50, "seven_day": 100})
 
     def test_claude_collector_requires_a_matching_initialization(self):
         binary = str(Path(BINARY).resolve())

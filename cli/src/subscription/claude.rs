@@ -80,11 +80,6 @@ pub(super) fn probe_with_config(
     let Some(executable) = runner.find_executable("claude") else {
         return ProviderReport::missing(Provider::Claude);
     };
-    let (version, version_probe) = version_probe(
-        Surface::ClaudeVersion,
-        runner.one_shot(&executable, &["--version"]),
-        |text| text.strip_suffix(" (Claude Code)"),
-    );
     let (result, auth_probe) = command_probe(
         AUTH,
         runner.one_shot(&executable, &["auth", "status", "--json"]),
@@ -105,7 +100,7 @@ pub(super) fn probe_with_config(
             None,
         ),
     };
-    let mut probes = vec![version_probe, auth_probe];
+    let mut probes = vec![auth_probe];
     let quota = match snapshot {
         None => Evidence::unsupported(),
         Some(file)
@@ -146,6 +141,12 @@ pub(super) fn probe_with_config(
         }
         Some(_) => Evidence::not_applicable(statusline::SOURCE),
     };
+    let (version, version_probe) = version_probe(
+        Surface::ClaudeVersion,
+        runner.one_shot(&executable, &["--version"]),
+        |text| text.strip_suffix(" (Claude Code)"),
+    );
+    probes.insert(0, version_probe);
     ProviderReport::new(
         Provider::Claude,
         probes,

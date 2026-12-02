@@ -413,9 +413,9 @@ fn antigravity_help_quota_and_account_use_the_resolved_target() {
         r#"
         case "$*" in
             --version)
-                /bin/ln -sfn unverified-agy "$HOME/agy" || exit 99
-                printf '1.5.22\n' ;;
+                printf 'unexpected version\n' ;;
             --help)
+                /bin/ln -sfn unverified-agy "$HOME/agy" || exit 99
                 printf 'Available subcommands:\n  usage   Show account quota usage\n' >&2 ;;
             'usage --help')
                 printf 'Usage: agy usage [flags]\n\nFlags:\n  --json   Output JSON\n' >&2 ;;
@@ -450,7 +450,7 @@ fn antigravity_help_quota_and_account_use_the_resolved_target() {
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     let antigravity = &report["data"]["providers"][3];
     assert_eq!(antigravity["provider"], "antigravity");
-    assert_eq!(antigravity["version"]["value"], "1.5.22");
+    assert_eq!(antigravity["version"]["reason"], "invalid_response");
     assert_eq!(antigravity["quota"]["state"], "observed");
     assert_eq!(
         antigravity["quota"]["value"][0]["percentage"]["value"],
