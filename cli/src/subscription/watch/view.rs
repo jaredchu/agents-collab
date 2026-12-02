@@ -38,6 +38,17 @@ impl ProviderView {
         }
     }
 
+    pub(super) fn agy_usage_paused(&self) -> bool {
+        self.issues.iter().any(|probe| {
+            probe.surface == Surface::AgyUsage
+                && probe.outcome == ProbeOutcome::Failed
+                && matches!(
+                    probe.reason,
+                    Some(Reason::UnexpectedModelActivity | Reason::InvalidResponse)
+                )
+        })
+    }
+
     pub(super) fn checked(&mut self, report: Option<ProviderReport>, now: Instant) {
         self.checked_at = Some(now);
         self.issues.clear();
@@ -56,7 +67,10 @@ impl ProviderView {
             }),
         );
         let installed = matches!(fields.executable, Evidence::Observed { value: true, .. });
-        self.summary = if installed {
+        let paused = self.agy_usage_paused();
+        self.summary = if paused {
+            ("Paused", Ink::Accent(ERROR))
+        } else if installed {
             match report.outcome {
                 Coverage::Complete => ("Checked", Ink::Accent(HEALTHY)),
                 Coverage::Partial => ("Partial", Ink::Accent(WARNING)),
@@ -77,7 +91,7 @@ impl ProviderView {
                 reason: Reason::SpawnFailed | Reason::Timeout | Reason::ExitNonzero,
             }
         );
-        let retain_on_failure = installed || transient_version_failure;
+        let retain_on_failure = (installed || transient_version_failure) && !paused;
         // A new sign-out or credential mode invalidates old account evidence.
         let same_session = retain_on_failure
             && match &fields.authentication {

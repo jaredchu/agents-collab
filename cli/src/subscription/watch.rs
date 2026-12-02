@@ -52,7 +52,8 @@ pub fn run(seconds: Option<NonZeroU64>, options: ProbeOptions) -> io::Result<()>
             interval.saturating_sub(now.saturating_duration_since(at))
         });
         if active.is_none() && until_next.is_zero() {
-            active = Some(Refresh::start(&stop, &options));
+            let agy_paused = providers.iter().any(ProviderView::agy_usage_paused);
+            active = Some(Refresh::start(&stop, &options, agy_paused));
         }
         if let Some(refresh) = &mut active
             && refresh.update(&mut providers)
@@ -101,8 +102,11 @@ struct Refresh {
 }
 
 impl Refresh {
-    fn start(stop: &Arc<AtomicBool>, options: &ProbeOptions) -> Self {
+    fn start(stop: &Arc<AtomicBool>, options: &ProbeOptions, agy_paused: bool) -> Self {
         let jobs = Provider::CURRENT.map(|provider| {
+            if provider == Provider::Antigravity && agy_paused {
+                return None;
+            }
             let stop = Arc::clone(stop);
             let options = options.clone();
             Some(thread::Builder::new().spawn(move || {

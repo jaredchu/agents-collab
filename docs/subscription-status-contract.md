@@ -65,7 +65,16 @@ known IDs, then sort the result. An unrecognized plan label stays unknown.
 | Claude | `claude.version`, `claude.auth_status` for authentication and plan. `claude.status_line` reports opt-in interactive quota snapshots and `claude.delegate_stream` reports opt-in account-bound snapshots from a verified delegation stream. Catalog is unsupported in v1. |
 | Cursor (v1) | `cursor.version`, `cursor.status` for authentication, `cursor.about` for plan, `cursor.models` for catalog. Unattended quota is unsupported in v1. |
 | Grok Build (v2) | `grok.version` and `grok.billing` for sign-in, recognized tier, and quota from the CLI's read-only ACP billing extension. Catalog is unsupported. |
-| Antigravity | `agy.version`, `agy.usage` for both model groups by default. `--agy-gemini-only` filters to Gemini Models. The usage call is enabled on verified CLI 1.5.20 and 1.5.21 with slash handling explicitly enabled for that invocation. Other versions skip it with `prerequisite_failed`. The current report and dashboard use `agy.status_line` for direct sign-in and a recognized plan. Version 1 continues to report only quota. Catalog is unsupported. |
+| Antigravity | `agy.version`, `agy.usage` for both model groups by default. `--agy-gemini-only` filters to Gemini Models. The current report and dashboard use `agy.status_line` for direct sign-in and a recognized plan. Version 1 continues to report only quota. Catalog is unsupported. |
+
+The Antigravity adapter requires a valid version token, `usage` listed in
+`agy --help`, and `--json` listed in `agy usage --help`. A missing
+prerequisite skips quota with `prerequisite_failed`. It runs
+`agy usage --json` with stdin closed and accepts a successful built-in
+usage response with zero model turns. A reported model turn or nonempty
+conversation ID yields `unexpected_model_activity`. Watch suspends
+Antigravity for the session after that failure or a failed `invalid_response`
+from the quota command. It continues refreshing the other providers.
 
 ### Quota rows
 

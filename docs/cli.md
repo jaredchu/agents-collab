@@ -223,7 +223,7 @@ creation can delay the overall report.
 | Codex | Authentication, recognized ChatGPT plan, quota and reset times |
 | Claude | Authentication, credential mode, a recognized plan, and opt-in status-line quota snapshots |
 | Grok Build | Sign-in, recognized plan, subscription quota remaining, and reset time where reported |
-| Antigravity | Sign-in and recognized plan when the status line reports them. Gemini Models and Claude + GPT Models quota remaining and reset times on verified CLI 1.5.20 and 1.5.21 |
+| Antigravity | Sign-in and recognized plan when the status line reports them. Gemini Models and Claude + GPT Models quota remaining and reset times |
 
 Some Claude plans have a separate weekly Fable limit. The documented Claude
 Code subscription status line exposes shared five-hour and weekly windows.
@@ -234,10 +234,18 @@ Use Claude **Settings > Usage** to check the Fable limit on an eligible plan.
 Pass `--agy-gemini-only` to `subscription status` or `subscription watch` to
 filter Antigravity to its Gemini Models windows. `--gemini-only` remains an alias.
 
+Published Agents Collab CLI v0.1.3 reads Antigravity quota on `agy` 1.5.20
+and 1.5.21 through the headless `/usage` command. The current source requires
+the standalone `agy usage --json` interface verified on 1.5.22. It checks
+the command and flag in help output, runs with stdin closed, and validates
+that the response came from the built-in command with zero model turns.
+Watch pauses Antigravity for the rest of the session after unexpected model
+activity or an invalid quota response. Other providers continue to refresh.
+[Verified quota surfaces](subscription-status-sources.md#antigravity-cli)
+
 The current report reads Antigravity account fields from a short-lived
 interactive CLI with temporary status-line settings. It sends no model prompt
-and saves only the recognized plan in its private temporary receipt. Quota
-continues to come from `/usage`, independently of the account check.
+and saves only the recognized plan in its private temporary receipt.
 [Antigravity status-line fields](https://antigravity.google/docs/cli/statusline#available-json-fields)
 
 Both formats report the installed executable and version where available.

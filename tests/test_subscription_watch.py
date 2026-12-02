@@ -16,6 +16,10 @@ import time
 import unittest
 
 BINARY = os.environ.get("AGENTS_COLLAB_TEST_BINARY")
+AGY_HELP = r"""
+    --help) printf 'Available subcommands:\n  usage   Show account quota usage\n' >&2 ;;
+    'usage --help') printf 'Usage: agy usage [flags]\n\nFlags:\n  --json   Output JSON\n' >&2 ;;
+"""
 CLEAR_SCREEN = b"\x1b[2J"
 CSI = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 MOVE_TO_LINE = re.compile(rb"\x1b\[\d+;1H")
@@ -189,17 +193,22 @@ exit 7
         self.env["AGS_TEST_CLI"] = str(Path(BINARY).resolve())
         self.executable("agy", r'''
 case "$*" in
-    --version) printf '1.5.21\n' ;;
+    --version) printf '1.5.22\n' ;;
+''' + AGY_HELP + r'''
     '--settings '*)
         [ -t 0 ] && [ -t 1 ] || exit 99
         printf '%s\n' '{"product":"antigravity","email":"private-agy@example.invalid","plan_tier":"Pro"}' |
             "$AGS_TEST_CLI" subscription agy-statusline || exit 99
         IFS= read -r sent_prompt && exit 99
         exit 0 ;;
-    '--disable-slash-commands=false --print /usage')
-        printf 'Gemini Models\tWeekly Limit Remaining\t83%%\t2030-01-02T18:00:00Z\n'
-        printf 'Gemini Models\tFive Hour Limit Remaining\t22%%\t2030-01-02T17:00:00Z\n'
-        printf 'Claude and GPT models\tWeekly Limit Remaining\t4%%\n' ;;
+    'usage --json')
+        /bin/cat <<'JSON'
+{"status":"SUCCESS","num_turns":0,"command":{"name":"usage","data":{"groups":[{"buckets":[
+    {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.83,"reset_time":"2030-01-02T18:00:00Z"},
+    {"id":"gemini-5h","window":"5h","remaining_fraction":0.22,"reset_time":"2030-01-02T17:00:00Z"},
+    {"id":"3p-weekly","window":"weekly","remaining_fraction":0.04}]}]}}}
+JSON
+        ;;
     *) exit 99 ;;
 esac
 ''')
@@ -229,13 +238,45 @@ esac
         os.write(mono.master, b"q")
         self.assert_restored(mono)
 
+    def test_agy_usage_pauses_after_an_unexpected_model_session(self):
+        self.executable("claude", r'''
+case "$*" in
+    --version) printf 'refresh\n' >> "$HOME/claude-refreshes"; printf '2.1.332 (Claude Code)\n' ;;
+    'auth status --json') printf '%s\n' '{"loggedIn":false,"authMethod":"none"}'; exit 1 ;;
+    *) exit 99 ;;
+esac
+''')
+        self.executable("agy", r'''
+case "$*" in
+    --version) printf '1.5.99\n' ;;
+''' + AGY_HELP + r'''
+    'usage --json')
+        printf 'attempt\n' >> "$HOME/agy-attempts"
+        printf '%s\n' '{"status":"SUCCESS","num_turns":1,"conversation_id":"private-session","response":"private-response"}'
+        ;;
+    *) printf 'unexpected\n' >> "$HOME/agy-attempts"; exit 99 ;;
+esac
+''')
+        terminal = Terminal(self, self.watch("--interval", "1"), self.env, columns=150)
+        terminal.wait_for(lambda f: b"Last refresh" in f and b"Paused" in f)
+        refreshes = self.root / "claude-refreshes"
+        frame = terminal.wait_for(lambda f: b"Last refresh" in f and b"Paused" in f
+                                  and refreshes.read_text().count("refresh\n") >= 2)
+        self.assertIn(b"unexpected model activity", frame)
+        self.assertNotIn(b"private-session", terminal.output)
+        self.assertNotIn(b"private-response", terminal.output)
+        self.assertEqual((self.root / "agy-attempts").read_text(), "attempt\n")
+        os.write(terminal.master, b"q")
+        self.assert_restored(terminal)
+
     def test_agy_account_probe_reaps_a_stalled_terminal_and_keeps_v1_compatible(self):
         self.env["AGS_TEST_CLI"] = str(Path(BINARY).resolve())
         self.executable("agy", r'''
 case "$*" in
-    --version) printf '1.5.21\n' ;;
-    '--disable-slash-commands=false --print /usage')
-        printf 'Gemini Models\tWeekly Limit Remaining\t83%%\t2030-01-02T18:00:00Z\n' ;;
+    --version) printf '1.5.22\n' ;;
+''' + AGY_HELP + r'''
+    'usage --json')
+        printf '%s\n' '{"status":"SUCCESS","num_turns":0,"command":{"name":"usage","data":{"groups":[{"buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.83,"reset_time":"2030-01-02T18:00:00Z"}]}]}}}' ;;
     '--settings '*)
         trap '' HUP
         printf '%s\n' "$$" > "$HOME/agy-account.pid"

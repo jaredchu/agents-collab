@@ -52,6 +52,11 @@ unchanged. A matched Neon and Carbon control found the same cutoff in Antigravit
 generation metadata. Follow-up UTF-8 controls support measuring the decoded
 message and retaining the 170,000-byte budget. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#decoded-input-and-json-framing-controls)
 
+The unreleased CLI restores Antigravity quota for 1.5.22 in one-shot status
+and watch. It checks for the standalone JSON usage command and pauses polling
+in watch after an unexpected model session or unusable quota response.
+[Quota verification](subscription-status-sources.md#antigravity-cli)
+
 ### v0.2.0-preview.3 experimental prerelease
 
 The [v0.2.0-preview.3 experimental prerelease](releases/v0.2.0-preview.3.md)

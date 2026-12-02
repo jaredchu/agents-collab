@@ -13,6 +13,8 @@ fn fixture_executable() -> PathBuf {
 #[derive(Default)]
 struct Fixture {
     version: Option<Result<CommandOutput, Reason>>,
+    help: Option<Result<CommandOutput, Reason>>,
+    usage_help: Option<Result<CommandOutput, Reason>>,
     usage: Option<Result<CommandOutput, Reason>>,
     account: Option<Result<Option<AgyAccount>, Reason>>,
 }
@@ -27,8 +29,16 @@ impl ProbeRunner for Fixture {
         assert_eq!(executable, fixture_executable());
         match args {
             ["--version"] => self.version.take().unwrap(),
-            ["--disable-slash-commands=false", "--print", "/usage"] => {
+            ["--help"] => {
                 assert!(self.version.is_none());
+                self.help.take().unwrap()
+            }
+            ["usage", "--help"] => {
+                assert!(self.version.is_none() && self.help.is_none());
+                self.usage_help.take().unwrap()
+            }
+            ["usage", "--json"] => {
+                assert!(self.version.is_none() && self.help.is_none() && self.usage_help.is_none());
                 self.usage.take().unwrap()
             }
             _ => panic!("unexpected command"),
@@ -58,19 +68,24 @@ fn output(stdout: &str, exit_code: i32) -> CommandOutput {
     }
 }
 
-fn run(usage: Result<CommandOutput, Reason>, gemini_only: bool) -> ProviderReport {
-    let mut fixture = Fixture {
-        version: Some(Ok(output("1.5.20\n", 0))),
+const TOP_HELP: &str = "Available subcommands:\n  usage   Show account quota usage\n";
+const USAGE_HELP: &str = "Usage: agy usage [flags]\n\nFlags:\n  --json   Output JSON\n";
+
+fn capable_fixture(usage: Result<CommandOutput, Reason>) -> Fixture {
+    Fixture {
+        version: Some(Ok(output("1.5.99\n", 0))),
+        help: Some(Ok(output(TOP_HELP, 0))),
+        usage_help: Some(Ok(output(USAGE_HELP, 0))),
         usage: Some(usage),
-        account: None,
-    };
+        ..Fixture::default()
+    }
+}
+
+fn run(usage: Result<CommandOutput, Reason>, gemini_only: bool) -> ProviderReport {
+    let mut fixture = capable_fixture(usage);
     let report = probe(&mut fixture, gemini_only);
     assert!(fixture.version.is_none() && fixture.usage.is_none());
     report
-}
-
-fn report(stdout: &str) -> Value {
-    serde_json::to_value(run(Ok(output(stdout, 0)), true)).unwrap()
 }
 
 #[test]
@@ -83,28 +98,124 @@ fn missing_binary_never_calls_a_command() {
 }
 
 #[test]
-fn unverified_usage_versions_skip_the_print_command() {
-    for version in [
-        Ok(output("1.5.19\n", 0)),
-        Ok(output("1.5.22\n", 0)),
-        Ok(output("unexpected version", 0)),
-        Err(Reason::Timeout),
+fn usage_is_skipped_without_advertised_subcommand_and_json_support() {
+    for (version, help, usage_help) in [
+        (
+            Ok(output("1.5.21\n", 0)),
+            Some(Ok(output(
+                "  --usage    Show usage\nAvailable subcommands:\n  models  List available models\n",
+                0,
+            ))),
+            None,
+        ),
+        (
+            Ok(output("1.5.99\n", 0)),
+            Some(Ok(output(TOP_HELP, 0))),
+            Some(Ok(output(
+                "Usage: agy usage [flags]\nFlags:\n  --json-schema  Require a schema\n",
+                0,
+            ))),
+        ),
+        (
+            Ok(output("1.5.99\n", 0)),
+            Some(Ok(output(TOP_HELP, 0))),
+            Some(Ok(output(
+                "Usage: agy [flags]\nFlags:\n  --json  Output JSON\n",
+                0,
+            ))),
+        ),
+        (Ok(output("unexpected version", 0)), None, None),
+        (Err(Reason::Timeout), None, None),
     ] {
         let mut fixture = Fixture {
             version: Some(version),
-            usage: None,
-            account: None,
+            help,
+            usage_help,
+            ..Fixture::default()
         };
         let report = serde_json::to_value(probe(&mut fixture, false)).unwrap();
+        assert!(fixture.help.is_none() && fixture.usage_help.is_none());
         assert_eq!(report["outcome"], "unavailable");
         assert_eq!(report["probes"][1]["outcome"], "skipped");
         assert_eq!(report["quota"]["reason"], "prerequisite_failed");
     }
 }
 
+fn json_usage(buckets: Value) -> Value {
+    json!({
+        "status":"SUCCESS", "num_turns":0,
+        "response":"private-diagnostic-sentinel",
+        "command":{"name":"usage","data":{"groups":[{"buckets":buckets}]}}
+    })
+}
+
+fn json_report(usage: Value, gemini_only: bool) -> Value {
+    serde_json::to_value(run(Ok(output(&usage.to_string(), 0)), gemini_only)).unwrap()
+}
+
+#[test]
+fn advertised_json_usage_preserves_valid_quota_across_versions() {
+    let usage = json_usage(json!([
+        {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.875,"reset_time":"2030-01-02T00:00:00Z"},
+        {"id":"gemini-5h","window":"5h","remaining_fraction":0,"reset_time":"1970-01-01T00:00:00Z"},
+        {"id":"3p-weekly","window":"weekly","remaining_fraction":1,"reset_time":null},
+        {"id":"3p-5h","window":"5h","remaining_fraction":1.5}
+    ]));
+    let all = json_report(usage.clone(), false);
+    assert_eq!(all["outcome"], "partial");
+    assert_eq!(all["probes"][1]["reason"], "invalid_response");
+    assert_eq!(all["quota"]["value"].as_array().unwrap().len(), 3);
+    assert_eq!(all["quota"]["value"][0]["scope"], "claude_and_gpt_models");
+    assert_eq!(
+        all["quota"]["value"][0]["reset_at"]["reason"],
+        "not_reported"
+    );
+    assert!(!all.to_string().contains("private-diagnostic-sentinel"));
+
+    let gemini = json_report(usage, true);
+    assert_eq!(gemini["outcome"], "complete");
+    let rows = gemini["quota"]["value"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["percentage"]["value"], 0.0);
+    assert_eq!(rows[0]["reset_at"]["reason"], "invalid_reset");
+    assert_eq!(
+        rows[1]["percentage"],
+        json!({"basis":"remaining","value":87.5})
+    );
+    assert_eq!(rows[1]["reset_at"]["value"], "2030-01-02T00:00:00Z");
+}
+
+#[test]
+fn json_usage_requires_a_successful_cli_quota_response_without_a_model_turn() {
+    let mut report =
+        json_usage(json!([{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.5}]));
+    report["conversation_id"] = json!("");
+    for (pointer, invalid, expected_reason) in [
+        ("/status", json!("ERROR"), "invalid_response"),
+        ("/num_turns", json!(null), "invalid_response"),
+        ("/num_turns", json!(1), "unexpected_model_activity"),
+        (
+            "/conversation_id",
+            json!("private-conversation"),
+            "unexpected_model_activity",
+        ),
+        ("/command/name", json!("other"), "invalid_response"),
+        ("/command/data/groups", json!(null), "invalid_response"),
+    ] {
+        let mut usage = report.clone();
+        *usage.pointer_mut(pointer).unwrap() = invalid;
+        let report = json_report(usage, false);
+        assert_eq!(report["outcome"], "unavailable");
+        assert_eq!(report["quota"]["reason"], expected_reason);
+        assert!(!report.to_string().contains("private-conversation"));
+    }
+}
+
 #[test]
 fn account_observation_and_quota_are_independent() {
-    const QUOTA: &str = "Gemini Models\tWeekly Limit Remaining\t75%\t2030-01-02T00:00:00Z\n";
+    let quota =
+        json_usage(json!([{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.75}]))
+            .to_string();
     for (observation, authentication, plan) in [
         (
             Ok(Some(serde_json::from_value(json!({"plan":"Pro"})).unwrap())),
@@ -122,11 +233,8 @@ fn account_observation_and_quota_are_independent() {
             json!({"state":"unavailable","reason":"timeout","source":"agy.status_line"}),
         ),
     ] {
-        let mut fixture = Fixture {
-            version: Some(Ok(output("1.5.21", 0))),
-            usage: Some(Ok(output(QUOTA, 0))),
-            account: Some(observation),
-        };
+        let mut fixture = capable_fixture(Ok(output(&quota, 0)));
+        fixture.account = Some(observation);
         let report = serde_json::to_value(probe_with_account(&mut fixture, true, true)).unwrap();
         assert!(fixture.account.is_none());
         assert_eq!(report["authentication"], authentication);
@@ -139,14 +247,17 @@ fn account_observation_and_quota_are_independent() {
 
 #[test]
 fn quota_preserves_only_gemini_windows_with_independent_reset_evidence() {
-    let report = report(concat!(
-        "Gemini Models\tWeekly Limit Remaining\t0%\t2030-01-02T05:04:03.001+00:00\n",
-        "Gemini Models\tFive Hour Limit Remaining\t83.5%\t1970-01-01T00:00:00Z\n",
-        "Claude and GPT models\tWeekly Limit Remaining\t100%\t2030-01-02T05:04:03.001+00:00\n",
-        "Claude and GPT models\tFive Hour Limit Remaining\tinvalid-percentage\n",
-    ));
+    let report = json_report(
+        json_usage(json!([
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0,"reset_time":"2030-01-02T05:04:03.001+00:00"},
+            {"id":"gemini-5h","window":"5h","remaining_fraction":0.835,"reset_time":"1970-01-01T00:00:00Z"},
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":1},
+            {"id":"3p-5h","window":"5h","remaining_fraction":"invalid"}
+        ])),
+        true,
+    );
     assert_eq!(report["outcome"], "complete");
-    assert_eq!(report["version"]["value"], "1.5.20");
+    assert_eq!(report["version"]["value"], "1.5.99");
     assert_eq!(report["catalog"]["state"], "unsupported");
     for name in ["authentication", "plan"] {
         assert_eq!(
@@ -176,17 +287,13 @@ fn quota_preserves_only_gemini_windows_with_independent_reset_evidence() {
 
 #[test]
 fn default_reports_both_groups_without_merging_their_windows() {
-    let report = serde_json::to_value(run(
-        Ok(output(
-            concat!(
-                "Gemini Models\tWeekly Limit Remaining\t80%\n",
-                "Claude and GPT models\tWeekly Limit Remaining\t25%\n",
-            ),
-            0,
-        )),
+    let report = json_report(
+        json_usage(json!([
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.8},
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":0.25}
+        ])),
         false,
-    ))
-    .unwrap();
+    );
     assert_eq!(report["outcome"], "complete");
     let rows = report["quota"]["value"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
@@ -198,17 +305,12 @@ fn default_reports_both_groups_without_merging_their_windows() {
 
 #[test]
 fn mixed_malformed_rows_keep_valid_siblings_in_both_formats() {
-    let agy = run(
-        Ok(output(
-            concat!(
-                "Gemini Models\tWeekly Limit Remaining\t25%\tprivate-timestamp\n",
-                "Gemini Models\tFive Hour Limit Remaining\t130%\t2030-01-02T00:00:00Z\n",
-                "private-user@example.invalid\tWeekly Limit Remaining\t25%\t2030-01-02T00:00:00Z\n",
-            ),
-            0,
-        )),
-        true,
-    );
+    let usage = json_usage(json!([
+        {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25,"reset_time":"private-timestamp"},
+        {"id":"gemini-5h","window":"5h","remaining_fraction":1.3},
+        {"id":"private-user@example.invalid","window":"weekly","remaining_fraction":0.25}
+    ]));
+    let agy = run(Ok(output(&usage.to_string(), 0)), true);
     let report = Report::from_providers([
         ProviderReport::missing(Provider::Codex),
         ProviderReport::missing(Provider::Claude),
@@ -240,12 +342,15 @@ fn mixed_malformed_rows_keep_valid_siblings_in_both_formats() {
 
 #[test]
 fn mismatched_duplicates_leave_only_independent_rows() {
-    let report = report(concat!(
-        "Gemini Models\tWeekly Limit Remaining\t25%\t2030-01-02T00:00:00Z\n",
-        "Gemini Models\tWeekly Limit Remaining\t26%\t2030-01-02T00:00:00Z\n",
-        "Gemini Models\tFive Hour Limit Remaining\t50%\t\n",
-        "Claude and GPT models\tWeekly Limit Remaining\t50%\t2030-01-02T00:00:00Z\n",
-    ));
+    let report = json_report(
+        json_usage(json!([
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.25},
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.26},
+            {"id":"gemini-5h","window":"5h","remaining_fraction":0.5},
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":0.5}
+        ])),
+        true,
+    );
     assert_eq!(report["outcome"], "partial");
     let rows = report["quota"]["value"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
@@ -257,19 +362,19 @@ fn mismatched_duplicates_leave_only_independent_rows() {
 #[test]
 fn no_rows_and_unusable_responses_have_distinct_outcomes() {
     for input in [
-        "\n",
-        "Claude and GPT models\tWeekly Limit Remaining\t50%\t2030-01-02T00:00:00Z\n",
+        json!([]),
+        json!([{"id":"3p-weekly","window":"weekly","remaining_fraction":0.5}]),
     ] {
-        let missing = report(input);
+        let missing = json_report(json_usage(input), true);
         assert_eq!(missing["outcome"], "complete");
         assert_eq!(missing["quota"]["reason"], "not_reported");
     }
     for input in [
-        "Gemini Models\tWeekly Limit Remaining\tNaN%",
-        "Gemini Models\tWeekly Limit Remaining",
-        "Quota unavailable: personal-diagnostics",
+        json!([{"id":"gemini-weekly","window":"weekly","remaining_fraction":"NaN"}]),
+        json!([{"id":"gemini-weekly","window":"weekly"}]),
+        json!([{"id":"gemini-weekly","window":"5h","remaining_fraction":0.5}]),
     ] {
-        let failed = report(input);
+        let failed = json_report(json_usage(input), true);
         assert_eq!(failed["outcome"], "unavailable");
         assert_eq!(failed["quota"]["reason"], "invalid_response");
         assert_eq!(failed["probes"][1]["outcome"], "failed");
@@ -283,7 +388,7 @@ fn usage_failure_leaves_version_and_sanitized_failure_evidence() {
         (Ok(output("private-provider-error", 3)), "exit_nonzero"),
     ] {
         let report = serde_json::to_value(run(result, false)).unwrap();
-        assert_eq!(report["version"]["value"], "1.5.20");
+        assert_eq!(report["version"]["value"], "1.5.99");
         assert_eq!(report["outcome"], "unavailable");
         for field in ["authentication", "plan", "quota"] {
             assert_eq!(

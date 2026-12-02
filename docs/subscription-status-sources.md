@@ -132,14 +132,27 @@ signed-out or alternate-credential behaviors were not exercised locally.
 - On 1 December 2026, CLI 1.5.21 returned the same four tab-separated
   group and window rows with exit 0 and empty stderr when the invocation
   used `--disable-slash-commands=false --print /usage`.
+- On 2 December 2026, the installed 1.5.22 listed a standalone `usage`
+  subcommand. `agy usage --json` returned a successful CLI command response
+  with zero model turns and four structured quota buckets. The adapter reads
+  the bucket IDs, windows, remaining fractions, and reset timestamps. Both
+  help commands wrote to stderr. The adapter checks for the standalone
+  subcommand and its JSON flag, replacing the earlier version allowlist
+  and headless prompt route. Older builds without that interface skip quota.
 - The interactive status-line schema supplies a signed-in account field and
   an optional `plan_tier`. A separate local startup probe on 1.5.21 received
   both without a model turn. The adapter uses the account field for sign-in
   and retains only a recognized plan label.
 - Each status check or watch refresh resolves `agy` once and uses that target
-  for the version, usage, and account probes. An offline regression changes
-  the symlink during the version check and verifies that the replacement
-  receives no later commands.
+  for version, help, usage, and account probes as applicable. An offline
+  regression changes the symlink during the version check and verifies that
+  the replacement receives no later commands.
+- Watch pauses the Antigravity probe after an unexpected model session or an
+  unusable quota response. The process deadline bounds local execution.
+  Detecting a model response can only prevent subsequent polls.
+- The 1.5.22 live check returned both groups and both windows in one-shot
+  JSON and displayed both groups in the dashboard. The one-shot status line
+  also reported sign-in and a recognized plan.
 
 [Antigravity quota report](https://antigravity.google/docs/cli/commands/usage) ·
 [Antigravity status-line fields](https://antigravity.google/docs/cli/statusline#available-json-fields) ·
@@ -195,6 +208,6 @@ values and a distinguishable observation time.
 
 Use structured output for Codex, Claude, and Grok Build status. Retain the
 Cursor authentication, plan, and bounded catalog adapters for version 1 JSON.
-Antigravity quota uses a version-scoped text parser. The
-[status contract](subscription-status-contract.md) defines evidence states,
+Antigravity quota requires structured output from the standalone `usage`
+subcommand. The [status contract](subscription-status-contract.md) defines evidence states,
 percentage normalization, and compatibility.
