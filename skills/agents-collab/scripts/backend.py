@@ -817,6 +817,8 @@ CURSOR_PACKET_CONFIG = {
 AGY_END_LABEL = "Agents-Collab-End-Marker: "
 AGY_MARKER_RE = re.compile(r"agy-end-[0-9a-f]{32}")
 AGY_CHECKPOINT_LABEL = "Agents-Collab-Checkpoint "
+# Leave room below the verified 172,309-byte Antigravity 1.5.21 control.
+AGY_MAX_MESSAGE_BYTES = 170_000
 # Maximum frozen bytes between consecutive witnesses inside one section, whatever the line lengths.
 AGY_CHECKPOINT_SPAN = 32 * 1024
 # A verification description that claims to carry a witness. Only these entries are checked.
@@ -1369,13 +1371,17 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     backend.output_path(assignment["spec"]["output_destination"], registered=True)
     message = render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
                                       title, transport_header, instructions)
+    message_bytes = message.encode("utf-8")
+    if agy and len(message_bytes) > AGY_MAX_MESSAGE_BYTES:
+        raise ValueError(f"Antigravity review message is {len(message_bytes)} UTF-8 bytes; "
+                         f"the pre-dispatch limit is {AGY_MAX_MESSAGE_BYTES} bytes")
     terminal = (" A reviewer's terminal final message must itself be the complete review JSON; import that retained message, "
                 "and treat a result file, preview, wait summary or self-report as no terminal evidence."
                 if role == "reviewer" else " Retain the writer's final report and observe actual completion before freezing a review packet.")
     return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, **transport_fields,
             "role": role, "final_output": {"contract": contract, "template": template},
             "requested": requested, **({"effort_resolution": effort} if effort is not None else {}),
-            "message": message, "message_sha256": safe.digest(message.encode("utf-8")),
+            "message": message, "message_sha256": safe.digest(message_bytes),
             "writes": False, "dispatch": "none",
             "limits": "Read-only message construction, not permission, a lease, delivery evidence or a worker-liveness check. "
                       "The host must verify authorized launch state. " + launch + " "
