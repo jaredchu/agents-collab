@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Check the complete Antigravity review message before recording launch intent.
+  Oversized messages leave the frozen record unchanged. The dispatch check still
+  protects existing launch intents.
+
 ## v0.2.0-preview.4 · 2026-12-02
 
 - Add opt-in AI commit attribution with repository and user Git settings.

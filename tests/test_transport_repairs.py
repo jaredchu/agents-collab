@@ -305,6 +305,26 @@ class AntigravityMarkerTests(unittest.TestCase):
                                   boundary_observations='Host dispatch has not occurred')
         return backend.run_bound(self.engine, args, self.state)
 
+    def test_oversized_message_refuses_new_and_recovered_launch_intents(self):
+        self.use('Neutral review', [('large.txt', '€'.encode('utf-8') * 64_000)])
+        assignment = self.prepare('gemini-example', 'inherit')
+        self.state['spec'] = {}
+        self.state['profile'] = {'agents': {'reviewer': assignment['requested']}}
+        self.state['assignments'] = []
+        args = argparse.Namespace(command='assignment', id='review-1', packet=self.packet,
+                                  agent='reviewer', role='reviewer', lead_effort='high',
+                                  output_destination=assignment['spec']['output_destination'])
+        limit_error = r'Antigravity review message is \d+ UTF-8 bytes; the pre-dispatch limit is 170000 bytes'
+        with self.assertRaisesRegex(ValueError, limit_error) as new:
+            backend.run_bound(self.engine, args, self.state)
+        self.state['assignments'] = [assignment]
+        with self.assertRaisesRegex(ValueError, limit_error) as recovery:
+            self.observe_launching('high')
+        self.assertEqual(str(new.exception), str(recovery.exception))
+        self.assertEqual((assignment['state'], assignment['observations']), ('prepared', []))
+        self.engine.mutation.assert_not_called()
+        self.assertNotIn('effort_resolution', self.engine.workflow_data)
+
     def test_recovery_launch_intent_refuses_incompatible_inherited_effort(self):
         assignment = self.prepare('gemini-example-low', 'inherit')
         with self.assertRaisesRegex(ValueError, 'model slug effort conflicts'):
@@ -312,6 +332,13 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.engine.mutation.assert_not_called()
         self.assertNotIn('effort_resolution', self.engine.workflow_data)
         self.assertEqual((assignment['state'], assignment['observations']), ('prepared', []))
+
+    def test_recovery_launch_intent_requires_assignment_in_checked_record(self):
+        self.state['assignments'] = []
+        with self.assertRaisesRegex(ValueError, 'launching requires an assignment in the checked record'):
+            self.observe_launching(None)
+        # A concurrent prepare can make the assignment visible to the engine's later revision read.
+        self.engine.mutation.assert_not_called()
 
     def test_recovery_launch_intent_with_matching_effort_records_and_dispatches_it(self):
         assignment = self.prepare('gemini-example-low', 'inherit')

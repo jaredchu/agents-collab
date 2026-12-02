@@ -817,6 +817,7 @@ CURSOR_PACKET_CONFIG = {
 AGY_END_LABEL = "Agents-Collab-End-Marker: "
 AGY_MARKER_RE = re.compile(r"agy-end-[0-9a-f]{32}")
 AGY_CHECKPOINT_LABEL = "Agents-Collab-Checkpoint "
+AGY_DISPATCH_TITLE = "Agents Collab Antigravity CLI dispatch v1"
 # Leave room below the verified 172,309-byte Antigravity 1.5.21 control.
 AGY_MAX_MESSAGE_BYTES = 170_000
 # Maximum frozen bytes between consecutive witnesses inside one section, whatever the line lengths.
@@ -1294,10 +1295,27 @@ def render_dispatch_message(backend, assignment, packet_id, artifact_id, transpo
         message += AGY_END_LABEL + marker + "\n"
         if any(message.count(echo.split(": ", 1)[1]) != 1 for echo in echoes):
             raise ValueError("position witness collides with frozen context; inspect the packet")
+    if transport == validator.AGY_TRANSPORT:
+        size = len(message.encode("utf-8"))
+        if size > AGY_MAX_MESSAGE_BYTES:
+            raise ValueError(f"Antigravity review message is {size} UTF-8 bytes; "
+                             f"the pre-dispatch limit is {AGY_MAX_MESSAGE_BYTES} bytes. "
+                             "Preserve the frozen packet and report the Antigravity capacity blocker.")
     if transport == validator.CURSOR_TRANSPORT:
         # Cursor trims piped prompts. Preserve the final whitespace of the frozen source.
         message += "\nEnd of frozen collaboration context."
     return message
+
+
+def check_agy_launch(backend, state, assignment, requested, effort):
+    """Check the invocation arguments and full message before a launch intent is recorded."""
+    agy_launch_arguments(requested, effort)
+    packet_id, packet = dispatch_packet(state, assignment)
+    spec = assignment["spec"]
+    artifact_id = packet["artifact"]
+    _, _, instructions = output_contract(spec["role"], spec["id"], packet_id, artifact_id)
+    render_dispatch_message(backend, assignment, packet_id, artifact_id, validator.AGY_TRANSPORT,
+                            AGY_DISPATCH_TITLE, "", instructions)
 
 
 def render_dispatch(backend, args, state, transport, *, prepared_assignment=None, grok_environment=None):
@@ -1336,7 +1354,7 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
         launch = ("Pass task_name exactly as the native task_name and message verbatim to the native tool "
                   "with the requested controls. Transport may expose opaque text; never infer its plaintext.")
     elif agy:
-        title = "Agents Collab Antigravity CLI dispatch v1"
+        title = AGY_DISPATCH_TITLE
         transport_header = ""
         transport_fields = {"argv": agy_launch_arguments(requested, effort)}
         launch = ("Pass the exact message as the content of one agy stream-json user event on stdin, "
@@ -1372,9 +1390,6 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     message = render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
                                       title, transport_header, instructions)
     message_bytes = message.encode("utf-8")
-    if agy and len(message_bytes) > AGY_MAX_MESSAGE_BYTES:
-        raise ValueError(f"Antigravity review message is {len(message_bytes)} UTF-8 bytes; "
-                         f"the pre-dispatch limit is {AGY_MAX_MESSAGE_BYTES} bytes")
     terminal = (" A reviewer's terminal final message must itself be the complete review JSON; import that retained message, "
                 "and treat a result file, preview, wait summary or self-report as no terminal evidence."
                 if role == "reviewer" else " Retain the writer's final report and observe actual completion before freezing a review packet.")
@@ -1702,13 +1717,13 @@ def run_bound(backend, args, state, plan=None):
         requested = assignment_request(state, args.agent, args.role)
         effort = resolve_assignment_effort(backend, state, requested, args.role, args.packet,
                                            lead_effort=args.lead_effort, new_intent=True)
-        if requested.get("transport") == validator.AGY_TRANSPORT:
-            agy_launch_arguments(requested, effort)
-        if effort is not None:
-            backend.workflow_data["effort_resolution"] = effort
         value = {"id": args.id, "packet": args.packet, "agent": args.agent, "role": args.role,
                  "editable_scope": state["spec"]["editable_scope"] if args.role == "writer" else [],
                  "output_destination": str(backend.output_path(args.output_destination))}
+        if requested.get("transport") == validator.AGY_TRANSPORT:
+            check_agy_launch(backend, state, {"spec": value}, requested, effort)
+        if effort is not None:
+            backend.workflow_data["effort_resolution"] = effort
         prepared = backend.mutation("assignment", "prepare", value)
         intent = backend.mutation("assignment", "observe", receipt(args, state, launching=True, effort=effort))
         result = {"prepared": prepared, "launch_intent": intent, "dispatch": "Host may now dispatch the authorized assignment"}
@@ -1728,14 +1743,14 @@ def run_bound(backend, args, state, plan=None):
         check_observation(args)
         effort = None
         assignment = next((a for a in state["assignments"] if a["spec"]["id"] == args.assignment), None)
+        if args.state == "launching" and assignment is None:
+            raise ValueError("launching requires an assignment in the checked record; inspect show before proceeding")
         if assignment is not None and args.state in {"launching", "running", "completed"}:
             effort = assignment_effort(backend, state, assignment, lead_effort=args.lead_effort,
                                        new_intent=args.state == "launching")
             requested = assignment.get("requested") or {}
             if args.state == "launching" and requested.get("transport") == validator.AGY_TRANSPORT:
-                # Same check as assignment and agy-dispatch: refuse an incompatible launch before
-                # recording intent or effort, so a still-prepared assignment stays prepared.
-                agy_launch_arguments(requested, effort)
+                check_agy_launch(backend, state, assignment, requested, effort)
             if effort is not None:
                 if args.state != "launching" and args.interface_effort != effort["resolved"]:
                     raise ValueError(f"{effort['requested']} reasoning resolved to {effort['resolved']}; record the accepted level with --interface-effort or reconcile the invocation")

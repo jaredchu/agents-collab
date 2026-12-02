@@ -45,6 +45,12 @@ adds optional AI commit attribution, early Grok Build startup validation, and
 a 170,000-byte limit on rendered Antigravity review messages. It pairs the
 updated skill ZIP with CLI v0.1.3 for macOS arm64.
 
+The unreleased skill checks Antigravity message size before recording launch
+intent and checks it again at dispatch. Recovery requires an assignment in the
+snapshot used for preflight. An oversized message leaves the frozen record
+unchanged. A matched Neon and Carbon control found the same cutoff in Antigravity
+generation metadata. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#antigravity-1521-input-truncation)
+
 ### v0.2.0-preview.3 experimental prerelease
 
 The [v0.2.0-preview.3 experimental prerelease](releases/v0.2.0-preview.3.md)
