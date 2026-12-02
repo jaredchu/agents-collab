@@ -174,6 +174,10 @@ Do not describe prompt-only source-write restrictions as a sandbox.
 Use this transport for a read-only review of the supplied packet. The reviewer
 does not need a checkout. The CLI can run under an existing Antigravity login.
 
+Before `start` fixes the reviewer slots, estimate the message size from the
+expected full source files, instructions, and framing. If the message is likely
+to exceed 170,000 UTF-8 bytes, choose an authorized transport with room for it.
+
 1. **Require CLI records first.** An Antigravity review needs the enabled CLI
    backend's `agy-dispatch` renderer and `import-review` witness gate. There is
    no manual Antigravity path. When `backend.py status` reports `mode: manual`
@@ -203,14 +207,18 @@ does not need a checkout. The CLI can run under an existing Antigravity login.
    isolation. Use an empty private working directory. Do not use resume, remote, permission
    bypass or automatic model selection.
 
-   Capacity preflight: `agy-dispatch` refuses a rendered message above 170,000
-   UTF-8 bytes and reports the measured size and limit. It counts the full
-   message, including instructions, witnesses, and end marker. The conservative
-   limit leaves space below a verified Antigravity 1.5.21 control. It does not
-   establish capacity for every configuration. Before launch, also confirm
-   the selected model has room for its reply. If capacity is uncertain or the
-   renderer refuses the message, record the assignment as blocked before
-   starting a worker. Preserve the complete frozen packet and the refusal.
+   `assignment` and `observe --state launching` check the full rendered message
+   before recording launch intent. The 170,000 UTF-8 byte limit includes the
+   instructions, witnesses, and end marker. An oversized message leaves a new
+   assignment unregistered or an existing prepared assignment unchanged.
+   `agy-dispatch` checks the same limit for recorded intents, including those
+   created with older helpers. A refusal reports the measured size and limit.
+   Preserve the frozen packet and report the review as blocked. For an already
+   recorded intent, verify that no worker started and record the blocked launch.
+   The limit leaves space below a verified Antigravity 1.5.21 control. Capacity
+   can vary by configuration. Before launching, also confirm room for the reply.
+   For a fixed required Antigravity slot that cannot launch, keep the frozen
+   packet and record the capacity blocker on the task.
 4. Encode the exact renderer message as the `content` value
    below. Send one UTF-8 JSON line to stdin and close it. This keeps the packet
    out of the command-line arguments and avoids argument length limits.

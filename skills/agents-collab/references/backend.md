@@ -748,6 +748,12 @@ For an ordinary `antigravity-cli` reviewer, `agy-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array with the
 requested model, compatible effort and packet-only launch controls. The host
 uses a fresh `agy` process and passes the exact message as one stdin user event.
+`assignment` and `observe --state launching` apply the renderer's 170,000 UTF-8
+byte limit to the complete message before they record launch intent. On a size
+refusal, a new assignment remains unregistered, and a prepared assignment keeps
+its state and observations. Recovery requires the assignment to appear in the
+record snapshot used for preflight. If it is missing, inspect `show` before
+proceeding.
 Follow the [Antigravity review procedure](review-protocol.md#fresh-antigravity-cli-review)
 to check the model, terminal response and private output path. The renderer
 does not launch a process. CLI 0.1.2 or newer is required for an Antigravity profile.

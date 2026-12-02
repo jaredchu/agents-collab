@@ -740,3 +740,11 @@ version, model profile, and type of input. The exact internal limit and other
 configurations remain unverified. The source renderer enforces a provisional
 170,000-byte limit on the complete Antigravity review message. The end marker
 and import checks still apply. [Headless stream protocol](https://antigravity.google/docs/cli/headless/)
+
+A follow-up replay changed only the requested model to Gemini 4 Carbon High
+for the same 200,000-byte input. The saved user steps for both Neon and Carbon
+contained the complete input. In each run, the local generation metadata held
+the same 191,985-byte matching prefix followed by a truncation notice. Both
+runs exited zero and reported `SUCCESS`. This places the observed loss after
+input ingestion in the Antigravity path on both tested model profiles. The
+provider request and the component that applied truncation remain unverified.
