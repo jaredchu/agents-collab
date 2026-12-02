@@ -237,8 +237,10 @@ fn executable_combines_four_providers_and_renders_shared_evidence() {
         "agy",
         r#"
         case "$*" in
-            --version) printf '1.5.20\n' ;;
-            '--disable-slash-commands=false --print /usage') /bin/sleep 60 ;;
+            --version) printf '1.5.22\n' ;;
+            --help) printf 'Available subcommands:\n  usage   Show account quota usage\n' >&2 ;;
+            'usage --help') printf 'Usage: agy usage [flags]\n\nFlags:\n  --json   Output JSON\n' >&2 ;;
+            'usage --json') /bin/sleep 60 ;;
             *) exit 99 ;;
         esac
     "#,
@@ -303,7 +305,7 @@ fn executable_combines_four_providers_and_renders_shared_evidence() {
     assert_eq!(claude["quota"]["state"], "unsupported");
     assert_eq!(grok["executable"]["value"], false);
     assert_eq!(grok["authentication"]["reason"], "executable_missing");
-    assert_eq!(agy["version"]["value"], "1.5.20");
+    assert_eq!(agy["version"]["value"], "1.5.22");
     assert_eq!(agy["quota"]["reason"], "timeout");
     let report: Report = serde_json::from_value(data.clone()).unwrap();
     assert_eq!(human.stdout, report.human().into_bytes());
@@ -400,7 +402,7 @@ fn cursor_subcommands_use_the_target_that_passed_the_version_check() {
 }
 
 #[test]
-fn antigravity_quota_and_account_use_the_target_that_passed_the_version_check() {
+fn antigravity_help_quota_and_account_use_the_resolved_target() {
     let fixture = CliFixture::new();
     fixture.executable(
         "unverified-agy",
@@ -412,9 +414,14 @@ fn antigravity_quota_and_account_use_the_target_that_passed_the_version_check() 
         case "$*" in
             --version)
                 /bin/ln -sfn unverified-agy "$HOME/agy" || exit 99
-                printf '1.5.21\n' ;;
-            '--disable-slash-commands=false --print /usage')
-                printf 'Gemini Models\tWeekly Limit Remaining\t83%%\t2030-01-02T18:00:00Z\n' ;;
+                printf '1.5.22\n' ;;
+            --help)
+                printf 'Available subcommands:\n  usage   Show account quota usage\n' >&2 ;;
+            'usage --help')
+                printf 'Usage: agy usage [flags]\n\nFlags:\n  --json   Output JSON\n' >&2 ;;
+            'usage --json')
+                IFS= read -r sent_prompt && exit 99
+                printf '%s\n' '{"status":"SUCCESS","num_turns":0,"command":{"name":"usage","data":{"groups":[{"buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.83,"reset_time":"2030-01-02T18:00:00Z"}]}]}}}' ;;
             '--settings '*)
                 [ -t 0 ] && [ -t 1 ] || exit 99
                 printf '%s\n' '{"product":"antigravity","email":"fixture@example.invalid","plan_tier":"Pro"}' |
@@ -443,8 +450,12 @@ fn antigravity_quota_and_account_use_the_target_that_passed_the_version_check() 
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     let antigravity = &report["data"]["providers"][3];
     assert_eq!(antigravity["provider"], "antigravity");
-    assert_eq!(antigravity["version"]["value"], "1.5.21");
+    assert_eq!(antigravity["version"]["value"], "1.5.22");
     assert_eq!(antigravity["quota"]["state"], "observed");
+    assert_eq!(
+        antigravity["quota"]["value"][0]["percentage"]["value"],
+        83.0
+    );
     assert_eq!(
         antigravity["authentication"]["value"]["status"],
         "signed_in"

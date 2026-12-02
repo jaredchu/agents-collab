@@ -154,6 +154,7 @@ pub enum Reason {
     ExitNonzero,
     ProtocolError,
     InvalidResponse,
+    UnexpectedModelActivity,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
