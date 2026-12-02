@@ -64,6 +64,12 @@ and displayed them in status and watch. The collector validates the event,
 session, and account. It records the stream's version when available.
 [Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
 
+The unreleased CLI handles rejected Claude delegation events that omit
+top-level utilization. An offline regression and a live blocked request on
+Claude Code 2.1.334 verified that status and watch report 0% remaining for
+the affected shared window when a valid reset is supplied.
+[Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
+
 The [CLI checks workflow](cli.md#github-actions) uses the macOS arm64 regression
 gate for the Rust suite and Python integration tests, including subscription
 status and watch. It runs on pull requests, pushes to `main`, and manual

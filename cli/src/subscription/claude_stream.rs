@@ -72,14 +72,24 @@ impl Stream {
                 let info = &event["rate_limit_info"];
                 for window in [Window::FiveHour, Window::SevenDay] {
                     let name = window.name();
-                    let unified =
-                        Sample::from_utilization(window, &info["unifiedWindows"][name], now);
+                    let unified = &info["unifiedWindows"][name];
                     let recognized_single = info["rateLimitType"].as_str() == Some(name);
-                    let sample = unified.or_else(|| {
-                        recognized_single
-                            .then(|| Sample::from_utilization(window, info, now))
-                            .flatten()
-                    });
+                    let sample = if recognized_single && info["status"].as_str() == Some("rejected")
+                    {
+                        // A rejected event can omit utilization. Use the reset for its window.
+                        let reset = if info["resetsAt"].is_null() {
+                            unified
+                        } else {
+                            info
+                        };
+                        Sample::from_rejection(window, reset, now)
+                    } else {
+                        Sample::from_utilization(window, unified, now).or_else(|| {
+                            recognized_single
+                                .then(|| Sample::from_utilization(window, info, now))
+                                .flatten()
+                        })
+                    };
                     if let Some(sample) = sample {
                         merge_sample(&mut self.samples, window, sample);
                     }
@@ -239,6 +249,49 @@ mod tests {
             stream.samples.keys().copied().collect::<Vec<_>>(),
             vec![Window::SevenDay]
         );
+    }
+
+    #[test]
+    fn a_rejection_needs_a_known_window_and_a_valid_reset() {
+        let now = storage::now_since_epoch();
+        let future = now.as_secs() + 120;
+        for (session, info, expected) in [
+            (
+                "s",
+                serde_json::json!({"status":"rejected", "rateLimitType":"seven_day",
+                                  "unifiedWindows":{"seven_day":{"resetsAt":future}}}),
+                Some(Window::SevenDay),
+            ),
+            (
+                "s",
+                serde_json::json!({"status":"rejected", "rateLimitType":"overage", "resetsAt":future}),
+                None,
+            ),
+            (
+                "s",
+                serde_json::json!({"status":"rejected", "rateLimitType":"five_hour", "resetsAt":now.as_secs()}),
+                None,
+            ),
+            (
+                "s",
+                serde_json::json!({"status":"rejected", "rateLimitType":"five_hour"}),
+                None,
+            ),
+            (
+                "other",
+                serde_json::json!({"status":"rejected", "rateLimitType":"five_hour", "resetsAt":future}),
+                None,
+            ),
+        ] {
+            let mut stream = Stream::default();
+            stream.observe(serde_json::from_str(INIT).unwrap(), INIT.as_bytes(), now);
+            stream.observe(
+                serde_json::json!({"type":"rate_limit_event", "session_id":session, "rate_limit_info":info}),
+                b"",
+                now,
+            );
+            assert!(stream.samples.keys().copied().eq(expected));
+        }
     }
 
     #[test]

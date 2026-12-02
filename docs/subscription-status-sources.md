@@ -203,6 +203,16 @@ both windows and forwarded the terminal result byte-for-byte. The previous
 CLI build could read the resulting snapshot. The account and session checks
 also passed their offline regression tests.
 
+An offline rejection fixture reproduced a stale near-limit quota reading
+when Claude's rejected event lacked utilization. The updated collector
+reports 0% remaining for the rejected shared window when the event supplies
+a valid future reset. The other window retains its own reported quota.
+On 3 December 2026, a blocked Claude Code 2.1.334 request emitted a
+same-session rejection for `five_hour` with a reset. Top-level utilization
+was absent, and the nested five-hour utilization was above 1.0. A live
+capture through the updated collector displayed 0% in status and watch.
+[Claude rate-limit event](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo)
+
 **Cursor.** Public CLI and API documentation reviewed for this follow-up
 yielded no supported programmatic source for an individual's subscription
 quota. Keep the quota manual through the editor or the dashboard for the
