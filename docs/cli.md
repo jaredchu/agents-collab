@@ -422,7 +422,9 @@ A credential or provider override suppresses the bound
 quota, even if the auth status command reports that account.
 
 The collector accepts the aggregate five-hour and seven-day windows when
-their utilization and reset times validate. It uses the session ID and the
+their utilization and reset times validate. A rejected event with a recognized
+shared window and a valid future reset records 0% remaining for that window,
+even when utilization is absent. It uses the session ID and the
 host's account context to attribute events. The first initialization's version
 is optional diagnostic metadata. `unifiedWindows` is an experimental extension
 of the [rate-limit event](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo)

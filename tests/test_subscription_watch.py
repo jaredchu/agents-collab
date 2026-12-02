@@ -547,6 +547,52 @@ esac
         self.assertEqual({row["window"]: row["percentage"]["value"] for row in report["quota"]["value"]},
                          {"five_hour": 50, "seven_day": 100})
 
+    def test_claude_rejection_updates_the_matching_quota_without_utilization(self):
+        self.executable("claude", r'''
+case "$*" in
+    --version) printf '2.1.334 (Claude Code)\n' ;;
+    'auth status --json')
+        printf '%s\n' '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max","email":"fixture@example.invalid","orgId":"fixture"}' ;;
+    *) exit 99 ;;
+esac
+''')
+        binary = str(Path(BINARY).resolve())
+        snapshot = self.root / "limit.json"
+        option = ["--claude-quota-snapshot", str(snapshot)]
+        collect = [binary, "subscription", "claude-stream", *option]
+        reset = int(time.time()) + 1200
+        boot = {"type": "system", "subtype": "init", "session_id": "fixture"}
+        rate = {"type": "rate_limit_event", "session_id": "fixture", "rate_limit_info": {
+            "unifiedWindows": {
+                "five_hour": {"utilization": 0.99, "resetsAt": reset},
+                "seven_day": {"utilization": 0.32, "resetsAt": reset},
+            }
+        }}
+        terminal = b'{"type":"result","session_id":"fixture","is_error":true,"result":"limit"}\n'
+
+        def capture(info):
+            stream = b"".join(json.dumps(event).encode() + b"\n"
+                              for event in (boot, dict(rate, rate_limit_info=info))) + terminal
+            result = subprocess.run(collect, input=stream, env=self.env, capture_output=True,
+                                    check=True, timeout=6)
+            self.assertEqual((result.stdout, result.stderr), (terminal, b""))
+
+        capture(rate["rate_limit_info"])
+        capture(dict(rate["rate_limit_info"], status="rejected",
+                     rateLimitType="five_hour", resetsAt=reset))
+        report = json.loads(subprocess.check_output([binary, "subscription", "status", "--json", *option],
+                                                    env=self.env, timeout=6))
+        quota = next(row["quota"] for row in report["data"]["providers"] if row["provider"] == "claude")
+        self.assertEqual({row["window"]: row["percentage"]["value"] for row in quota["value"]},
+                         {"five_hour": 0, "seven_day": 68})
+
+        dashboard = Terminal(self, self.watch(*option), self.env, columns=150)
+        dashboard.wait_for(lambda frame: b"Last refresh" in frame)
+        self.assertTrue(any(re.search(rb"Claude subscription / 5-hour\s+0% remaining", row)
+                            for row in dashboard.rows()))
+        os.write(dashboard.master, b"q")
+        self.assert_restored(dashboard)
+
     def test_claude_collector_requires_a_matching_initialization(self):
         binary = str(Path(BINARY).resolve())
         snapshot = self.root / "unverified.json"

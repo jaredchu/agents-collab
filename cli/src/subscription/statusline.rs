@@ -71,7 +71,20 @@ impl Sample {
         if !(0.0..=1.0).contains(&fraction) {
             return None;
         }
-        let sample = Self::new(fraction * 100.0, value["resetsAt"].as_i64()?, now);
+        Self::from_stream_percentage(window, fraction * 100.0, value, now)
+    }
+
+    pub(super) fn from_rejection(window: Window, value: &Value, now: Duration) -> Option<Self> {
+        Self::from_stream_percentage(window, 100.0, value, now)
+    }
+
+    fn from_stream_percentage(
+        window: Window,
+        used_percentage: f64,
+        value: &Value,
+        now: Duration,
+    ) -> Option<Self> {
+        let sample = Self::new(used_percentage, value["resetsAt"].as_i64()?, now);
         sample.row(window, now.as_secs(), STREAM_SOURCE)?;
         Some(sample)
     }
