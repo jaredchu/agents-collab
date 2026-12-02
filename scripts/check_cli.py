@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local regression gate for the Rust CLI and the Python suite (no CI).
+"""Regression gate for the Rust CLI and the Python suite.
 
 Builds an immutable `git archive` snapshot of one clean, pinned commit inside a
 new caller-selected scratch directory, then runs cargo fmt --check, a locked

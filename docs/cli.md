@@ -104,12 +104,20 @@ also invokes the unchanged Python profile validator for compatibility cases.
 These tests establish offline structural behavior, not real review quality,
 provider access, effort attestation, faster coordination or token savings.
 
+### GitHub Actions
+
+The [CLI checks workflow](../.github/workflows/check-cli.yml) runs on pull
+requests, pushes to `main`, and manual dispatch. It installs Rust 1.99.1 and
+Python 3.12 on a macOS arm64 runner, fetches locked Cargo dependencies, and
+runs the regression gate below. The gate runs the full Rust suite and the
+Python suite against the freshly built CLI, including the subscription
+status, quota capture, and terminal dashboard regressions.
+
 ### Local regression gate
 
 `scripts/check_cli.py` (Python 3.9+, standard library) runs all of the above
 plus the full Python suite against the freshly built binary, from one pinned
-commit. It is a maintained local check, not CI and not a release. Only macOS
-arm64 with scratch on local APFS is supported; anything else is refused.
+commit. The script requires macOS arm64 and scratch on local APFS.
 
 Cargo runs offline. Fetch the locked public crates once beforehand, into a cache
 you select (setting `CARGO_HOME` per command changes no global configuration):
