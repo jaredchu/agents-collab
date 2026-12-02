@@ -10,7 +10,7 @@ The binary leaves provider authentication and model dispatch to their hosts.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.3 downloads](releases/v0.2.0-preview.3.md#downloads)
+[v0.2.0-preview.4 downloads](releases/v0.2.0-preview.4.md#downloads)
 include CLI v0.1.3 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 

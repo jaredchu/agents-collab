@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0-preview.4 · 2026-12-02
+
+- Add opt-in AI commit attribution with repository and user Git settings.
+- Check the first event from a prepared Grok Build reviewer so the host can
+  interrupt a rejected startup, retain evidence, and retry the same assignment.
+- Refuse Antigravity review messages above 170,000 UTF-8 bytes before dispatch.
+  Position witnesses and final import validation still apply.
+- Ship the skill ZIP alongside the existing optional macOS arm64 CLI v0.1.3.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.4.md)
+
 ## v0.2.0-preview.3 · 2026-12-01
 
 - Add `subscription status` and a live `subscription watch` dashboard for

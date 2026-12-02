@@ -310,10 +310,10 @@ class Website(unittest.TestCase):
             REPO_URL,
             LICENSE_URL,
             REPO_URL + "/releases/tag/v0.1.1",
-            REPO_URL + "/releases/tag/v0.2.0-preview.3",
+            REPO_URL + "/releases/tag/v0.2.0-preview.4",
             REPO_URL + "/blob/v0.1.1/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",
-            REPO_URL + "/blob/v0.2.0-preview.3/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",
-            REPO_URL + "/blob/v0.2.0-preview.3/docs/cli.md#subscription-status",
+            REPO_URL + "/blob/v0.2.0-preview.4/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",
+            REPO_URL + "/blob/v0.2.0-preview.4/docs/cli.md#subscription-status",
         }
         for rel in PAGES:
             with self.subTest(page=rel):

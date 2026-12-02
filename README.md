@@ -13,11 +13,11 @@ Grok through Grok Build can review.
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
-> [v0.2.0-preview.3](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.3)
-> adds a live subscription dashboard, named writer recipes, and Grok Build
-> review support. It pairs the skill ZIP with CLI v0.1.3 for macOS arm64 and
-> SHA-256 checksums.
-> [Release notes and downloads](docs/releases/v0.2.0-preview.3.md) ·
+> [v0.2.0-preview.4](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.4)
+> adds opt-in AI commit attribution, early Grok Build startup validation,
+> and an Antigravity message-size guard. The skill ZIP is available with the
+> optional CLI v0.1.3 archive for macOS arm64 and SHA-256 checksums.
+> [Release notes and downloads](docs/releases/v0.2.0-preview.4.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 
