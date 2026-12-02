@@ -717,3 +717,26 @@ The guide now requires an enabled backend whose capability probe lists
 `antigravity-cli`.
 [Antigravity profile setup](guide.md#add-an-antigravity-reviewer) ·
 [Cursor profile setup](guide.md#add-a-cursor-reviewer)
+
+### Antigravity 1.5.21 input truncation
+
+On December 2, 2026, three fresh Antigravity CLI 1.5.21 sessions sent one
+synthetic ASCII message each through stream JSON. Each requested Gemini 4 Neon
+at High with the strict review settings and the same 15-marker design. The
+host compared the submitted bytes against the user message in each local
+session record. All three processes exited zero and reported `SUCCESS`.
+
+| Submitted prompt bytes | Matching prefix in the stored user message | Markers returned |
+| ---: | ---: | ---: |
+| 172,309 | 172,309 (complete) | 15/15 |
+| 200,000 | 191,985 | 15/15 |
+| 456,827 | 191,985 | 7/15 |
+
+Both larger session records contained an explicit truncation notice after the
+matching prefix. In the 200,000-byte case, all markers fell before the cutoff,
+so their successful return missed the lost tail. The local record shows the
+truncation without relying on the response. These observations cover one CLI
+version, model profile, and type of input. The exact internal limit and other
+configurations remain unverified. The source renderer enforces a provisional
+170,000-byte limit on the complete Antigravity review message. The end marker
+and import checks still apply. [Headless stream protocol](https://antigravity.google/docs/cli/headless/)

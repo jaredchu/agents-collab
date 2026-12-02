@@ -203,11 +203,14 @@ does not need a checkout. The CLI can run under an existing Antigravity login.
    isolation. Use an empty private working directory. Do not use resume, remote, permission
    bypass or automatic model selection.
 
-   Capacity preflight: before launch, confirm the whole message fits the
-   selected model's usable input capacity with room for the reply. If it
-   might not, block the assignment and narrow the task or packet; never
-   trim, summarize or split frozen content. agy 1.5.20 dropped part of an
-   oversized prompt and still reported success.
+   Capacity preflight: `agy-dispatch` refuses a rendered message above 170,000
+   UTF-8 bytes and reports the measured size and limit. It counts the full
+   message, including instructions, witnesses, and end marker. The conservative
+   limit leaves space below a verified Antigravity 1.5.21 control. It does not
+   establish capacity for every configuration. Before launch, also confirm
+   the selected model has room for its reply. If capacity is uncertain or the
+   renderer refuses the message, record the assignment as blocked before
+   starting a worker. Preserve the complete frozen packet and the refusal.
 4. Encode the exact renderer message as the `content` value
    below. Send one UTF-8 JSON line to stdin and close it. This keeps the packet
    out of the command-line arguments and avoids argument length limits.

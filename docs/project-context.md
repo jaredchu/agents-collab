@@ -184,6 +184,9 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   [startup check](plans/grok-build-migration.md#fresh-home-for-each-attempt)
   lets the host reject that condition on the first event. An offline integration
   test verified early interruption, evidence retention, and a clean retry import.
+- [ ] Include the Antigravity size guard in the next tagged preview. The
+  renderer refuses messages above 170,000 UTF-8 bytes, with headroom below
+  the intact [1.5.21 control](verification-history.md#antigravity-1521-input-truncation).
 - [ ] Review wording for [subscription-status scope](tickets/clarify-subscription-status-capabilities.md),
   backend and isolation, and implicit activation.
 - [ ] Reconcile current source and prior exploratory exposure before freezing

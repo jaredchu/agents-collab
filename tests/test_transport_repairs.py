@@ -122,6 +122,29 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.assertEqual(settings['toolPermission'], 'strict')
         self.assertIn('read_file(*)', settings['permissions']['deny'])
 
+    def test_dispatch_enforces_full_message_byte_limit(self):
+        limit = 170_000
+        sample_bytes = 166_000
+
+        def use_source(character, size):
+            encoded_character = character.encode('utf-8')
+            count, remainder = divmod(size, len(encoded_character))
+            self.use('Neutral review', [('source.txt', encoded_character * count + b'x' * remainder)])
+
+        for character in ('x', '€'):
+            with self.subTest(character=character):
+                use_source(character, sample_bytes)
+                with mock.patch.object(backend, 'AGY_MAX_MESSAGE_BYTES', 200_000):
+                    overhead = len(self.dispatch()['message'].encode('utf-8')) - sample_bytes
+                use_source(character, limit - overhead)
+                message = self.dispatch()['message']
+                self.assertEqual(len(message.encode('utf-8')), limit)
+                self.assertTrue(self.visible_echoes(message)[-1].startswith('End marker: '))
+                use_source(character, limit - overhead + 1)
+                with self.assertRaisesRegex(ValueError, '170001 UTF-8 bytes.*170000 bytes'):
+                    self.dispatch()
+                self.engine.mutation.assert_not_called()
+
     def test_checkpoints_sit_beside_their_content_and_strip_to_exact_context(self):
         message = self.dispatch()['message']
         start = message.index('# Frozen collaboration context')
@@ -255,9 +278,11 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.engine.mutation.assert_not_called()
 
     def test_other_transports_keep_existing_import_and_message(self):
+        self.use('Neutral review', [('large.txt', b'x' * 200_000)])
         self.state['assignments'][0]['requested']['transport'] = 'claude-cli'
         message = backend.render_dispatch(self.engine, argparse.Namespace(assignment='review-1'),
                                           self.state, 'claude-cli')['message']
+        self.assertGreater(len(message.encode('utf-8')), backend.AGY_MAX_MESSAGE_BYTES)
         self.assertNotIn(backend.AGY_END_LABEL, message)
         self.assertNotIn(backend.AGY_CHECKPOINT_LABEL, message)
         self.assertTrue(self.import_review(b'{"assignment":"review-1"}')['valid_review'])
