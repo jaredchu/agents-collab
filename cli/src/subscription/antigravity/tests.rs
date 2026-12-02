@@ -30,15 +30,15 @@ impl ProbeRunner for Fixture {
         match args {
             ["--version"] => self.version.take().unwrap(),
             ["--help"] => {
-                assert!(self.version.is_none());
+                assert!(self.version.is_some());
                 self.help.take().unwrap()
             }
             ["usage", "--help"] => {
-                assert!(self.version.is_none() && self.help.is_none());
+                assert!(self.version.is_some() && self.help.is_none());
                 self.usage_help.take().unwrap()
             }
             ["usage", "--json"] => {
-                assert!(self.version.is_none() && self.help.is_none() && self.usage_help.is_none());
+                assert!(self.version.is_some() && self.help.is_none() && self.usage_help.is_none());
                 self.usage.take().unwrap()
             }
             _ => panic!("unexpected command"),
@@ -55,7 +55,7 @@ impl ProbeRunner for Fixture {
 
     fn agy_account(&mut self, executable: &Path) -> Result<Option<AgyAccount>, Reason> {
         assert_eq!(executable, fixture_executable());
-        assert!(self.version.is_none() && self.usage.is_none());
+        assert!(self.version.is_some() && self.usage.is_none());
         self.account.take().expect("unexpected account probe")
     }
 }
@@ -124,8 +124,6 @@ fn usage_is_skipped_without_advertised_subcommand_and_json_support() {
                 0,
             ))),
         ),
-        (Ok(output("unexpected version", 0)), None, None),
-        (Err(Reason::Timeout), None, None),
     ] {
         let mut fixture = Fixture {
             version: Some(version),
@@ -151,6 +149,26 @@ fn json_usage(buckets: Value) -> Value {
 
 fn json_report(usage: Value, gemini_only: bool) -> Value {
     serde_json::to_value(run(Ok(output(&usage.to_string(), 0)), gemini_only)).unwrap()
+}
+
+#[test]
+fn advertised_json_usage_works_with_unavailable_version() {
+    let usage = json_usage(json!([
+        {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.75}
+    ]))
+    .to_string();
+    for (version, reason) in [
+        (Ok(output("unexpected version", 0)), "invalid_response"),
+        (Ok(output("", 1)), "exit_nonzero"),
+        (Err(Reason::Timeout), "timeout"),
+    ] {
+        let mut fixture = capable_fixture(Ok(output(&usage, 0)));
+        fixture.version = Some(version);
+        let report = serde_json::to_value(probe(&mut fixture, false)).unwrap();
+        assert_eq!(report["version"]["reason"], reason);
+        assert_eq!(report["outcome"], "complete");
+        assert_eq!(report["quota"]["value"][0]["percentage"]["value"], 75.0);
+    }
 }
 
 #[test]

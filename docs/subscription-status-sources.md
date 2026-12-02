@@ -144,9 +144,12 @@ signed-out or alternate-credential behaviors were not exercised locally.
   both without a model turn. The adapter uses the account field for sign-in
   and retains only a recognized plan label.
 - Each status check or watch refresh resolves `agy` once and uses that target
-  for version, help, usage, and account probes as applicable. An offline
-  regression changes the symlink during the version check and verifies that
-  the replacement receives no later commands.
+  for help, usage, account, and version probes as applicable. The version
+  lookup runs last and can fail independently. An offline regression changes
+  the symlink during the first help check and verifies that the replacement
+  receives no later commands. Offline checks also verify that quota survives
+  an invalid version response and that an unavailable version does not
+  prevent the watch pause after unexpected model activity.
 - Watch pauses the Antigravity probe after an unexpected model session or an
   unusable quota response. The process deadline bounds local execution.
   Detecting a model response can only prevent subsequent polls.
@@ -187,6 +190,18 @@ collector saved an account-bound snapshot and forwarded the terminal
 envelope byte-for-byte. The exact result imported via the existing
 backend. The collector's unfinished-turn and mismatched-session guards
 were checked with replay fixtures. [Opt-in delegation capture](cli.md#experimental-capture-from-a-claude-delegation)
+
+On 3 December 2026, Claude Code 2.1.334 emitted both aggregate windows in the
+same format. The existing collector preserved the terminal result and skipped
+the quota write because it required 2.1.332. The updated collector validated
+both windows, refreshed the configured account-bound snapshot from a live
+stream, and displayed both windows in `subscription status` and
+`subscription watch`.
+
+A replay with the version removed from the initialization still captured
+both windows and forwarded the terminal result byte-for-byte. The previous
+CLI build could read the resulting snapshot. The account and session checks
+also passed their offline regression tests.
 
 **Cursor.** Public CLI and API documentation reviewed for this follow-up
 yielded no supported programmatic source for an individual's subscription

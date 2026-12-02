@@ -1,10 +1,11 @@
 //! Opt-in quota capture from a normal Claude Code print-mode stream.
 
 use super::{
-    claude,
+    Surface, claude,
     runner::SystemRunner,
     snapshot_file::SnapshotFile,
     statusline::{self, Sample, Window, merge_sample},
+    valid_version_token,
 };
 use crate::storage;
 use serde_json::Value;
@@ -15,14 +16,13 @@ use std::{
     time::Duration,
 };
 
-const VERIFIED_VERSION: &str = "2.1.332";
 const MAX_EVENT: u64 = 16 * 1024 * 1024;
 
 #[derive(Default)]
 struct Stream {
     session: Option<String>,
     session_conflict: bool,
-    capture_blocked: bool,
+    version: Option<String>,
     samples: BTreeMap<Window, Sample>,
     result: Option<Vec<u8>>,
     invalid_event: bool,
@@ -56,16 +56,16 @@ impl Stream {
                         .is_some_and(|id| Some(id) != accepted)
                 {
                     self.session_conflict = true;
-                    self.capture_blocked = true;
-                } else {
+                } else if self.session.is_none() {
                     self.session = accepted.map(str::to_owned);
-                }
-                if event["claude_code_version"].as_str() != Some(VERIFIED_VERSION) {
-                    self.capture_blocked = true;
+                    self.version = event["claude_code_version"]
+                        .as_str()
+                        .filter(|version| valid_version_token(Surface::ClaudeVersion, version))
+                        .map(str::to_owned);
                 }
             }
             Some("rate_limit_event")
-                if !self.capture_blocked
+                if !self.session_conflict
                     && self.session.is_some()
                     && session == self.session.as_deref() =>
             {
@@ -88,7 +88,6 @@ impl Stream {
             Some("result") => {
                 if self.session.is_none() || session != self.session.as_deref() {
                     self.session_conflict = true;
-                    self.capture_blocked = true;
                     self.result = None;
                     return;
                 }
@@ -117,19 +116,16 @@ pub fn collect(
         output.flush()?;
     }
 
-    if !stream.capture_blocked && !stream.invalid_event && !stream.samples.is_empty() {
+    if !stream.session_conflict && !stream.invalid_event && !stream.samples.is_empty() {
         match before {
             Some(account)
                 if claude::subscription_account(&mut SystemRunner::new()).as_ref()
                     == Some(&account) =>
             {
                 if let Err(error) = snapshot.and_then(|file| {
-                    statusline::capture_delegation(
-                        &file,
-                        &account,
-                        VERIFIED_VERSION,
-                        stream.samples,
-                    )
+                    // Keep the snapshot readable by older builds that expect a string.
+                    let version = stream.version.as_deref().unwrap_or_default();
+                    statusline::capture_delegation(&file, &account, version, stream.samples)
                 }) {
                     let message = if error.kind() == io::ErrorKind::WouldBlock {
                         "the private Claude delegation quota snapshot is busy"
@@ -196,17 +192,26 @@ mod tests {
         r#"{ "type":"result", "session_id":"s", "is_error":true, "result":" selected " }"#;
 
     #[test]
-    fn unsupported_versions_and_invalid_telemetry_leave_the_result_intact() {
-        let boot = INIT.replace("2.1.332", "2.1.333");
+    fn version_metadata_does_not_gate_capture() {
         let event = format!(
             r#"{{"type":"rate_limit_event","session_id":"s","rate_limit_info":{{"rateLimitType":"five_hour","utilization":0.5,"resetsAt":{}}}}}"#,
             storage::now() + 120,
         );
-        let source = format!("{boot}\n{event}\n{LAST}");
-        let stream = read_stream(source.as_bytes()).unwrap();
-        assert!(stream.capture_blocked);
-        assert!(stream.samples.is_empty());
-        assert_eq!(stream.result.as_deref(), Some(LAST.as_bytes()));
+        let updated = INIT.replace("2.1.332", "2.1.334");
+        for (boot, version) in [
+            (
+                r#"{"type":"system","subtype":"init","session_id":"s"}"#.to_owned(),
+                None,
+            ),
+            (INIT.replace("2.1.332", "not-a-version"), None),
+            (format!("{INIT}\n{updated}"), Some("2.1.332")),
+        ] {
+            let source = format!("{boot}\n{event}\n{LAST}");
+            let stream = read_stream(source.as_bytes()).unwrap();
+            assert_eq!(stream.version.as_deref(), version);
+            assert!(stream.samples.contains_key(&Window::FiveHour));
+            assert_eq!(stream.result.as_deref(), Some(LAST.as_bytes()));
+        }
 
         let source = format!("{INIT}\n{}\n{LAST}", event.replace("0.5", "4.2"));
         let stream = read_stream(source.as_bytes()).unwrap();

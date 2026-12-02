@@ -239,6 +239,7 @@ and 1.5.21 through the headless `/usage` command. The current source requires
 the standalone `agy usage --json` interface verified on 1.5.22. It checks
 the command and flag in help output, runs with stdin closed, and validates
 that the response came from the built-in command with zero model turns.
+It checks the executable's version afterward for diagnostics.
 Watch pauses Antigravity for the rest of the session after unexpected model
 activity or an invalid quota response. Other providers continue to refresh.
 [Verified quota surfaces](subscription-status-sources.md#antigravity-cli)
@@ -398,12 +399,12 @@ a Claude quota snapshot. The two capture commands require an explicit path.
 Keep the interactive status-line snapshot in a separate file. The
 collector checks for the same eligible first-party Claude subscription
 at entry and after EOF. Keep the worker and collector in the same account
-context throughout the run. A new delegate snapshot stores a local salted account
-fingerprint and the Claude CLI version beside the quota windows. The
-reader requires the same account. Each fresh delegation reading updates the
-displayed observation time for that window, even when the percentage matches
-the last reading. A newer valid reading can also correct the reset to an
-earlier time. If that reset passes before EOF, the correction still
+context throughout the run. A new delegate snapshot stores a local salted
+account fingerprint and, when available, the Claude CLI version beside the
+quota windows. The reader requires the same account. Each fresh delegation
+reading updates the observation time for that window, even when the
+percentage matches the last reading. A newer valid reading can also correct
+the reset to an earlier time. If that reset passes before EOF, the correction still
 supersedes the older reading and the expired window stays hidden.
 Concurrent writers wait up to two seconds for the snapshot lock. If the
 lock stays busy, the collector still forwards the result and warns that
@@ -411,15 +412,15 @@ the private Claude delegation quota snapshot is busy.
 A credential or provider override suppresses the bound
 quota, even if the auth status command reports that account.
 
-The prototype accepts the observed Claude Code 2.1.332 event shape and
-copies only the aggregate five-hour and seven-day windows with valid
-utilization and reset times. `unifiedWindows` is an experimental extension
-of the [rate-limit event](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo).
-Unknown versions or missing fields leave the previous reading available
-until its reset, with its original age. The prototype uses the declared
-CLI session and the host's account context to attribute the event.
-An oversized event or malformed JSON prevents result forwarding and quota
-capture for that stream.
+The collector accepts the aggregate five-hour and seven-day windows when
+their utilization and reset times validate. It uses the session ID and the
+host's account context to attribute events. The first initialization's version
+is optional diagnostic metadata. `unifiedWindows` is an experimental extension
+of the [rate-limit event](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo)
+observed on Claude Code 2.1.332 and 2.1.334. When a stream supplies no valid
+sample for a window, its previous reading keeps its original age and expires
+at reset. An oversized event or malformed JSON prevents result forwarding
+and quota capture for that stream.
 
 ## Task creation and profile
 
