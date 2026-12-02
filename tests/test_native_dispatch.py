@@ -739,13 +739,63 @@ printf 'grok 1.0.96 (d7d7ffad0170) [stable]\\n'
         output.write_text(json.dumps(review))
         stream = context_file.with_name("grok.ndjson")
         session = prepared["session_id"]
+        init = {"type": "system", "subtype": "init", "session_id": session, "model": "grok-4.7",
+                "apiKeySource": "oauth", "permissionMode": "dontAsk", "tools": [], "mcp_servers": [], "skills": []}
+        first_event = context_file.with_name("startup.ndjson")
+        raw_init = json.dumps(init).encode() + b"\n"
+        first_event.write_bytes(raw_init)
+        assignment_args = ("--record", record, "--assignment", "job-1")
+        startup = ("grok-check-init", *assignment_args, "--input", str(first_event))
+        self.assertIn("active, running reviewer", self.invoke(*startup)[2])
+        code, _, err = self.invoke("observe", *assignment_args, "--state", "running", "--invocation", session,
+                                   "--interface-effort", "medium", "--boundary-observations", "Synthetic process")
+        self.assertEqual(code, 0, err)
+        before = inventory(first_event.parent)
+        with mock.patch.object(backend, "grok_launch_arguments", side_effect=AssertionError("startup must not probe Grok")):
+            code, out, err = self.invoke(*startup)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {
+            "valid_initialization": True, "assignment": "job-1", "session_id": session,
+            "event_sha256": hashlib.sha256(raw_init).hexdigest(), "writes": False,
+        })
+        self.assertEqual(inventory(first_event.parent), before)
+        for name, payload, reason in (
+            ("bundled skills", json.dumps(dict(init, skills=["synthetic-skill"])).encode() + b"\n", "skills"),
+            ("wrong invocation", json.dumps(dict(init, session_id="foreign")).encode() + b"\n", "recorded invocation"),
+            ("wrong model", json.dumps(dict(init, model="other-model")).encode() + b"\n", "model"),
+            ("wrong authentication", json.dumps(dict(init, apiKeySource="apiKey")).encode() + b"\n", "apiKeySource"),
+            ("wrong permission mode", json.dumps(dict(init, permissionMode="default")).encode() + b"\n", "permissionMode"),
+            ("MCP enabled", json.dumps(dict(init, mcp_servers=["fixture"])).encode() + b"\n", "mcp_servers"),
+            ("tools enabled", json.dumps(dict(init, tools=["read_file"])).encode() + b"\n", "tools"),
+            ("non-init frame", json.dumps(dict(init, subtype="result")).encode() + b"\n", "system initialization"),
+            ("partial frame", raw_init[:-1], "one complete"),
+            ("multiple frames", raw_init * 2, "one complete"),
+            ("ambiguous JSON", b'{"type":"system","type":"system"}\n', "duplicate JSON key"),
+        ):
+            with self.subTest(startup=name):
+                first_event.write_bytes(payload)
+                code, out, err = self.invoke(*startup)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(reason, json.loads(err)["error"])
+                self.assertNotIn("synthetic-skill", err)
+                self.assertEqual(first_event.read_bytes(), payload)
+        first_event.write_bytes(raw_init)
+        outside = self.root / "outside.ndjson"
+        outside.write_bytes(raw_init)
+        inside_attempt = Path(prepared["cwd"]) / "startup.ndjson"
+        inside_attempt.write_bytes(raw_init)
+        for rejected_path in (outside, inside_attempt):
+            code, _, err = self.invoke(*startup[:-1], str(rejected_path))
+            self.assertEqual(code, 1, err)
+            self.assertIn("inside task host/ and outside attempt storage", err)
+        self.assertEqual(inventory(first_event.parent), before | {
+            str(inside_attempt.relative_to(first_event.parent)): hashlib.sha256(raw_init).hexdigest(),
+        })
         code, _, err = self.invoke("observe", "--record", record, "--assignment", "job-1",
                                    "--state", "completed", "--invocation", session, "--exit-code", "0",
                                    "--interface-model", "grok-4.7", "--interface-effort", "medium",
                                    "--boundary-observations", "Synthetic tool-free session")
         self.assertEqual(code, 0, err)
-        init = {"type": "system", "subtype": "init", "session_id": session, "model": "grok-4.7",
-                "apiKeySource": "oauth", "permissionMode": "dontAsk", "tools": [], "mcp_servers": [], "skills": []}
         assistant = {"type": "assistant", "session_id": session, "message": {
             "role": "assistant", "model": "grok-4.7", "content": [{"type": "text", "text": output.read_text()}]}}
         terminal = {"type": "result", "subtype": "success", "session_id": session, "is_error": False,

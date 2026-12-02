@@ -13,8 +13,10 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -954,7 +956,7 @@ class RealEngineIntegrationTests(unittest.TestCase):
                          ("completed", "verified", []))
         self.assertEqual(len(self.ok("show", "--record", record)["record"]["reviews"]), 1)
 
-    def test_opt_in_grok_review_imports_after_reconciled_retry(self):
+    def test_opt_in_grok_review_stops_after_bad_startup_and_imports_after_retry(self):
         profile = json.loads(self.profile.read_bytes())
         profile["agents"]["reviewer"] = {
             "model": "grok-4.7", "transport": "grok-build-cli", "reasoning": "medium",
@@ -989,6 +991,12 @@ class RealEngineIntegrationTests(unittest.TestCase):
         def assignment():
             return self.ok("show", "--record", record)["record"]["assignments"][-1]
 
+        def initialization(session, skills):
+            event = {"type": "system", "subtype": "init", "session_id": session, "model": "grok-4.7",
+                     "apiKeySource": "oauth", "permissionMode": "dontAsk", "tools": [],
+                     "mcp_servers": [], "skills": skills}
+            return json.dumps(event) + "\n"
+
         reconcile = ("--reconciled", "--reason", "Prior synthetic process reaped")
         reconciled = (*reconcile, "--absence-established")
         prepare_retry = ("grok-prepare", *args, "--absence-established", "--retry-reason", "Prior process reaped")
@@ -997,10 +1005,33 @@ class RealEngineIntegrationTests(unittest.TestCase):
         with mock.patch.dict(os.environ, path):
             dispatch = self.ok("grok-dispatch", *args)
             first = self.ok("grok-prepare", *args)
-            self.ok(*observation("running", first["session_id"]))
-            self.ok(*observation("interrupted", first["session_id"], "--exit-code", "7"))
+        failed_startup = host / "failed-startup.ndjson"
+        wrong_event = initialization(first["session_id"], ["bundled-fixture"])
+        script = "import sys; sys.stdout.write(sys.argv[1]); sys.stdout.flush(); sys.stdin.read(1)"
+        with subprocess.Popen([sys.executable, "-c", script, wrong_event], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, start_new_session=True) as worker:
+            try:
+                self.ok(*observation("running", first["session_id"]))
+                ready, _, _ = select.select([worker.stdout], [], [], 5)
+                self.assertTrue(ready, "synthetic worker did not emit an initialization event")
+                failed_startup.write_bytes(worker.stdout.readline())
+                code, _, err = self.invoke("grok-check-init", *args, "--input", str(failed_startup))
+                self.assertEqual(code, 1, err)
+                self.assertIn("skills", json.loads(err)["error"])
+                self.assertIsNone(worker.poll(), "host must reject startup before waiting for a result")
+                os.killpg(worker.pid, signal.SIGTERM)
+                self.assertEqual(worker.wait(timeout=5), -signal.SIGTERM)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                    worker.wait(timeout=5)
+        self.ok(*observation("interrupted", first["session_id"], "--exit-code", str(worker.returncode)))
+        self.assertEqual(assignment()["state"], "interrupted")
+        self.assertEqual(assignment()["deadline"], deadline)
+        with mock.patch.dict(os.environ, path):
             self.ok("grok-cleanup", *args, "--session-id", first["session_id"], "--absence-established")
             second = self.ok(*prepare_retry)
+        self.assertEqual(failed_startup.read_bytes(), wrong_event.encode())
         self.assertNotEqual(second["session_id"], first["session_id"])
         self.assertEqual(second["message_sha256"], first["message_sha256"])
 
@@ -1018,6 +1049,11 @@ class RealEngineIntegrationTests(unittest.TestCase):
             retry = self.ok(*prepare_retry)
         session = retry["session_id"]
         self.ok(*observation("running", session, *reconciled))
+        retry_startup = host / "retry-startup.ndjson"
+        retry_startup.write_text(initialization(session, []))
+        accepted = self.ok("grok-check-init", *args, "--input", str(retry_startup))
+        self.assertTrue(accepted["valid_initialization"])
+        self.assertEqual(accepted["session_id"], session)
         self.ok(*observation("completed", session, "--exit-code", "0"))
         self.assertEqual(assignment()["deadline"], deadline)
         code, _, err = self.invoke(*observation("running", session, *reconciled))
@@ -1040,13 +1076,9 @@ class RealEngineIntegrationTests(unittest.TestCase):
         result = json.dumps(review)
         output.write_text(result)
         stream = Path(retry["cwd"]) / "original-events.ndjson"
-        events = [
-            {"type": "system", "subtype": "init", "session_id": session, "model": "grok-4.7",
-             "apiKeySource": "oauth", "permissionMode": "dontAsk", "tools": [], "mcp_servers": [], "skills": []},
-            {"type": "result", "subtype": "success", "session_id": session, "is_error": False,
-             "stop_reason": "end_turn", "num_turns": 1, "result": result},
-        ]
-        original_events = "".join(json.dumps(event) + "\n" for event in events).encode()
+        terminal = {"type": "result", "subtype": "success", "session_id": session, "is_error": False,
+                    "stop_reason": "end_turn", "num_turns": 1, "result": result}
+        original_events = retry_startup.read_bytes() + json.dumps(terminal).encode() + b"\n"
         stream.write_bytes(original_events)
         imported = self.ok("import-review", "--record", record, "--input", str(output),
                            "--grok-events", str(stream))
