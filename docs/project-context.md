@@ -49,7 +49,8 @@ The unreleased skill checks Antigravity message size before recording launch
 intent and checks it again at dispatch. Recovery requires an assignment in the
 snapshot used for preflight. An oversized message leaves the frozen record
 unchanged. A matched Neon and Carbon control found the same cutoff in Antigravity
-generation metadata. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#antigravity-1521-input-truncation)
+generation metadata. Follow-up UTF-8 controls support measuring the decoded
+message and retaining the 170,000-byte budget. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#decoded-input-and-json-framing-controls)
 
 ### v0.2.0-preview.3 experimental prerelease
 

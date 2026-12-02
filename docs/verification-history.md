@@ -748,3 +748,25 @@ the same 191,985-byte matching prefix followed by a truncation notice. Both
 runs exited zero and reported `SUCCESS`. This places the observed loss after
 input ingestion in the Antigravity path on both tested model profiles. The
 provider request and the component that applied truncation remain unverified.
+
+#### Decoded input and JSON framing controls
+
+Three more fresh agy 1.5.21 sessions ran Neon at High with the same strict
+tool settings. Two submitted the same 168,000-byte UTF-8 prompt using different
+JSON escaping. The third extended the same pattern to 200,000 decoded bytes.
+
+| Decoded UTF-8 bytes | Unicode code points | JSON line bytes | Exact prefix in generation metadata | End code returned |
+| ---: | ---: | ---: | ---: | :---: |
+| 168,000 | 135,884 | 171,619 | 168,000 | Yes |
+| 168,000 | 135,884 | 300,083 | 168,000 | Yes |
+| 200,000 | 161,757 | 204,300 | 191,984 | No |
+
+Every saved user step was byte-exact, and all three runs returned `SUCCESS`.
+Only the 200,000-byte run showed a truncation notice in generation metadata.
+The two JSON encodings produced the same complete input despite their different
+line sizes. The longer UTF-8 prompt lost its end code even though it had fewer
+code points than the intact 172,309-byte ASCII control. Decoded UTF-8 bytes
+best explain the tested cutoff. Astra and Neon independently reviewed the same
+frozen measurements and supported keeping the provisional 170,000-byte guard
+and import-time witnesses. The exact threshold and behavior in other modes or
+versions remain open.
