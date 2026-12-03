@@ -62,8 +62,16 @@ impl SnapshotFile {
     }
 
     pub(super) fn lock(&self) -> io::Result<File> {
+        self.open_lock(".lock")
+    }
+
+    pub(super) fn refresh_lock(&self) -> io::Result<File> {
+        self.open_lock(".refresh.lock")
+    }
+
+    fn open_lock(&self, suffix: &str) -> io::Result<File> {
         let mut name = self.name.clone();
-        name.push(".lock");
+        name.push(suffix);
         // macOS can return ENOENT when two writers use nonexclusive CREATE.
         // Only one writer creates the file; the others open that same lock.
         match self.open(&name, OFlags::RDWR) {

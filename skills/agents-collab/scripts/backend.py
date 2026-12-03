@@ -194,7 +194,6 @@ class Backend:
         if config is None:
             raise ValueError("manual mode: explicitly install/enable the optional CLI before backend commands")
         self.binary = config["binary"]
-        self.claude_quota_snapshot = config.get("claude_quota_snapshot")
         self.record = None
         self.host = None
         self.workflow = None
@@ -1031,39 +1030,6 @@ def agy_launch_arguments(requested, effort):
     return argv + ["--effort", level]
 
 
-def claude_quota_plan(backend):
-    """Render the opt-in pipe controls without touching the snapshot or delegate bytes."""
-    configured = backend.claude_quota_snapshot
-    if configured is None:
-        return {}
-    try:
-        path = safe.safe_path(configured)
-        protected = (backend.record.parent, backend.binary, safe.safe_path(backend.args.config),
-                     safe.safe_path(backend.args.profile))
-        if any(overlap(path, entry) for entry in protected):
-            raise ValueError("snapshot overlaps task or configuration files")
-        parent = path.parent.lstat()
-        if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.geteuid() or parent.st_mode & 0o077:
-            raise ValueError("snapshot needs an owner-private parent directory")
-        if path.exists():
-            target = path.stat()
-            if not stat.S_ISREG(target.st_mode) or target.st_uid != os.geteuid() or target.st_mode & 0o077:
-                raise ValueError("snapshot needs an owner-private regular file")
-        require_outside_git(path.parent)
-    except (ValueError, OSError, subprocess.SubprocessError):
-        return {"quota_capture": {"state": "unavailable", "reason": "unsafe_snapshot_path"}}
-    capabilities = read_capabilities(backend.binary)
-    if not all(capabilities.get(key) is True for key in ("claude_quota_capture", "claude_quota_directory_pin")):
-        return {"quota_capture": {"state": "unavailable", "reason": "unsupported_backend"}}
-    return {"quota_capture": {
-        "state": "ready",
-        "claude_output_args": ["--output-format", "stream-json", "--verbose"],
-        "collector_argv": [str(backend.binary), "subscription", "claude-stream",
-                           "--claude-quota-snapshot", str(path),
-                           "--claude-quota-directory-id", f"{parent.st_dev}:{parent.st_ino}"],
-    }}
-
-
 VERSION_PROBE_TIMEOUT = 5
 VERSION_PROBE_LIMIT = 1024
 
@@ -1384,7 +1350,7 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     else:
         title = "Agents Collab Claude CLI dispatch v1"
         transport_header = ""
-        transport_fields = claude_quota_plan(backend)
+        transport_fields = {}
         launch = ("Pass message verbatim as UTF-8 on standard input to a fresh Claude CLI process "
                   "with the requested controls. Retain the CLI-reported terminal message exactly.")
     backend.output_path(assignment["spec"]["output_destination"], registered=True)

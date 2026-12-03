@@ -1,8 +1,10 @@
 //! Live terminal view of the same read-only probes as the one-shot report.
 
+mod claude_schedule;
 mod view;
 
 use super::{ProbeOptions, Provider, ProviderReport, runner::SystemRunner};
+use claude_schedule::ClaudeSchedule;
 use crossterm::{
     cursor::{Hide, Show},
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
@@ -23,8 +25,43 @@ use std::{
 use view::{ProviderView, dashboard};
 
 const DEFAULT_INTERVAL_SECS: u64 = 60;
+pub const MIN_CLAUDE_REFRESH_SECS: u32 = 300;
 
 pub fn run(seconds: Option<NonZeroU64>, options: ProbeOptions) -> io::Result<()> {
+    run_dashboard(seconds, options, None)
+}
+
+pub fn run_with_claude_refresh(
+    seconds: Option<NonZeroU64>,
+    options: ProbeOptions,
+    model: &str,
+    cadence_seconds: u32,
+) -> io::Result<()> {
+    let model = super::claude_stream::refresh_model(model)?.to_owned();
+    let path = options.claude_quota_snapshot.clone().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "set claude_quota_snapshot in backend.json or pass --claude-quota-snapshot FILE",
+        )
+    })?;
+    if cadence_seconds < MIN_CLAUDE_REFRESH_SECS {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("Claude refresh requires at least {MIN_CLAUDE_REFRESH_SECS} seconds"),
+        ));
+    }
+    run_dashboard(
+        seconds,
+        options,
+        Some((path, model, Duration::from_secs(cadence_seconds.into()))),
+    )
+}
+
+fn run_dashboard(
+    seconds: Option<NonZeroU64>,
+    options: ProbeOptions,
+    claude_refresh: Option<(std::path::PathBuf, String, Duration)>,
+) -> io::Result<()> {
     let interval = Duration::from_secs(seconds.map_or(DEFAULT_INTERVAL_SECS, NonZeroU64::get));
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other(
@@ -44,10 +81,17 @@ pub fn run(seconds: Option<NonZeroU64>, options: ProbeOptions) -> io::Result<()>
     let mut scroll = 0usize;
     let mut providers = Provider::CURRENT.map(ProviderView::new);
     let mut active: Option<Refresh> = None;
+    let mut claude_schedule = claude_refresh.map(|(path, model, interval)| {
+        ClaudeSchedule::new(path, model, interval, Arc::clone(&stop), Instant::now())
+    });
     let mut completed = None;
 
     while !stop.load(Ordering::Relaxed) {
         let now = Instant::now();
+        if let Some(schedule) = &mut claude_schedule {
+            schedule.tick(now);
+            providers[1].set_claude_schedule(schedule.status(now));
+        }
         let until_next = completed.map_or(Duration::ZERO, |at: Instant| {
             interval.saturating_sub(now.saturating_duration_since(at))
         });
@@ -148,10 +192,10 @@ impl Drop for Refresh {
     }
 }
 
-struct StopSignals(Vec<SigId>);
+pub(super) struct StopSignals(Vec<SigId>);
 
 impl StopSignals {
-    fn register(stop: &Arc<AtomicBool>) -> io::Result<Self> {
+    pub(super) fn register(stop: &Arc<AtomicBool>) -> io::Result<Self> {
         let mut handlers = Self(Vec::new());
         for signal in [signal::SIGINT, signal::SIGTERM, signal::SIGHUP] {
             handlers.0.push(flag::register(signal, Arc::clone(stop))?);

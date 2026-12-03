@@ -34,17 +34,8 @@ The installer rejects symlink targets and ancestors. If an approved installation
 directory is a symlink, verify its canonical destination and supply that path
 explicitly with `--bin-dir`; do not remove the link or relax the guard.
 
-To opt in to [Claude delegation quota capture](review-protocol.md#claude-quota-capture),
-add `"claude_quota_snapshot": "/absolute/private/path/claude-delegate-quota.json"`
-to the backend selector after approving the path. Use a real absolute path with
-no symbolic link components, inside an existing owner-private directory outside
-Git and the active task's storage. Give each Claude account its own snapshot file,
-separate from any interactive status-line snapshot. `claude-dispatch` returns a
-host-only capture plan when the path is usable and the selected CLI advertises
-`claude_quota_capture` and `claude_quota_directory_pin` in
-`backend capabilities --json`. Keep the directory identity argument in
-the generated collector command. The collector verifies it before reading
-the stream and anchors its writes to the opened directory.
+The subscription CLI uses the optional `claude_quota_snapshot` path for status,
+watch, and explicit Claude refresh.
 
 ## Conservative limits
 
@@ -739,10 +730,8 @@ and full frozen context, and its `message_sha256` identifies those exact intende
 stdin bytes. Use the [Claude review procedure](review-protocol.md#fresh-claude-cli-review)
 for launch, timing and terminal capture. Confirm the interface accepts the entire
 message. If it does not fit, stop and reconcile the launch intent. The renderer
-launches no collaborator and does not attest delivery. Ordinary writers and
-reviewers can use its optional `quota_capture` plan without changing their
-message, identities or output contract. Use the dedicated continuation procedure
-for quota continuations.
+launches no collaborator and does not attest delivery. Use the dedicated
+continuation procedure for quota continuations.
 
 For an ordinary `antigravity-cli` reviewer, `agy-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array with the

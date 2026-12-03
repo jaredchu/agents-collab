@@ -73,6 +73,23 @@ signed-out or alternate-credential behaviors were not exercised locally.
 [Claude CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands) ·
 [Claude subscription usage screen](https://code.claude.com/docs/en/costs#using-the-usage-command)
 
+#### Explicit Claude refresh
+
+On 3 December 2026, Claude Code 2.1.335 resolved the Haiku alias to
+Claude Haiku 5.5. In a fresh probe, the CLI reported one turn and an empty
+tool list. Its stream supplied the shared five-hour and seven-day windows.
+The source CLI then saved both windows to an isolated owner-private snapshot
+after rechecking the same signed-in account. A separate status invocation
+read both windows and their exact reset timestamps from that snapshot.
+The low-effort source build saved both windows again with an inherited
+`CLAUDE_CODE_EFFORT_LEVEL=max`. The provider fixture verified that both the
+child environment and the command arguments request low effort. Scheduled
+refresh was exercised with synthetic provider output for overlapping watchers,
+restart cooldown, cancellation, and the usage-credit pause. A mixed-version
+probe confirmed the older installed adapter declined the capture plan when
+paired with the new engine.
+[Refresh command](cli.md#refresh-claude-quota-on-demand)
+
 ### Grok Build
 
 - The installed `grok usage --json` advertised plan reporting but exited 1

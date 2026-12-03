@@ -23,6 +23,7 @@ pub(super) struct ProviderView {
     plan: Field<String>,
     quota: Field<Vec<QuotaRow>>,
     issues: Vec<Probe>,
+    claude_schedule: Option<String>,
 }
 
 impl ProviderView {
@@ -35,7 +36,12 @@ impl ProviderView {
             plan: Field::new(),
             quota: Field::new(),
             issues: Vec::new(),
+            claude_schedule: None,
         }
+    }
+
+    pub(super) fn set_claude_schedule(&mut self, status: String) {
+        self.claude_schedule = Some(status);
     }
 
     pub(super) fn agy_usage_paused(&self) -> bool {
@@ -130,6 +136,13 @@ impl ProviderView {
             badge.push(Span::new(format!("  {}s ago", age(now, at)), Ink::Muted));
         }
         let mut rows = align(width, title, badge);
+        if let Some(status) = &self.claude_schedule {
+            rows.extend(
+                wrap(status, width.max(1))
+                    .into_iter()
+                    .map(|line| vec![Span::new(line, Ink::Muted)]),
+            );
+        }
         if self.checked_at.is_none() || self.summary.0 == "CLI missing" {
             return rows;
         }

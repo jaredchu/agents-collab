@@ -13,14 +13,16 @@ use std::{
 #[derive(Parser)]
 #[command(
     version,
-    about = "Local collaboration records and read-only subscription checks. Never dispatches models."
+    about = "Local collaboration records and subscription checks. Explicit Claude refresh runs one model turn."
 )]
 struct Args {
     /// task, artifact, packet, assignment, review, finding, backend, or subscription
-    /// Subscription actions include status, watch, claude-statusline, and claude-stream
+    /// Subscription actions include status, watch, and refresh
     entity: String,
     /// See docs/cli.md for the version-1 command contracts
     action: String,
+    /// Provider for subscription refresh (claude)
+    provider: Option<String>,
     #[arg(long)]
     record: Option<PathBuf>,
     #[arg(long)]
@@ -44,9 +46,18 @@ struct Args {
     /// Report only Gemini Models quota for Antigravity
     #[arg(long = "agy-gemini-only", alias = "gemini-only")]
     gemini_only: bool,
-    /// Private Claude quota snapshot file (overrides backend.json for status and watch)
+    /// Private Claude quota snapshot file (overrides backend.json)
     #[arg(long, value_name = "FILE")]
     claude_quota_snapshot: Option<PathBuf>,
+    /// Exact low-effort model for a one-shot Claude refresh (default: Haiku 5.5)
+    #[arg(long)]
+    model: Option<String>,
+    /// Opt into recurring Claude turns during watch, optionally with an exact model ID
+    #[arg(long, num_args = 0..=1, default_missing_value = "default", value_name = "MODEL")]
+    refresh_claude: Option<String>,
+    /// Seconds between Claude refresh attempts (default: 1800, minimum: 300)
+    #[arg(long, requires = "refresh_claude", value_parser = clap::value_parser!(u32).range(i64::from(watch::MIN_CLAUDE_REFRESH_SECS)..))]
+    claude_refresh_interval: Option<u32>,
     #[arg(long, requires = "claude_quota_snapshot", hide = true)]
     claude_quota_directory_id: Option<String>,
 }
@@ -64,12 +75,15 @@ impl Args {
     fn subscription_probe_options(&self) -> ProbeOptions {
         ProbeOptions {
             gemini_only: self.gemini_only,
-            claude_quota_snapshot: self
-                .claude_quota_snapshot
-                .clone()
-                .or_else(configured_claude_snapshot),
+            claude_quota_snapshot: self.snapshot_path(),
             require_private_claude_directory: self.claude_quota_snapshot.is_none(),
         }
+    }
+
+    fn snapshot_path(&self) -> Option<PathBuf> {
+        self.claude_quota_snapshot
+            .clone()
+            .or_else(configured_claude_snapshot)
     }
 }
 
@@ -131,8 +145,37 @@ const TRANSPORTS: [&str; 6] = [
 ];
 fn main() {
     let a = Args::parse();
+    let refresh = a.entity == "subscription" && a.action == "refresh";
+    if !refresh && (a.provider.is_some() || a.model.is_some()) {
+        eprintln!("error: provider and --model are for subscription refresh claude");
+        std::process::exit(2);
+    }
+    if a.refresh_claude.is_some() && (a.entity != "subscription" || a.action != "watch") {
+        eprintln!("error: --refresh-claude is for subscription watch");
+        std::process::exit(2);
+    }
     if a.entity == "subscription" {
         match a.action.as_str() {
+            "refresh"
+                if a.provider.as_deref() == Some("claude")
+                    && !a.has_record_options()
+                    && !a.json
+                    && a.interval.is_none()
+                    && !a.gemini_only
+                    && a.claude_quota_directory_id.is_none() =>
+            {
+                let Some(path) = a.snapshot_path() else {
+                    eprintln!(
+                        "error: set claude_quota_snapshot in backend.json or pass --claude-quota-snapshot FILE"
+                    );
+                    std::process::exit(2);
+                };
+                let model = a.model.as_deref().unwrap_or("default");
+                if let Err(error) = claude_stream::refresh(&path, model) {
+                    eprintln!("error: {error}");
+                    std::process::exit(1);
+                }
+            }
             "status"
                 if !a.has_record_options()
                     && a.interval.is_none()
@@ -144,7 +187,17 @@ fn main() {
             "watch"
                 if !a.has_record_options() && !a.json && a.claude_quota_directory_id.is_none() =>
             {
-                if let Err(error) = watch::run(a.interval, a.subscription_probe_options()) {
+                let options = a.subscription_probe_options();
+                let result = match a.refresh_claude {
+                    Some(model) => watch::run_with_claude_refresh(
+                        a.interval,
+                        options,
+                        &model,
+                        a.claude_refresh_interval.unwrap_or(1800),
+                    ),
+                    None => watch::run(a.interval, options),
+                };
+                if let Err(error) = result {
                     eprintln!("error: {error}");
                     std::process::exit(1);
                 }
@@ -199,7 +252,7 @@ fn main() {
             }
             _ => {
                 eprintln!(
-                    "error: expected subscription status [--json [--schema-version VERSION]], watch [--refresh-interval SECONDS], claude-statusline, or claude-stream"
+                    "error: expected subscription status [--json [--schema-version VERSION]], watch [--refresh-interval SECONDS], refresh claude, claude-statusline, or claude-stream"
                 );
                 std::process::exit(2);
             }
@@ -224,8 +277,7 @@ fn main() {
             "{}",
             serde_json::json!({"schema_version":1,"ok":true,"data":{
                 "capabilities":1,"version":env!("CARGO_PKG_VERSION"),
-                "transports":TRANSPORTS,"writer_recipes":true,"claude_quota_capture":true,
-                "claude_quota_directory_pin":true,"writes":false}})
+                "transports":TRANSPORTS,"writer_recipes":true,"writes":false}})
         );
         return;
     }
