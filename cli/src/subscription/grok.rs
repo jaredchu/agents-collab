@@ -3,7 +3,7 @@
 use super::{
     Authentication, AuthenticationStatus, Evidence, Percentage, PercentageBasis, ProbeOutcome,
     Provider, ProviderFields, ProviderReport, QuotaRow, Reason, Surface,
-    antigravity::utc_reset,
+    reset::utc_reset,
     runner::{ProbeRunner, RpcReply, RpcSession, SystemRunner},
     status_probe, version_probe,
 };

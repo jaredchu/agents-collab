@@ -5,6 +5,7 @@ pub mod claude_stream;
 pub mod codex;
 pub mod cursor;
 mod grok;
+mod reset;
 pub mod runner;
 mod snapshot_file;
 pub mod statusline;
@@ -667,6 +668,10 @@ impl Report {
     }
 
     pub fn human(&self) -> String {
+        self.human_at(crate::storage::now())
+    }
+
+    fn human_at(&self, now: u64) -> String {
         let mut out = format!("Subscription status ({})\n", label(self.coverage));
         for provider in &self.providers {
             let f = &provider.fields;
@@ -734,13 +739,12 @@ impl Report {
                         .window
                         .as_deref()
                         .map_or(String::new(), |w| format!(" ({w})"));
-                    let reset = display_evidence(&row.reset_at, String::clone);
+                    let reset = display_evidence(&row.reset_at, |value| {
+                        reset::countdown(value, now).unwrap_or_else(|| "unknown".into())
+                    });
                     let exhausted = display_evidence(&row.exhausted, ToString::to_string);
                     let snapshot = row.observed_at_unix.map_or(String::new(), |at| {
-                        format!(
-                            ", snapshot observed {}s ago",
-                            crate::storage::now().saturating_sub(at)
-                        )
+                        format!(", snapshot observed {}s ago", now.saturating_sub(at))
                     });
                     writeln!(
                         out,
@@ -832,15 +836,16 @@ mod tests {
         assert_eq!(quota["value"].as_array().unwrap().len(), 1);
         assert_eq!(quota["value"][0]["window"], "seven_day");
         assert_eq!(
+            quota["value"][0]["reset_at"]["value"],
+            codex::utc_timestamp((start + 20) as i64).unwrap()
+        );
+        assert_eq!(
             quota["value"][0]["percentage"],
             serde_json::json!({"basis":"remaining","value":75.0})
         );
-        assert!(!report.human().contains("claude_subscription (five_hour)"));
-        assert!(
-            report
-                .human()
-                .contains("claude_subscription (seven_day): 75% remaining")
-        );
+        let human = report.human_at(start + 10);
+        assert!(!human.contains("claude_subscription (five_hour)"));
+        assert!(human.contains("claude_subscription (seven_day): 75% remaining, reset in 1m"));
 
         let report = Report::from_providers_at(providers, start + 20).unwrap();
         assert_eq!(
