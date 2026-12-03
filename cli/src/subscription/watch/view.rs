@@ -2,7 +2,7 @@ mod frame;
 
 use super::super::{
     Authentication, AuthenticationStatus, Coverage, Evidence, Probe, ProbeOutcome, Provider,
-    ProviderReport, QuotaRow, Reason, Surface, codex::utc_timestamp, label,
+    ProviderReport, QuotaRow, Reason, Surface, codex::utc_timestamp, label, reset,
 };
 use crossterm::style::Color;
 use frame::{Ink, Row, Span, align, wrap};
@@ -346,12 +346,11 @@ fn quota_rows(row: &QuotaRow, width: usize, stale: Option<Ink>, wall_now: u64) -
         vec![Span::new(quantity, ink)],
     ));
 
-    let reset = match &row.reset_at {
-        Evidence::Observed { value, .. } => {
-            format!("Reset {}", frame::clean(value).replace('T', " "))
-        }
-        _ => "Reset unknown".into(),
+    let countdown = match &row.reset_at {
+        Evidence::Observed { value, .. } => reset::countdown(value, wall_now),
+        _ => None,
     };
+    let reset = format!("Reset {}", countdown.as_deref().unwrap_or("unknown"));
     let reset_width = reset.len();
     let bar_width = if width >= reset_width + 10 {
         width - reset_width - 2
@@ -561,7 +560,7 @@ mod tests {
         view.checked_at = Some(now);
         view.quota.update(
             Some(Evidence::observed(
-                vec![row("five_hour", 35.0, 1001), row("seven_day", 17.0, 1003)],
+                vec![row("five_hour", 35.0, 1001), row("seven_day", 17.0, 1063)],
                 source,
             )),
             now,
@@ -571,10 +570,15 @@ mod tests {
             String::from_utf8(frame::paint(45, view.rows(45, now, at).iter(), false).unwrap())
                 .unwrap()
         };
-        assert!(render(1000).contains("65% remaining"));
+        let first = render(1000);
+        assert!(first.contains("65% remaining"));
+        assert!(first.contains("Reset in 2m"));
         let at_reset = render(1001);
         assert!(!at_reset.contains("65% remaining"));
         assert!(at_reset.contains("83% remaining"));
-        assert!(render(1003).contains("No windows reported"));
+        let one_minute = render(1003);
+        assert!(one_minute.contains("Reset in 1m"));
+        assert!(!one_minute.contains("Reset in 2m"));
+        assert!(render(1063).contains("No windows reported"));
     }
 }

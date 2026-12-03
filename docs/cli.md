@@ -221,8 +221,9 @@ agents-collab subscription status --json
 
 The current report looks up `codex`, `claude`, `grok`, and `agy` on `PATH` and
 uses their existing sessions. On macOS it also checks desktop app bundles
-for Codex. All reports show quota remaining. Use `--json` for structured
-output.
+for Codex. All reports show quota remaining. The terminal views show the
+time until reset in days, hours, and minutes, rounded up to the next whole
+minute. Use `--json` for structured output with exact UTC reset timestamps.
 The four provider checks run independently. Child I/O and waits have
 deadlines and output caps. Synchronous executable lookup and OS process
 creation can delay the overall report.
@@ -293,8 +294,9 @@ alias. The dashboard keeps prior observations visible while it checks again. If 
 field becomes unavailable, any retained value is marked stale with its
 age. Grok Build retains prior values after a version timeout, spawn failure,
 or nonzero exit. A missing executable, unrecognized version, sign-out, or
-change of credential mode clears its prior plan and quota. Quota labels, bars, and colors show remaining capacity. Reset timestamps are
-displayed in UTC. The optional Claude snapshot below supplies quota during
+change of credential mode clears its prior plan and quota. Quota labels,
+bars, and colors show remaining capacity. Reset countdowns update between
+provider refreshes. The optional Claude snapshot below supplies quota during
 normal Claude Code use. The dashboard points to
 [Claude Code's interactive `/usage` command](https://code.claude.com/docs/en/costs#using-the-usage-command)
 when a snapshot is unsupported. If Grok Build quota is missing or unavailable,

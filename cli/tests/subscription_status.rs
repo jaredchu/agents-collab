@@ -308,8 +308,14 @@ fn executable_combines_four_providers_and_renders_shared_evidence() {
     assert_eq!(agy["version"]["value"], "1.5.22");
     assert_eq!(agy["quota"]["reason"], "timeout");
     let report: Report = serde_json::from_value(data.clone()).unwrap();
-    assert_eq!(human.stdout, report.human().into_bytes());
     let human = std::str::from_utf8(&human.stdout).unwrap();
+    // The two renderings can fall on opposite sides of a minute boundary.
+    let without_countdown = |text: &str| {
+        let (before, reset) = text.split_once(", reset ").unwrap();
+        let (_, evidence) = reset.split_once(" [").unwrap();
+        format!("{before}, reset [{evidence}")
+    };
+    assert_eq!(without_countdown(human), without_countdown(&report.human()));
     assert!(human.contains("Grok Build (unavailable)"));
     assert!(!human.contains("Cursor CLI"));
     assert!(human.contains("100% remaining"));

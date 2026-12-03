@@ -4,6 +4,7 @@ use super::{
     Authentication, AuthenticationStatus, Evidence, Percentage, PercentageBasis, Probe,
     ProbeOutcome, Provider, ProviderFields, ProviderReport, QuotaRow, Reason, Surface,
     command_probe,
+    reset::utc_reset,
     runner::{CommandOutput, ProbeRunner},
     status_probe, version_probe,
 };
@@ -287,58 +288,6 @@ fn invalid_reset() -> Evidence<String> {
         reason: Reason::InvalidReset,
         source: Some(USAGE),
     }
-}
-
-pub(super) fn utc_reset(reset: &str) -> Option<String> {
-    // The CLI emits timestamps in UTC. Accept the equivalent zero offset.
-    let timestamp = reset
-        .strip_suffix('Z')
-        .or_else(|| reset.strip_suffix("+00:00"))?;
-    let (whole, fraction) = timestamp.split_once('.').unwrap_or((timestamp, ""));
-    if timestamp.contains('.')
-        && (!(1..=9).contains(&fraction.len())
-            || !fraction.bytes().all(|digit| digit.is_ascii_digit()))
-    {
-        return None;
-    }
-    let bytes = whole.as_bytes();
-    if bytes.len() != 19 || [bytes[4], bytes[7], bytes[10], bytes[13], bytes[16]] != *b"--T::" {
-        return None;
-    }
-    let year = digits(&bytes[..4])?;
-    let month = digits(&bytes[5..7])?;
-    let day = digits(&bytes[8..10])?;
-    let hour = digits(&bytes[11..13])?;
-    let minute = digits(&bytes[14..16])?;
-    let second = digits(&bytes[17..19])?;
-    let last_day = match month {
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            28 + u32::from(
-                year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)),
-            )
-        }
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        _ => return None,
-    };
-    let epoch = whole == "1970-01-01T00:00:00" && fraction.bytes().all(|digit| digit == b'0');
-    if year == 0
-        || !(1..=last_day).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 59
-        || epoch
-    {
-        return None;
-    }
-    Some(format!("{timestamp}Z"))
-}
-
-fn digits(bytes: &[u8]) -> Option<u32> {
-    bytes.iter().try_fold(0, |value, &byte| {
-        byte.is_ascii_digit()
-            .then(|| value * 10 + u32::from(byte - b'0'))
-    })
 }
 
 #[cfg(test)]
