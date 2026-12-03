@@ -40,11 +40,23 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
-The [v0.2.0-preview.7 release candidate](releases/v0.2.0-preview.7.md) pairs
-the skill ZIP with CLI v0.1.6 for macOS arm64. It shows reset countdowns in
-human-readable subscription status and watch. Watch updates the countdown
-between provider checks.
-[Subscription display](cli.md#subscription-status)
+The v0.2.0-preview.7 experimental prerelease was published on 3 December 2026
+from commit `f63e3f6`. It pairs the skill ZIP with CLI v0.1.6 for macOS arm64.
+The local release gate passed 131 Rust and 293 Python tests. The push to
+`main` also passed the macOS arm64 CLI workflow, covering the Rust suite and
+Python CLI integration tests, including subscription status and watch. The
+clean install verified reset countdowns in both commands, countdown updates
+between provider checks, and exact UTC timestamps in JSON. All three public
+downloads matched the prepared files, and both archives passed SHA-256
+verification. The Cloudflare Pages workflow deployed `f63e3f6` from `main`
+and verified the live build. All five public pages link to the GitHub prerelease.
+The published CLI also displayed both reset windows from a configured Claude
+snapshot in status and watch. The dashboard countdown advanced between checks.
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.7) ·
+[Release notes](releases/v0.2.0-preview.7.md) ·
+[Subscription display](cli.md#subscription-status) ·
+[Passing CLI workflow](https://github.com/jaredchu/agents-collab/actions/runs/47034256949) ·
+[Passing site deployment](https://github.com/jaredchu/agents-collab/actions/runs/47034256904)
 
 The v0.2.0-preview.6 experimental prerelease pairs the skill ZIP with CLI
 v0.1.5 for macOS arm64. It ships exhausted Claude quota reporting and account
@@ -228,6 +240,9 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   [1.5.21 control](verification-history.md#antigravity-1521-input-truncation).
 - [x] Publish the subscription fixes and the macOS arm64 CLI v0.1.4 archive
   in [preview.5](releases/v0.2.0-preview.5.md).
+- [x] Publish the subscription reset countdown and verify the public downloads
+  for [preview.7](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.7).
+  The [production site](https://agents-collab.com/) links to the prerelease.
 
 ### Open work
 
