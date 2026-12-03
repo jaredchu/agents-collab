@@ -40,6 +40,12 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
+The v0.2.0-preview.6 experimental prerelease pairs the skill ZIP with CLI
+v0.1.5 for macOS arm64. It ships exhausted Claude quota reporting and account
+binding for interactive Claude snapshots.
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.6) ·
+[Release notes](releases/v0.2.0-preview.6.md)
+
 The v0.2.0-preview.5 experimental prerelease was published on 3 December 2026
 from commit `1136eb5`. It pairs the skill ZIP with CLI v0.1.4 for macOS arm64.
 [GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.5) ·
@@ -64,26 +70,25 @@ and displayed them in status and watch. The collector validates the event,
 session, and account. It records the stream's version when available.
 [Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
 
-The unreleased CLI handles rejected Claude delegation events that omit
+CLI v0.1.5 handles rejected Claude delegation events that omit
 top-level utilization. An offline regression and a live blocked request on
 Claude Code 2.1.334 verified that status and watch report 0% remaining for
 the affected shared window when a valid reset is supplied.
 [Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
 
-The unreleased CLI at `f41536a` binds interactive Claude snapshots to the
-verified local account. Offline regressions reproduced the stale quota on the
+CLI v0.1.5 includes the account binding introduced in `f41536a` for interactive
+Claude snapshots. Offline regressions reproduced the stale quota on the
 previous CLI and verified that status and watch hide the old quota after a
 simulated account switch. Existing unbound snapshots require a fresh capture
 at a new path.
 [Snapshot setup and upgrade](cli.md#claude-quota-snapshots)
 
-On 3 December 2026, Claude Code 2.1.334 produced a real interactive snapshot
+On 3 December 2026, Claude Code 2.1.335 produced a real interactive snapshot
 that showed both quota windows in status and watch. Two CLI profiles signed in
 to the same account and organization showed matching readings. A separate
 signed-out profile hid both windows in status and on the next refresh of the
 running dashboard. Returning to the original profile restored both readings.
-A live switch between two distinct signed-in accounts remains untested. The
-next prerelease is on hold.
+A live switch between two distinct signed-in accounts remains untested.
 
 The [CLI checks workflow](cli.md#github-actions) uses the macOS arm64 regression
 gate for the Rust suite and Python integration tests, including subscription

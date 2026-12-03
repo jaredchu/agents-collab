@@ -13,10 +13,11 @@ Grok through Grok Build can review.
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
-> [v0.2.0-preview.5](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.5)
-> restores subscription quota reporting for Claude and Antigravity. The skill
-> ZIP is available with the optional CLI v0.1.4 archive for macOS arm64 and
-> SHA-256 checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.5.md) ·
+> [v0.2.0-preview.6](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.6)
+> reports exhausted Claude quota and binds interactive Claude snapshots to
+> the signed-in account. The skill ZIP is available with the optional CLI
+> v0.1.5 archive for macOS arm64 and SHA-256 checksums.
+> [Release notes and downloads](docs/releases/v0.2.0-preview.6.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 
