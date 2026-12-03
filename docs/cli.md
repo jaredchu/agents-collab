@@ -4,7 +4,8 @@
 builds `agents-collab`; its executable is packaged separately from the skill.
 It stores local records and frozen inputs and can check installed provider CLIs.
 An authorized host still dispatches and supervises collaboration workers.
-The binary leaves provider authentication and model dispatch to their hosts.
+Provider CLIs handle authentication. The subscription CLI can run a bounded
+Claude turn when the user explicitly requests a quota refresh.
 
 ## Optional backend installation
 
@@ -315,6 +316,36 @@ to its absolute containing directory. Empty and relative values leave the
 standard `/Applications` lookup in place. The per-user lookup requires an
 absolute `HOME`.
 
+### Schedule Claude quota refresh
+
+Enable Claude model turns for the current watch session with
+`--refresh-claude`. The default model is Claude Haiku 5.5. Supply an exact
+first-party Claude model ID to override it. The refresh uses low effort for
+[models that support it](https://code.claude.com/docs/en/model-config#adjust-effort-level).
+
+```sh
+agents-collab subscription watch --refresh-claude
+agents-collab subscription watch --refresh-claude claude-sonnet-5-5 --claude-refresh-interval 1800
+```
+
+Each attempt can use Claude subscription allowance or usage credits. The
+Claude schedule defaults to 30 minutes (1,800 seconds) and requires at least
+5 minutes (300 seconds).
+The existing provider checks keep their own interval. At startup, watch
+checks the snapshot and any recorded cooldown before starting a turn. While
+watch is running, it measures the next interval from completion. Watchers
+using the same snapshot share a private lock and cooldown marker next to the
+snapshot. Use one snapshot path per account.
+
+Transient failures retain the previous snapshot and delay the next attempt.
+The delay doubles from the configured interval up to four hours for intervals
+shorter than four hours. A known exhausted window delays refresh until its
+reset. Account, model, or configuration failures pause the schedule. If Claude
+reports usage credits, watch pauses this schedule and records a cooldown of at
+least four hours for restarts. The Claude card shows the schedule state and
+still reports the age of the saved quota windows. Closing watch stops scheduled
+attempts.
+
 ### Claude quota snapshots
 
 In a trusted Claude Code workspace, supply a temporary settings file with a
@@ -363,87 +394,43 @@ dashboard hides windows at their reset time, even between refreshes. Identical
 values keep their observation time on redraw. The snapshot records what the status line
 supplied, with an age based on local capture time.
 
-#### Experimental capture from a Claude delegation
+#### Refresh Claude quota on demand
 
-A host can opt ordinary Claude CLI reviews and writer runs into quota capture.
-Add `"claude_quota_snapshot": "/absolute/private/path/claude-delegate-quota.json"`
-to the Agents Collab backend selector (`~/.config/agents-collab/backend.json`
-by default). Use a CLI that advertises `claude_quota_capture` and
-`claude_quota_directory_pin` in `backend capabilities --json`. The
-[source skill's Claude dispatch procedure](../skills/agents-collab/references/review-protocol.md#claude-quota-capture)
-uses the resulting capture plan. If it is unavailable, the host reports the
-reason and launches Claude normally. Omit the setting to use the normal path
-for every Claude assignment.
+The current source build can run a dedicated low-effort turn to capture the shared
+Claude subscription windows before a collaboration starts. An explicit refresh
+uses subscription allowance or available usage credits. The refresh output
+names the model used. Pass `--model` to select an exact supported Claude model
+ID. The default is Claude Haiku 5.5.
 
-Keep the existing assignment, prompt, model, effort, working
-directory, and permission controls. Select `--output-format stream-json
---verbose` for that invocation and pipe stdout directly into the
-collector. The Rust CLI consumes output from the host's existing process.
-The collector emits only the last terminal result envelope, with its
-original bytes, after reading to EOF. If another turn starts, that turn
-needs its own result. The collector requires a valid session initialization.
-Conflicting initializations or a terminal result from a different session
-invalidate the result.
-
-Use a ready capture plan. Populate the Bash array `collector_argv` with every
-element of the generated `quota_capture.collector_argv` in order, including
-the directory identity argument.
-
-```bash
-# claude_argv contains the normal launch arguments with output mode removed.
-if "${claude_argv[@]}" --output-format stream-json --verbose < "$packet" |
-  "${collector_argv[@]}" > "$envelope"; then
-  statuses=("${PIPESTATUS[@]}")
-else
-  statuses=("${PIPESTATUS[@]}")
-fi
+```sh
+agents-collab subscription refresh claude --claude-quota-snapshot /path/to/private/claude-quota.json
+agents-collab subscription status --json --claude-quota-snapshot /path/to/private/claude-quota.json
 ```
 
-The `if` condition lets the script capture both exit statuses even when
-`errexit` and `pipefail` are enabled. `statuses[0]` records the actual Claude
-process exit and `statuses[1]` records the collector exit. Validate both and use the
-existing terminal result and import rules. A snapshot write failure leaves
-the result envelope usable. For live capture, run the pipeline during the
-delegation. It timestamps accepted windows as it reads the stream.
+All three subscription commands accept the same `claude_quota_snapshot` path in
+`backend.json`. Choose an absolute path outside Git in an existing
+owner-private directory with no symlink components. Use a separate path for
+each account and for interactive status-line capture. An existing, compatible
+delegation-stream snapshot can be reused. The refresh verifies the first-party
+Claude subscription account before and after the turn. It uses a fresh Claude
+Code session with tools disabled. Claude Code's managed policies still apply.
+The refresh captures only the account's reported shared
+windows. The snapshot keeps any window that the new stream omits, with its
+original observation age. A validated quota rejection can record an exhausted
+window when Claude supplies its future reset.
 
-Choose a separate snapshot path for each Claude account. Use a real absolute
-path in an existing owner-private directory outside Git and the active task's storage.
-`subscription watch` and `subscription status` use `claude_quota_snapshot`
-from `~/.config/agents-collab/backend.json` at startup. Pass
-`--claude-quota-snapshot FILE` to read a different file for one invocation.
-The snapshot parent must be owner-private with no symbolic links in its
-ancestry. Reads and writes use an open directory handle so a later path
-replacement cannot redirect those operations. The backend passes the approved
-directory's identity to the collector for verification before capture starts.
-Without a valid configured path or an explicit flag, both commands run without
-a Claude quota snapshot. The two capture commands require an explicit path.
-Keep the interactive status-line snapshot in a separate file. The
-collector checks for the same eligible first-party Claude subscription
-at entry and after EOF. Keep the worker and collector in the same account
-context throughout the run. A new delegate snapshot stores a local salted
-account fingerprint and, when available, the Claude CLI version beside the
-quota windows. The reader requires the same account. Each fresh delegation
-reading updates the observation time for that window, even when the
-percentage matches the last reading. A newer valid reading can also correct
-the reset to an earlier time. If that reset passes before EOF, the correction still
-supersedes the older reading and the expired window stays hidden.
-Concurrent writers wait up to two seconds for the snapshot lock. If the
-lock stays busy, the collector still forwards the result and warns that
-the private Claude delegation quota snapshot is busy.
-A credential or provider override suppresses snapshot quota, even if the
-auth status command reports that account.
+Status and watch read the snapshot and report its age. Refresh on demand or
+[opt into a schedule](#schedule-claude-quota-refresh) for watch. Claude
+collaboration dispatches use their standard output path.
 
-The collector accepts the aggregate five-hour and seven-day windows when
-their utilization and reset times validate. A rejected event with a recognized
-shared window and a valid future reset records 0% remaining for that window,
-even when utilization is absent. It uses the session ID and the
-host's account context to attribute events. The first initialization's version
-is optional diagnostic metadata. `unifiedWindows` is an experimental extension
-of the [rate-limit event](https://code.claude.com/docs/en/agent-sdk/python#ratelimitinfo)
-observed on Claude Code 2.1.332 and 2.1.334. When a stream supplies no valid
-sample for a window, its previous reading keeps its original age and expires
-at reset. An oversized event or malformed JSON prevents result forwarding
-and quota capture for that stream.
+<a name="experimental-capture-from-a-claude-delegation"></a>
+
+Earlier releases offered an opt-in delegation stream capture. The
+`subscription claude-stream` collector and the `claude.delegate_stream` JSON
+source remain compatible with explicit callers and stored data. The current
+CLI retires the capability older adapters used to opt into capture. That JSON
+source also identifies a snapshot produced by the explicit refresh, which uses
+the same Claude Code rate-limit stream. [Earlier verification](subscription-status-sources.md#quota-integration-follow-up)
 
 ## Task creation and profile
 

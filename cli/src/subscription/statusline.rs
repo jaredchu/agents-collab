@@ -324,17 +324,9 @@ pub(super) fn capture_delegation(
     // The stream validates samples when acquired. Merge them even after their
     // reset passes so a superseded reading cannot remain visible or reappear.
     update(file, |snapshot| {
-        match &snapshot.delegation {
-            Some(binding) if !binding.matches(account) => {
-                return Err(invalid(
-                    "Claude quota snapshot belongs to a different account",
-                ));
-            }
-            None if snapshot.interactive_account.is_some() || snapshot.has_observations() => {
-                return Err(invalid("delegate capture needs a separate snapshot path"));
-            }
-            None => snapshot.delegation = Some(AccountBinding::new(account, Some(version))?),
-            Some(_) => {}
+        check_stream_account(snapshot, account)?;
+        if snapshot.delegation.is_none() {
+            snapshot.delegation = Some(AccountBinding::new(account, Some(version))?);
         }
         let changed = snapshot.merge(samples);
         if changed && let Some(binding) = &mut snapshot.delegation {
@@ -342,6 +334,57 @@ pub(super) fn capture_delegation(
         }
         Ok(changed)
     })
+}
+
+pub(super) fn check_stream_target(file: &SnapshotFile, account: &Account) -> io::Result<()> {
+    if let Some(snapshot) = load(file)? {
+        check_stream_account(&snapshot, account)?;
+    }
+    Ok(())
+}
+
+pub(super) fn stream_delay(
+    file: &SnapshotFile,
+    account: &Account,
+    interval: Duration,
+    now: Duration,
+) -> io::Result<Duration> {
+    let Some(snapshot) = load(file)? else {
+        return Ok(Duration::ZERO);
+    };
+    check_stream_account(&snapshot, account)?;
+    let delay = snapshot
+        .windows
+        .values()
+        .map(|sample| {
+            let recent = Duration::from_nanos(sample.last_seen_ns()).saturating_add(interval);
+            recent.saturating_sub(now).max(sample.exhausted_delay(now))
+        })
+        .max()
+        .unwrap_or_default();
+    Ok(delay)
+}
+
+impl Sample {
+    pub(super) fn exhausted_delay(&self, now: Duration) -> Duration {
+        if self.used_percentage >= 100.0 {
+            Duration::from_secs(self.resets_at.try_into().unwrap_or_default()).saturating_sub(now)
+        } else {
+            Duration::ZERO
+        }
+    }
+}
+
+fn check_stream_account(snapshot: &Snapshot, account: &Account) -> io::Result<()> {
+    match &snapshot.delegation {
+        Some(binding) if !binding.matches(account) => Err(invalid(
+            "Claude quota snapshot belongs to a different account",
+        )),
+        None if snapshot.interactive_account.is_some() || snapshot.has_observations() => Err(
+            invalid("Claude stream capture needs a separate snapshot path"),
+        ),
+        _ => Ok(()),
+    }
 }
 
 fn update(

@@ -35,6 +35,14 @@ invocation remains the supported fallback.
 
 ### Current overview
 
+The source CLI supports [on-demand](cli.md#refresh-claude-quota-on-demand) and
+[opt-in scheduled](cli.md#schedule-claude-quota-refresh) Claude quota refresh.
+Both use a low-effort turn and write the existing account-bound snapshot format.
+Watch schedules Claude separately from its passive checks and preserves the
+last usable snapshot on failure. Collaboration uses its standard output path,
+and the CLI has retired the old opt-in capture capability.
+[Local qualification](subscription-status-sources.md#explicit-claude-refresh)
+
 Routine work defaults to solo. A compatible backend can opt a routine task into
 independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
@@ -221,13 +229,14 @@ checksums. [Release checks](verification-history.md#v011-release-23-november-202
   Two live refreshes displayed results from all four providers. Antigravity
   reports both quota groups with an optional Gemini-only filter. The source
   supports [opt-in Claude quota snapshots](cli.md#claude-quota-snapshots).
-  Ordinary Claude writers and reviewers can opt in through the backend selector.
-  The dashboard and one-shot report read the configured snapshot by default.
+  Earlier builds captured quota during opted-in Claude delegations. The current
+  source refreshes the same stream quota on explicit request. The dashboard
+  and one-shot report read the configured snapshot by default.
   Quota is reported as remaining in all output formats. On macOS the reports can
   find the Codex binary in a desktop app bundle when it is absent from `PATH`.
-  The [delegation capture test](../tests/test_native_dispatch.py) verifies that
-  the CLI preserves the terminal result for import and exposes both quota windows
-  to the status report. [Configuration](cli.md#experimental-capture-from-a-claude-delegation)
+  The [refresh tests](../tests/test_claude_refresh.py) verify snapshot reads,
+  partial updates, account binding, and rejection reporting.
+  [Configuration](cli.md#refresh-claude-quota-on-demand)
   The [snapshot-lock follow-up](tickets/subscription-status-watch.md#claude-snapshot-lock-follow-up)
   passed independent review and regression checks.
 

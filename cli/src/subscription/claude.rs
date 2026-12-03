@@ -38,7 +38,7 @@ struct AuthStatus {
     account: Option<Account>,
 }
 
-fn credential_override() -> bool {
+pub(super) fn credential_override() -> bool {
     [
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
@@ -60,7 +60,11 @@ pub(super) fn subscription_account(runner: &mut dyn ProbeRunner) -> Option<Accou
     }
     let exe = runner.find_executable("claude")?;
     let result = runner.one_shot(&exe, &["auth", "status", "--json"]).ok()?;
-    parse_auth_status(&result).ok()?.account
+    eligible_account(&result)
+}
+
+pub(super) fn eligible_account(result: &CommandOutput) -> Option<Account> {
+    parse_auth_status(result).ok()?.account
 }
 
 /// Read the current local authentication status without opening a model turn.

@@ -197,8 +197,6 @@ use the renderer for the recorded transport:
   --assignment ID` and pass its **message verbatim** on stdin using the
   [writer procedure](references/review-protocol.md#claude-cli-writer) or
   [review procedure](references/review-protocol.md#fresh-claude-cli-review), as applicable.
-  Apply [opt-in Claude quota capture](references/review-protocol.md#claude-quota-capture)
-  when the dispatcher returns a ready capture plan.
 - Ordinary `antigravity-cli` reviewer: run `backend.py agy-dispatch --record RECORD
   --assignment ID`. Use its `argv` and pass its **message verbatim** in one
   stdin user event following the [Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).

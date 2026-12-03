@@ -136,10 +136,8 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    wait. If the host imposes an unavoidable cutoff, disclose it before launch.
    An expired wait or lost reply leaves liveness unknown until reconciled.
    A ProcLease service expiry does not supervise a reviewer invocation.
-6. Choose a CLI output mode that identifies the terminal message. Capture the
-   terminal envelope using [Claude quota capture](#claude-quota-capture) when
-   `claude-dispatch` returns a ready plan. Retain the terminal response and stderr
-   privately in either mode. For a structured envelope, require
+6. Choose a CLI output mode that identifies the terminal message. Retain the
+   terminal response and stderr privately. For a structured envelope, require
    a successful terminal event and decode its designated result field. Preserve
    its exact UTF-8 bytes, including whitespace, as the terminal original.
    Recheck the assigned destination's private storage boundary. Create the
@@ -460,9 +458,8 @@ directory and read-only reviewer settings above do not apply to writers.
    instructions, expected test commands and the bound.
    For an ordinary CLI-backed writer, send the exact message from
    `backend.py claude-dispatch --record RECORD --assignment ID` on stdin after
-   recording launch intent. Follow [Claude quota capture](#claude-quota-capture)
-   when the dispatcher returns a ready plan. The final contract is a writer
-   report. Use the recorded continuation procedure if an earlier writer already started.
+   recording launch intent. The final contract is a writer report. Use the
+   recorded continuation procedure if an earlier writer already started.
 2. Check the installed CLI help for non-interactive, model, effort and
    per-invocation tool and permission options. Pass the configured exact model.
    Pass the configured concrete effort, or for `auto` or `inherit` use
@@ -492,31 +489,6 @@ directory and read-only reviewer settings above do not apply to writers.
    artifact as in [Neutral packet](#neutral-packet), selecting every changed
    and new file the writer listed or Git shows in scope, including docs and
    tests. Later writer edits create a new identity.
-
-### Claude quota capture
-
-For an ordinary CLI-backed writer or reviewer, inspect the host-only
-`quota_capture` from `claude-dispatch`. If it is absent, use the normal launch.
-If its state is `unavailable`, report the reason and use the normal launch.
-For `ready`, check that Claude's help lists the supplied output options before
-launch. If the options are unavailable, report that and use the normal launch.
-
-1. Keep the approved Claude command, model, effort, working directory, login,
-   permissions, and exact `message` on stdin. Replace its existing output-mode
-   arguments with `claude_output_args`, without duplicating `--verbose`. Pipe
-   only Claude's stdout directly into the supplied `collector_argv` from the
-   same directory and account environment. Keep both processes' stderr private
-   and out of the pipe. Supervise the same single Claude invocation as usual.
-2. Read the collector's stdout to EOF and check both process exit statuses
-   separately. Require Claude exit zero, collector exit zero, and a successful
-   terminal `result` envelope (`subtype: success` and `is_error: false`). Decode
-   its `result` string and preserve the exact UTF-8 bytes for the existing writer
-   handoff or reviewer import. If completion is uncertain or the terminal result
-   fails validation, follow the ordinary observation and reconciliation rules.
-   A quota-save warning alone does not invalidate a successful result.
-3. Treat quota as an optional side effect of the existing run. Keep the capture
-   plan and snapshot path host-only. Do not send a usage prompt, launch a second
-   Claude process to recover quota, or infer quota from the delegate's report.
 
 ## Finding contract
 

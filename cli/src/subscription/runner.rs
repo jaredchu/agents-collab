@@ -108,6 +108,20 @@ impl SystemRunner {
         self.launch_command(command, false)?.finish()
     }
 
+    pub(super) fn claude_command(
+        &mut self,
+        executable: &Path,
+        args: &[&str],
+    ) -> Result<CommandOutput, Reason> {
+        let mut command = Command::new(executable);
+        command.current_dir("/").args(args);
+        // Keep the official Haiku alias and prevent a local alias override.
+        command.env_remove("ANTHROPIC_DEFAULT_HAIKU_MODEL");
+        // Claude Code gives this environment variable precedence over --effort.
+        command.env("CLAUDE_CODE_EFFORT_LEVEL", "low");
+        self.launch_command(command, false)?.finish()
+    }
+
     pub(super) fn grok_rpc(&mut self, executable: &Path) -> Result<JsonLineSession<'_>, Reason> {
         let mut command = Self::grok_command(executable);
         command.args(["agent", "--no-leader", "stdio"]);

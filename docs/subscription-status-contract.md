@@ -62,7 +62,7 @@ known IDs, then sort the result. An unrecognized plan label stays unknown.
 | Provider | Probe source IDs and field mapping |
 | --- | --- |
 | Codex | `codex.version`, `codex.account` for authentication and plan, `codex.rate_limits` for quota. `codex.login_status` is an authentication fallback when the account probe fails. Catalog is unsupported in v1. |
-| Claude | `claude.version`, `claude.auth_status` for authentication and plan. `claude.status_line` reports opt-in interactive quota snapshots and `claude.delegate_stream` reports opt-in account-bound snapshots from a verified delegation stream. Catalog is unsupported in v1. |
+| Claude | `claude.version`, `claude.auth_status` for authentication and plan. `claude.status_line` reports opt-in interactive quota snapshots and `claude.delegate_stream` reports account-bound snapshots from an explicit Claude refresh or a legacy delegation stream. Catalog is unsupported in v1. |
 | Cursor (v1) | `cursor.version`, `cursor.status` for authentication, `cursor.about` for plan, `cursor.models` for catalog. Unattended quota is unsupported in v1. |
 | Grok Build (v2) | `grok.version` and `grok.billing` for sign-in, recognized tier, and quota from the CLI's read-only ACP billing extension. Catalog is unsupported. |
 | Antigravity | `agy.version`, `agy.usage` for both model groups by default. `--agy-gemini-only` filters to Gemini Models. The current report and dashboard use `agy.status_line` for direct sign-in and a recognized plan. Version 1 continues to report only quota. Catalog is unsupported. |

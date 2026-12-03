@@ -984,7 +984,7 @@ printf 'grok 1.0.96 (d7d7ffad0170) [stable]\\n'
                 code, _, err = self.invoke(*receipt, '--interface-effort', 'xhigh')
                 self.assertEqual(code, 0, err)
 
-    def test_claude_dispatch_capture_is_opt_in_host_only_and_read_only(self):
+    def test_claude_dispatch_ignores_subscription_snapshot_configuration(self):
         profile = json.loads(self.profile.read_text())
         for role in ('writer', 'reviewer'):
             profile['agents'][role]['transport'] = 'claude-cli'
@@ -992,131 +992,25 @@ printf 'grok 1.0.96 (d7d7ffad0170) [stable]\\n'
         selector = json.loads(self.config.read_text())
         private = self.root / 'quota'
         private.mkdir(mode=0o700)
-        self.repo.chmod(0o700)
-        snapshot = private / 'delegate.json'
         for role in ('writer', 'reviewer'):
             with self.subTest(role=role):
                 self.config.write_text(json.dumps(selector))
                 record, _, _, _ = self.prepared(role)
                 args = ('claude-dispatch', '--record', record, '--assignment', 'job-1')
+                code, out, err = self.invoke(*args)
+                self.assertEqual(code, 0, err)
+                ordinary = json.loads(out)
+                self.config.write_text(json.dumps(dict(
+                    selector, claude_quota_snapshot=str(private / 'quota.json')
+                )))
+                before = inventory(self.root)
                 with mock.patch.object(backend, 'read_capabilities') as capability:
                     code, out, err = self.invoke(*args)
                     capability.assert_not_called()
                 self.assertEqual(code, 0, err)
-                ordinary = json.loads(out)
-                config = dict(selector, claude_quota_snapshot=str(snapshot))
-                self.config.write_text(json.dumps(config))
-                before = inventory(self.root)
-                code, out, err = self.invoke(*args)
-                self.assertEqual(code, 0, err)
-                captured = json.loads(out)
-                parent = private.stat()
-                self.assertEqual(captured.pop('quota_capture'), {
-                    'state': 'ready',
-                    'claude_output_args': ['--output-format', 'stream-json', '--verbose'],
-                    'collector_argv': [selector['binary'], 'subscription', 'claude-stream',
-                                       '--claude-quota-snapshot', str(snapshot),
-                                       '--claude-quota-directory-id', f'{parent.st_dev}:{parent.st_ino}'],
-                })
-                self.assertEqual(captured, ordinary)
+                self.assertEqual(json.loads(out), ordinary)
+                self.assertNotIn('quota_capture', ordinary)
                 self.assertEqual(inventory(self.root), before)
-
-                with mock.patch.object(backend, 'read_capabilities', return_value={'claude_quota_capture': True}):
-                    code, out, err = self.invoke(*args)
-                self.assertEqual(code, 0, err)
-                skipped = json.loads(out)
-                self.assertEqual(skipped.pop('quota_capture'), {
-                    'state': 'unavailable', 'reason': 'unsupported_backend',
-                })
-                self.assertEqual(skipped, ordinary)
-                self.assertEqual(inventory(self.root), before)
-
-                self.config.write_text(json.dumps(dict(config, claude_quota_snapshot=str(self.repo / 'quota.json'))))
-                before = inventory(self.root)
-                code, out, err = self.invoke(*args)
-                self.assertEqual(code, 0, err)
-                skipped = json.loads(out)
-                self.assertEqual(skipped.pop('quota_capture'), {
-                    'state': 'unavailable', 'reason': 'unsafe_snapshot_path',
-                })
-                self.assertEqual(skipped, ordinary)
-                self.assertEqual(inventory(self.root), before)
-
-    def test_claude_dispatch_plan_preserves_review_import_and_updates_quota(self):
-        profile = json.loads(self.profile.read_text())
-        profile['agents']['reviewer'].update(transport='claude-cli', model='synthetic-claude')
-        self.profile.write_text(json.dumps(profile))
-        private = self.root / 'quota'
-        private.mkdir(mode=0o700)
-        snapshot = private / 'delegate.json'
-        selector = json.loads(self.config.read_text())
-        self.config.write_text(json.dumps(dict(selector, claude_quota_snapshot=str(snapshot))))
-        record, _, context_path, _ = self.prepared('reviewer')
-        code, out, err = self.invoke('claude-dispatch', '--record', record, '--assignment', 'job-1')
-        self.assertEqual(code, 0, err)
-        dispatch = json.loads(out)
-        template = dispatch['final_output']['template']
-        template.update(verdict='pass', limits='Synthetic stream', fresh_session='Fixture session',
-                        automatic_context='No supplemental context', tool_boundary='No model or tools ran')
-        template['verification'][0]['description'] = 'Inspected the fixture source'
-        terminal = ('  ' + json.dumps(template, indent=2) + '\n').encode()
-        envelope = {'type': 'result', 'subtype': 'success', 'session_id': 'fixture',
-                    'is_error': False, 'result': terminal.decode()}
-        expected_envelope = (json.dumps(envelope, ensure_ascii=False) + '\r\n').encode()
-        reset = int(time.time()) + 600
-        events = [
-            {'type': 'system', 'subtype': 'init', 'session_id': 'fixture', 'claude_code_version': '2.1.332'},
-            {'type': 'rate_limit_event', 'session_id': 'fixture', 'rate_limit_info': {'unifiedWindows': {
-                'five_hour': {'utilization': 0.25, 'resetsAt': reset},
-                'seven_day': {'utilization': 0.12, 'resetsAt': reset},
-            }}},
-        ]
-        stream = b''.join((json.dumps(event) + '\n').encode() for event in events) + expected_envelope
-        auth = {'loggedIn': True, 'authMethod': 'claude.ai', 'apiProvider': 'firstParty',
-                'subscriptionType': 'max', 'email': 'fixture@example.invalid', 'orgId': 'fixture-org'}
-        mock_bin = self.root / 'bin'
-        mock_bin.mkdir()
-        claude = mock_bin / 'claude'
-        cmd = ['--print', '--model', 'synthetic-claude', '--effort', 'medium',
-               '--output-format', 'stream-json', '--verbose']
-        claude.write_text(f'#!{sys.executable}\nimport sys\n'
-                          f'if sys.argv[1:] == ["auth", "status", "--json"]:\n    print({json.dumps(auth)!r})\n'
-                          'elif sys.argv[1:] == ["--version"]:\n    print("2.1.332 (Claude Code)")\n'
-                          f'elif sys.argv[1:] == {cmd!r} and sys.stdin.buffer.read() == {dispatch["message"].encode()!r}:\n'
-                          f'    sys.stdout.buffer.write({stream!r})\n'
-                          'else:\n    sys.exit(99)\n')
-        claude.chmod(0o700)
-        env = {'PATH': str(mock_bin), 'HOME': str(self.root), 'AGENTS_COLLAB_CODEX_APPLICATIONS_DIR': str(mock_bin)}
-        prompt = context_path.parent / 'prompt.txt'
-        prompt.write_bytes(dispatch['message'].encode())
-        plan = dispatch['quota_capture']
-        self.assertEqual(plan['state'], 'ready')
-        host = context_path.parent
-        with prompt.open('rb') as stdin, (host / 'claude.stderr').open('w+b') as stderr:
-            with subprocess.Popen([str(claude), *cmd[:-3], *plan['claude_output_args']], stdin=stdin,
-                                  stdout=subprocess.PIPE, stderr=stderr, cwd=host, env=env) as worker:
-                with worker.stdout as stdout:
-                    result = subprocess.run(plan['collector_argv'], stdin=stdout, capture_output=True,
-                                            cwd=host, env=env, timeout=10, check=True)
-                self.assertEqual(worker.wait(timeout=10), 0)
-            self.assertEqual(result.stderr, b'')
-        self.assertEqual(result.stdout, expected_envelope)
-        self.assertEqual(json.loads(result.stdout)['result'].encode(), terminal)
-        code, _, err = self.invoke('observe', '--record', record, '--assignment', 'job-1',
-                                   '--state', 'completed', '--invocation', 'fixture', '--exit-code', '0',
-                                   '--boundary-observations', 'Fixture process without model calls')
-        self.assertEqual(code, 0, err)
-        result_path = host / 'result.json'
-        result_path.write_bytes(json.loads(result.stdout)['result'].encode())
-        code, out, err = self.invoke('import-review', '--record', record, '--input', str(result_path))
-        self.assertEqual(code, 0, err)
-        self.assertTrue(json.loads(out)['valid_review'])
-        status = subprocess.check_output([selector['binary'], 'subscription', 'status', '--json',
-                                          '--claude-quota-snapshot', str(snapshot)], env=env, timeout=10)
-        quota = next(p['quota'] for p in json.loads(status)['data']['providers'] if p['provider'] == 'claude')
-        self.assertEqual(quota['source'], 'claude.delegate_stream')
-        self.assertEqual({row['window']: row['percentage']['value'] for row in quota['value']},
-                         {'five_hour': 75, 'seven_day': 88})
 
     def test_real_started_assignment_cannot_be_rendered_for_redispatch(self):
         record,_,_,_=self.prepared('reviewer')

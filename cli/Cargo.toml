@@ -4,7 +4,7 @@ version = "0.1.6"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
-description = "Experimental local collaboration records and immutable packets; no model dispatch"
+description = "Experimental local collaboration records, immutable packets, and subscription checks"
 
 [dependencies]
 anyhow = "1"
