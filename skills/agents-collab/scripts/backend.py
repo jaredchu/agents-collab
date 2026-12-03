@@ -802,7 +802,8 @@ AGY_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 AGY_PACKET_SETTINGS = {
     "toolPermission": "strict",
     "permissions": {
-        "deny": ["read_file(*)", "write_file(*)", "command(*)", "unsandboxed(*)",
+        # command(*) covers shell execution inside and outside the sandbox.
+        "deny": ["read_file(*)", "write_file(*)", "command(*)",
                  "mcp(*)", "read_url(*)", "execute_url(*)"]
     },
 }
