@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0-preview.6 · 2026-12-03
+
+- Report 0% remaining for a rejected Claude delegation window with a valid
+  reset, including events that omit top-level utilization.
+- Bind interactive Claude quota snapshots to the signed-in account. Status
+  and watch hide snapshots for a different account and legacy snapshots
+  without an account binding.
+- Package CLI v0.1.5 for macOS arm64 alongside the skill ZIP.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.6.md)
+
 ## v0.2.0-preview.5
 
 - Restore opt-in Claude quota capture when the CLI omits its version or
