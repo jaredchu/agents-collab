@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.0-preview.7
+
+- Show reset countdowns in days, hours, and minutes in human-readable
+  subscription status and watch. Watch updates the countdown between provider
+  checks. JSON reports the exact UTC reset time.
+- Package CLI v0.1.6 for macOS arm64 alongside the skill ZIP.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.7.md)
+
 ## v0.2.0-preview.6 · 2026-12-03
 
 - Report 0% remaining for a rejected Claude delegation window with a valid

@@ -40,15 +40,17 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
+The [v0.2.0-preview.7 release candidate](releases/v0.2.0-preview.7.md) pairs
+the skill ZIP with CLI v0.1.6 for macOS arm64. It shows reset countdowns in
+human-readable subscription status and watch. Watch updates the countdown
+between provider checks.
+[Subscription display](cli.md#subscription-status)
+
 The v0.2.0-preview.6 experimental prerelease pairs the skill ZIP with CLI
 v0.1.5 for macOS arm64. It ships exhausted Claude quota reporting and account
 binding for interactive Claude snapshots.
 [GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.6) ·
 [Release notes](releases/v0.2.0-preview.6.md)
-
-The unreleased subscription CLI shows reset countdowns in human-readable
-status and watch. Watch updates the countdown between provider checks.
-[Subscription display](cli.md#subscription-status)
 
 The v0.2.0-preview.5 experimental prerelease was published on 3 December 2026
 from commit `1136eb5`. It pairs the skill ZIP with CLI v0.1.4 for macOS arm64.

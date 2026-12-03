@@ -13,11 +13,10 @@ Grok through Grok Build can review.
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
-> [v0.2.0-preview.6](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.6)
-> reports exhausted Claude quota and binds interactive Claude snapshots to
-> the signed-in account. The skill ZIP is available with the optional CLI
-> v0.1.5 archive for macOS arm64 and SHA-256 checksums.
-> [Release notes and downloads](docs/releases/v0.2.0-preview.6.md) ·
+> [v0.2.0-preview.7](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.7)
+> adds reset countdowns to subscription status and watch. The skill ZIP is
+> available with the optional CLI v0.1.6 archive for macOS arm64 and SHA-256
+> checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.7.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 
