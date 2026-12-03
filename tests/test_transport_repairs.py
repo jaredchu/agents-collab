@@ -120,7 +120,10 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.assertIn('--disable-slash-commands', argv)
         settings = json.loads(argv[argv.index('--settings') + 1])
         self.assertEqual(settings['toolPermission'], 'strict')
-        self.assertIn('read_file(*)', settings['permissions']['deny'])
+        self.assertCountEqual(settings['permissions']['deny'], [
+            'read_file(*)', 'write_file(*)', 'command(*)',
+            'mcp(*)', 'read_url(*)', 'execute_url(*)',
+        ])
 
     def test_dispatch_enforces_full_message_byte_limit(self):
         limit = 170_000

@@ -163,6 +163,13 @@ Review quality, runtime reasoning and filesystem isolation remain unmeasured.
 [Antigravity setup](guide.md#add-an-antigravity-reviewer) ·
 [Cursor setup](guide.md#add-a-cursor-reviewer)
 
+The source renderer uses `command(*)` for its packet-only shell denial.
+Antigravity CLI 1.5.22 had ignored the account-dependent `unsandboxed(*)`
+rule and warned during startup. The corrected settings loaded with strict
+tool permissions and without that warning. A live Gemini review of the same
+frozen packet completed and imported with its position witnesses.
+[Antigravity CLI permissions](https://antigravity.google/docs/cli-permissions)
+
 ### v0.1.1 release
 
 The [v0.1.1 release](releases/v0.1.1.md) added private-storage and saved-output
