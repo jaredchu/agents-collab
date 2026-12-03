@@ -70,6 +70,13 @@ Claude Code 2.1.334 verified that status and watch report 0% remaining for
 the affected shared window when a valid reset is supplied.
 [Claude quota verification](subscription-status-sources.md#quota-integration-follow-up)
 
+The unreleased CLI also binds interactive Claude snapshots to the verified
+local account. Status and the next dashboard refresh hide quota after an
+account switch. Offline regressions reproduced the stale quota on the previous
+CLI and passed with the fix. Existing unbound snapshots require a fresh capture
+at a new path. The next prerelease is on hold.
+[Snapshot setup and upgrade](cli.md#claude-quota-snapshots)
+
 The [CLI checks workflow](cli.md#github-actions) uses the macOS arm64 regression
 gate for the Rust suite and Python integration tests, including subscription
 status and watch. It runs on pull requests, pushes to `main`, and manual

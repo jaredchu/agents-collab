@@ -107,11 +107,12 @@ recognized and a reset when its UTC timestamp is valid. The adapter uses
 the included quota percentage, with no inference from extra credits,
 session token counts, or legacy currency balances.
 
-Claude snapshot rows have scope `claude_subscription` and windows
-`five_hour` or `seven_day`. They include `observed_at_unix`, the local
-capture time in epoch seconds. Delegation snapshots report the latest
-observation for each window. One-shot reports recheck expiry after all probes
-finish. The dashboard omits expired windows as it redraws.
+Claude snapshot rows require a matching eligible account. They have scope
+`claude_subscription` and windows `five_hour` or `seven_day`, with
+`observed_at_unix` giving the local capture time in epoch seconds. Delegation
+snapshots report the latest observation for each window. One-shot reports
+recheck expiry after all probes finish. The dashboard omits expired windows
+as it redraws.
 
 The Antigravity account probe runs after a usable quota response. It uses a
 private terminal, a bounded lifetime, and per-run status-line settings. A

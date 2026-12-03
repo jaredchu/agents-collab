@@ -1,8 +1,11 @@
 //! Opt-in local capture of Claude Code's documented status-line rate limits.
 
 use super::{
-    Evidence, Percentage, PercentageBasis, QuotaRow, Reason, Surface, claude::Account,
-    codex::utc_timestamp, snapshot_file::SnapshotFile,
+    Evidence, Percentage, PercentageBasis, QuotaRow, Reason, Surface,
+    claude::{self, Account},
+    codex::utc_timestamp,
+    runner::SystemRunner,
+    snapshot_file::SnapshotFile,
 };
 use crate::storage;
 use serde::{Deserialize, Serialize};
@@ -148,25 +151,28 @@ struct Snapshot {
     windows: BTreeMap<Window, Sample>,
     sessions: VecDeque<SessionObservation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    delegation: Option<Delegation>,
+    delegation: Option<AccountBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    interactive_account: Option<AccountBinding>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Delegation {
-    cli_version: String,
+struct AccountBinding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cli_version: Option<String>,
     salt: String,
     fingerprint: String,
 }
 
-impl Delegation {
-    fn new(account: &Account, version: &str) -> io::Result<Self> {
+impl AccountBinding {
+    fn new(account: &Account, version: Option<&str>) -> io::Result<Self> {
         let mut random = [0u8; 16];
         getrandom::fill(&mut random)
             .map_err(|_| io::Error::other("could not initialize quota account binding"))?;
         let salt = hex::encode(random);
         Ok(Self {
-            cli_version: version.into(),
+            cli_version: version.map(str::to_owned),
             fingerprint: account.fingerprint(&salt),
             salt,
         })
@@ -184,7 +190,12 @@ impl Snapshot {
             windows: BTreeMap::new(),
             sessions: VecDeque::new(),
             delegation: None,
+            interactive_account: None,
         }
+    }
+
+    fn has_observations(&self) -> bool {
+        !self.windows.is_empty() || !self.sessions.is_empty()
     }
 
     fn observe(
@@ -221,12 +232,20 @@ impl Snapshot {
 }
 
 /// Capture quota samples from one status-line callback. The command emits no
-/// status-line text and persists only the selected fields and session digests.
+/// status-line text and persists selected fields, session digests and a salted
+/// binding to the eligible local Claude account.
 pub fn capture(path: &Path, input: impl Read) -> io::Result<()> {
-    capture_at(path, input, storage::now_since_epoch())
+    capture_at(path, input, storage::now_since_epoch(), || {
+        claude::subscription_account(&mut SystemRunner::new())
+    })
 }
 
-fn capture_at(path: &Path, input: impl Read, now: Duration) -> io::Result<()> {
+fn capture_at(
+    path: &Path,
+    input: impl Read,
+    now: Duration,
+    current_account: impl FnOnce() -> Option<Account>,
+) -> io::Result<()> {
     let file = SnapshotFile::pin(path, None)?;
     let raw = bounded_read(input, MAX_INPUT)?;
     let payload: Value =
@@ -261,6 +280,9 @@ fn capture_at(path: &Path, input: impl Read, now: Duration) -> io::Result<()> {
     if samples.is_empty() {
         return Ok(());
     }
+    let Some(account) = current_account() else {
+        return Ok(());
+    };
 
     let session = SessionObservation {
         digest: storage::hash(session_id.as_bytes()),
@@ -271,6 +293,20 @@ fn capture_at(path: &Path, input: impl Read, now: Duration) -> io::Result<()> {
             return Err(invalid(
                 "interactive capture needs a separate snapshot path",
             ));
+        }
+        match &snapshot.interactive_account {
+            Some(binding) if !binding.matches(&account) => {
+                return Err(invalid(
+                    "Claude quota snapshot belongs to a different account; use a separate path",
+                ));
+            }
+            None if snapshot.has_observations() => {
+                return Err(invalid(
+                    "Claude quota snapshot has no account binding; use a new path",
+                ));
+            }
+            None => snapshot.interactive_account = Some(AccountBinding::new(&account, None)?),
+            Some(_) => {}
         }
         Ok(snapshot.observe(session, samples))
     })
@@ -294,15 +330,15 @@ pub(super) fn capture_delegation(
                     "Claude quota snapshot belongs to a different account",
                 ));
             }
-            None if !snapshot.windows.is_empty() || !snapshot.sessions.is_empty() => {
+            None if snapshot.interactive_account.is_some() || snapshot.has_observations() => {
                 return Err(invalid("delegate capture needs a separate snapshot path"));
             }
-            None => snapshot.delegation = Some(Delegation::new(account, version)?),
+            None => snapshot.delegation = Some(AccountBinding::new(account, Some(version))?),
             Some(_) => {}
         }
         let changed = snapshot.merge(samples);
         if changed && let Some(binding) = &mut snapshot.delegation {
-            binding.cli_version = version.into();
+            binding.cli_version = Some(version.into());
         }
         Ok(changed)
     })
@@ -358,11 +394,16 @@ pub(super) fn quota(file: &SnapshotFile, account: Option<&Account>) -> Evidence<
     let Some(snapshot) = snapshot else {
         return Evidence::not_reported(SOURCE);
     };
-    let source = match &snapshot.delegation {
-        Some(binding) if account.is_some_and(|account| binding.matches(account)) => STREAM_SOURCE,
-        Some(_) => return Evidence::not_applicable(STREAM_SOURCE),
-        None => SOURCE,
+    let (source, binding) = if let Some(binding) = &snapshot.delegation {
+        (STREAM_SOURCE, binding)
+    } else if let Some(binding) = &snapshot.interactive_account {
+        (SOURCE, binding)
+    } else {
+        return Evidence::not_reported(SOURCE);
     };
+    if !account.is_some_and(|account| binding.matches(account)) {
+        return Evidence::not_applicable(source);
+    }
     let now = storage::now();
     let rows: Vec<_> = snapshot
         .windows
@@ -385,7 +426,10 @@ fn load(snapshot: &SnapshotFile) -> io::Result<Option<Snapshot>> {
     let payload = bounded_read(file, MAX_SNAPSHOT)?;
     let snapshot: Snapshot =
         storage::parse(&payload).map_err(|_| invalid("invalid Claude quota snapshot"))?;
-    if snapshot.schema_version != 1 || snapshot.sessions.len() > MAX_SESSIONS {
+    if snapshot.schema_version != 1
+        || snapshot.sessions.len() > MAX_SESSIONS
+        || (snapshot.interactive_account.is_some() && snapshot.delegation.is_some())
+    {
         return Err(invalid("unrecognized Claude quota snapshot"));
     }
     Ok(Some(snapshot))
@@ -473,7 +517,14 @@ mod tests {
     }
 
     fn capture_at_second(path: &Path, input: impl Read, seconds: u64) -> io::Result<()> {
-        capture_at(path, input, Duration::from_secs(seconds))
+        capture_at(path, input, Duration::from_secs(seconds), fixture_account)
+    }
+
+    fn fixture_account() -> Option<Account> {
+        claude::account_from_payload(&json!({
+            "email": "account-private-sentinel@example.invalid",
+            "orgId": "org-private-sentinel",
+        }))
     }
 
     fn payload(duration: u64, used: f64) -> Vec<u8> {
@@ -548,7 +599,13 @@ mod tests {
         let directory = private_tempdir();
         let path = directory.path().canonicalize().unwrap().join("quota.json");
         capture_at_second(&path, payload(20, 20.0).as_slice(), NOW).unwrap();
-        capture_at(&path, payload(21, 21.0).as_slice(), Duration::new(NOW, 20)).unwrap();
+        capture_at(
+            &path,
+            payload(21, 21.0).as_slice(),
+            Duration::new(NOW, 20),
+            fixture_account,
+        )
+        .unwrap();
         let snapshot = load(&SnapshotFile::pin(&path, None).unwrap())
             .unwrap()
             .unwrap();

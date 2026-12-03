@@ -220,7 +220,7 @@ fn parse_auth_status(output: &CommandOutput) -> Result<AuthStatus, Reason> {
     }
 }
 
-fn account_from_payload(payload: &Value) -> Option<Account> {
+pub(super) fn account_from_payload(payload: &Value) -> Option<Account> {
     let field = |name: &str| {
         payload[name].as_str().filter(|value| {
             !value.is_empty() && value.len() <= 320 && value.bytes().all(|b| b.is_ascii_graphic())

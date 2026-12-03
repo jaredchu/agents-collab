@@ -337,12 +337,22 @@ agents-collab subscription status --json --claude-quota-snapshot /path/to/privat
 
 The capture command reads the official status-line JSON on stdin and emits
 no status-line text. If you already use a status line, have its wrapper pass
-the same input to the capture command and your existing renderer. Only the
-five-hour and seven-day percentages, reset times, local observation times,
-and bounded session deduplication metadata are stored in the private file.
-Use a separate snapshot path for each account. Status-line data does not
-identify the account, so the current sign-in and plan checks establish
-eligibility only.
+the same input to the capture command and your existing renderer. For usable
+quota samples, the capture command checks the eligible local sign-in with
+`claude auth status --json`. The private file stores the quota windows,
+observation times, bounded session deduplication metadata, and a salted
+account fingerprint. The account identifiers stay out of the snapshot and
+subscription report.
+
+Status and watch display the snapshot only when its fingerprint matches the
+current eligible account. Watch clears mismatched quota on its next Claude
+check. Use a separate snapshot path for each account and start a fresh Claude
+Code session with that account's status-line settings. The callback payload
+itself carries no account identity.
+
+After upgrading from an older interactive capture, choose a new snapshot
+path and let a fresh Claude Code session capture quota there. Older files
+without account bindings are left in place and their quota stays hidden.
 
 Claude Code supplies quota after the first API response in an eligible
 Pro, Max, or Ultra session. Use Claude as usual to produce a snapshot.
@@ -418,8 +428,8 @@ supersedes the older reading and the expired window stays hidden.
 Concurrent writers wait up to two seconds for the snapshot lock. If the
 lock stays busy, the collector still forwards the result and warns that
 the private Claude delegation quota snapshot is busy.
-A credential or provider override suppresses the bound
-quota, even if the auth status command reports that account.
+A credential or provider override suppresses snapshot quota, even if the
+auth status command reports that account.
 
 The collector accepts the aggregate five-hour and seven-day windows when
 their utilization and reset times validate. A rejected event with a recognized
