@@ -10,11 +10,11 @@ The binary leaves provider authentication and model dispatch to their hosts.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.6 downloads](releases/v0.2.0-preview.6.md#downloads)
-include CLI v0.1.5 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
+[v0.2.0-preview.7 downloads](releases/v0.2.0-preview.7.md#downloads)
+include CLI v0.1.6 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
-For subscription status and watch, use CLI v0.1.5. Grok Build review also
+For subscription status and watch, use CLI v0.1.6. Grok Build review also
 works with compatible v0.1.3 builds.
 Antigravity and Cursor review with CLI records also work with compatible
 v0.1.2 builds. The read-only `backend capabilities --json` probe must list
@@ -212,7 +212,7 @@ claim establishes truthful evidence, identity, independence or authority.
 
 ## Subscription status
 
-With CLI v0.1.5 enabled, run either output mode:
+With CLI v0.1.6 enabled, run either output mode:
 
 ```sh
 agents-collab subscription status
