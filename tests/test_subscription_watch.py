@@ -312,7 +312,7 @@ esac
 case "$*" in
     --version) printf '2.1.332 (Claude Code)\n' ;;
     'auth status --json')
-        printf '%s\n' '{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}' ;;
+        printf '%s\n' '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max","email":"fixture@example.invalid","orgId":"fixture"}' ;;
     *) exit 99 ;;
 esac
 ''')
@@ -390,6 +390,93 @@ esac
         shared_file.chmod(0o600)
         selector.write_text(json.dumps(dict(config, claude_quota_snapshot=str(shared_file))))
         self.assertEqual(quota()["state"], "unsupported")
+
+    def prepare_interactive_claude_snapshot(self):
+        self.executable("claude", r'''
+case "$*" in
+    --version) printf '2.1.332 (Claude Code)\n' ;;
+    'auth status --json') /bin/cat "$HOME/claude-auth.json" ;;
+    *) exit 99 ;;
+esac
+''')
+        self.set_claude_account("first@example.invalid", "first-workspace", "max")
+        snapshot = self.root / "claude.json"
+        self.assertEqual(self.capture_interactive_claude(snapshot).returncode, 0)
+        return snapshot
+
+    def set_claude_account(self, email, organization, plan):
+        account_file = self.root / "claude-auth.json"
+        replacement = account_file.with_suffix(".next")
+        replacement.write_text(json.dumps({
+            "loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty",
+            "subscriptionType": plan, "email": email, "orgId": organization,
+        }))
+        replacement.replace(account_file)
+
+    def capture_interactive_claude(self, snapshot, used=34):
+        reset = int(time.time()) + 3600
+        payload = {
+            "session_id": "fixture", "cost": {"total_api_duration_ms": 500},
+            "rate_limits": {
+                "five_hour": {"used_percentage": used, "resets_at": reset},
+                "seven_day": {"used_percentage": 17, "resets_at": reset},
+            },
+        }
+        return subprocess.run(
+            [BINARY, "subscription", "claude-statusline", "--claude-quota-snapshot", str(snapshot)],
+            input=json.dumps(payload).encode(), env=self.env, capture_output=True, timeout=6,
+        )
+
+    def test_claude_status_hides_interactive_quota_after_account_switch(self):
+        snapshot = self.prepare_interactive_claude_snapshot()
+        command = [BINARY, "subscription", "status", "--json", "--claude-quota-snapshot"]
+
+        def quota(path=snapshot, env=self.env):
+            output = subprocess.check_output([*command, str(path)], env=env, timeout=6)
+            return next(row["quota"] for row in json.loads(output)["data"]["providers"]
+                        if row["provider"] == "claude")
+
+        self.assertEqual([row["percentage"]["value"] for row in quota()["value"]], [66, 83])
+        original = snapshot.read_bytes()
+        self.assertNotIn(b"first@example.invalid", original)
+        self.assertNotIn(b"first-workspace", original)
+        self.set_claude_account("first@example.invalid", "second-workspace", "max")
+        self.assertEqual(quota(), {"state": "unknown", "reason": "not_applicable",
+                                   "source": "claude.status_line"})
+        rejected = self.capture_interactive_claude(snapshot, used=5)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(snapshot.read_bytes(), original)
+
+        second_snapshot = self.root / "second-claude.json"
+        self.assertEqual(self.capture_interactive_claude(second_snapshot, used=5).returncode, 0)
+        self.assertEqual([row["percentage"]["value"] for row in quota(second_snapshot)["value"]],
+                         [95, 83])
+        self.assertEqual(quota(second_snapshot, dict(self.env, ANTHROPIC_API_KEY="fixture"))["reason"],
+                         "not_applicable")
+
+        legacy = self.root / "unbound-claude.json"
+        previous_format = json.loads(original)
+        previous_format.pop("interactive_account")
+        legacy.write_text(json.dumps(previous_format))
+        legacy.chmod(0o600)
+        self.assertEqual(quota(legacy)["reason"], "not_reported")
+        self.assertNotIn("value", quota(legacy))
+        self.assertNotEqual(self.capture_interactive_claude(legacy).returncode, 0)
+        self.assertEqual(json.loads(legacy.read_bytes()), previous_format)
+
+    def test_claude_watch_clears_interactive_quota_at_first_refresh_after_account_switch(self):
+        snapshot = self.prepare_interactive_claude_snapshot()
+        terminal = Terminal(self, self.watch("--refresh-interval", "1", "--claude-quota-snapshot",
+                                             str(snapshot)), self.env)
+        terminal.wait_for(lambda f: b"66% remaining" in f and b"83% remaining" in f
+                          and b"Last refresh" in f)
+        self.set_claude_account("second@example.invalid", "first-workspace", "pro")
+        frame = terminal.wait_for(lambda f: re.search(rb"Plan\s+Pro\b", f) and b"Last refresh" in f)
+        self.assertIn(b"Not applicable", frame)
+        self.assertNotIn(b"66% remaining", frame)
+        self.assertNotIn(b"83% remaining", frame)
+        os.write(terminal.master, b"q")
+        self.assert_restored(terminal)
 
     def test_claude_delegation_preserves_the_last_envelope_and_binds_quota(self):
         self.executable("claude", r'''
