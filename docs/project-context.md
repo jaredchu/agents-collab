@@ -48,6 +48,17 @@ independent review tied to the final artifact. An isolated installation
 completed this workflow with a passing review and a verified format 6 record.
 [Explicit opt-in workflow](../skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks)
 
+The v0.2.0-preview.8 experimental prerelease was published on 5 December 2026
+from commit `626d910`. It pairs the skill ZIP with CLI v0.1.7 for macOS arm64.
+A clean install of those archives passed the automatic chunking boundary
+and verified import tests with the 170,000-byte turn limit. All three public
+files matched the prepared assets, both archives passed SHA-256 verification,
+and the deployed site served the same skill ZIP.
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.8) ·
+[Release notes](releases/v0.2.0-preview.8.md) ·
+[Passing CLI workflow](https://github.com/jaredchu/agents-collab/actions/runs/47496234023) ·
+[Passing site deployment](https://github.com/jaredchu/agents-collab/actions/runs/47496234030)
+
 The v0.2.0-preview.7 experimental prerelease was published on 3 December 2026
 from commit `f63e3f6`. It pairs the skill ZIP with CLI v0.1.6 for macOS arm64.
 The local release gate passed 131 Rust and 293 Python tests. The push to
