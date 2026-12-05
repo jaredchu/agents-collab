@@ -210,7 +210,7 @@ preserves malformed or invalid originals and returns exit 0 with
 `result.validation: "rejected"` or `"incomplete"`. Only
 `"valid_structure_only"` counts toward review coverage. No exit code or imported
 claim establishes truthful evidence, identity, independence or authority.
-For opted-in chunked Antigravity assignments, direct `review import` refuses
+For chunked Antigravity assignments, direct `review import` refuses
 the result. `review import-chunked` refuses missing or inconsistent transport
 evidence before writing a review.
 
@@ -959,8 +959,8 @@ from the frozen profile. The first explicit `task accept-commit` upgrades SQL
 and enclosing state transactionally to format 4, retaining its post-commit
 binding separately from original artifacts. Later handoffs and review amendments
 preserve the highest format. An explicit opt-in review task uses format 6.
-Sealing an experimental chunked Antigravity packet upgrades the record to
-format 7 so older engines refuse it. An existing prototype record upgrades
+Sealing an explicit chunked Antigravity packet or recording automatic chunking
+at launch upgrades the record to format 7. An existing prototype record upgrades
 on its next successful mutation with this engine. This engine reads formats
 1–4, 6, and 7. Other formats require an explicit supported migration. Preserve
 the original record. Upgrades preserve the saved profile and highest record

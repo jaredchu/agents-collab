@@ -347,7 +347,7 @@ class AntigravityMarkerTests(unittest.TestCase):
                                   boundary_observations='Host dispatch has not occurred')
         return backend.run_bound(self.engine, args, self.state)
 
-    def test_oversized_message_refuses_new_and_recovered_launch_intents(self):
+    def test_older_backend_refuses_oversized_new_and_recovered_launch_intents(self):
         self.use('Neutral review', [('large.txt', '€'.encode('utf-8') * 64_000)])
         assignment = self.prepare('gemini-example', 'inherit')
         self.state['spec'] = {}
@@ -356,16 +356,37 @@ class AntigravityMarkerTests(unittest.TestCase):
         args = argparse.Namespace(command='assignment', id='review-1', packet=self.packet,
                                   agent='reviewer', role='reviewer', lead_effort='high',
                                   output_destination=assignment['spec']['output_destination'])
-        limit_error = r'Antigravity review message is \d+ UTF-8 bytes; the pre-dispatch limit is 170000 bytes'
-        with self.assertRaisesRegex(ValueError, limit_error) as new:
-            backend.run_bound(self.engine, args, self.state)
-        self.state['assignments'] = [assignment]
-        with self.assertRaisesRegex(ValueError, limit_error) as recovery:
-            self.observe_launching('high')
+        limit_error = r'Antigravity review message is \d+ UTF-8 bytes; the pre-dispatch limit is 170000 bytes.*agy_auto_chunks'
+        with mock.patch.object(backend, 'read_capabilities', return_value={}):
+            with self.assertRaisesRegex(ValueError, limit_error) as new:
+                backend.run_bound(self.engine, args, self.state)
+            self.state['assignments'] = [assignment]
+            with self.assertRaisesRegex(ValueError, limit_error) as recovery:
+                self.observe_launching('high')
         self.assertEqual(str(new.exception), str(recovery.exception))
         self.assertEqual((assignment['state'], assignment['observations']), ('prepared', []))
         self.engine.mutation.assert_not_called()
         self.assertNotIn('effort_resolution', self.engine.workflow_data)
+
+    def test_recovered_launch_chunks_only_above_complete_utf8_message_limit(self):
+        data = b'x' * 165_000
+        self.use('Neutral review', [('source.txt', data)])
+        overhead = len(self.dispatch()['message'].encode()) - len(data)
+        for delta in (0, 1):
+            size = 170_000 - overhead + delta
+            data = '€'.encode() * (size // 3) + b'x' * (size % 3)
+            self.use('Neutral review', [('source.txt', data)])
+            assignment = self.prepare('gemini-example', 'high')
+            with mock.patch.object(backend, 'read_capabilities', return_value={'agy_auto_chunks': True}) as caps:
+                self.observe_launching(None)
+            intent = self.engine.mutation.call_args.args[2]
+            if delta == 0:
+                caps.assert_not_called()
+                self.assertNotIn('agy_chunks', intent)
+            else:
+                caps.assert_called_once_with(self.engine.binary)
+                self.assertIs(intent['agy_chunks'], True)
+            self.assertEqual((assignment['state'], assignment['observations']), ('prepared', []))
 
     def test_recovery_launch_intent_refuses_incompatible_inherited_effort(self):
         assignment = self.prepare('gemini-example-low', 'inherit')
@@ -409,7 +430,7 @@ class AntigravityMarkerTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get('AGENTS_COLLAB_TEST_BINARY'), 'set explicit real CLI for offline engine tests')
 class AntigravityChunkImportTests(unittest.TestCase):
-    def test_raw_review_requires_complete_chunk_evidence(self):
+    def test_oversized_ordinary_packet_automatically_requires_complete_chunk_evidence(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name).resolve()
@@ -451,16 +472,24 @@ class AntigravityChunkImportTests(unittest.TestCase):
         rec = ('--record', record['record'])
         instructions = host / 'instructions.txt'
         instructions.write_text('Inspect synthetic UTF-8 Ω and the evidence.', encoding='utf-8')
-        packet = invoke('context', *rec, '--purpose', 'review', '--agy-chunks', '--paths', source,
+        packet = invoke('context', *rec, '--purpose', 'review', '--paths', source,
                         '--quiescence', 'Synthetic fixture', '--instructions', instructions,
                         '--output', host / 'frozen.txt')
-        self.assertEqual(invoke('show', *rec)['record']['schema_version'], 7)
+        sealed = invoke('show', *rec)['record']
+        self.assertNotEqual(sealed['schema_version'], 7)
+        self.assertNotEqual(sealed['packets'][0]['spec']['access_policy'], backend.agy_chunks.ACCESS_POLICY)
         output = host / 'result.json'
         assign = ('--assignment', 'review-1')
         invoke('assignment', *rec, '--id', 'review-1', '--packet', packet['packet'], '--agent', 'reviewer',
                '--role', 'reviewer', '--output-destination', output)
+        launched = invoke('show', *rec)['record']
+        self.assertEqual(launched['schema_version'], 7)
+        self.assertEqual(launched['packets'], sealed['packets'])
+        self.assertIs(launched['assignments'][0]['observations'][0]['receipt']['agy_chunks'], True)
         dispatch = invoke('agy-dispatch', *rec, *assign)
+        self.assertEqual(dispatch['mode'], 'agy-chunks-v1')
         turns = dispatch['turns']
+        self.assertTrue(all(turn['bytes'] <= 170_000 for turn in turns))
         witnesses = AntigravityMarkerTests.visible_echoes(''.join(turn['message'] for turn in turns[:-1]))
         terminal = dispatch['final_output']['template']
         terminal.update(verdict='pass', limits='Synthetic', fresh_session='Synthetic', automatic_context='None',

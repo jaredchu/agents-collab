@@ -1264,6 +1264,8 @@ def check_review_import(backend, state, events_path, input_path, raw, *, agy_inp
 def is_chunked_agy(state, assignment):
     if ((assignment or {}).get("requested") or {}).get("transport") != validator.AGY_TRANSPORT:
         return False
+    if any(row["receipt"].get("agy_chunks") is True for row in assignment.get("observations", [])):
+        return True
     packet_id = assignment["spec"]["packet"]
     return any(row["id"] == packet_id and row["spec"].get("access_policy") == agy_chunks.ACCESS_POLICY
                for row in state["packets"])
@@ -1294,6 +1296,10 @@ def agy_chunk_import_paths(backend, assignment, input_path, agy_input, agy_event
     return {"result": str(input_path), "input": str(input_stream), "events": str(event_stream)}
 
 
+class AgyMessageTooLarge(ValueError):
+    """The complete ordinary Antigravity message exceeded its byte limit."""
+
+
 def render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
                             title, transport_header, instructions):
     spec = assignment["spec"]
@@ -1315,9 +1321,8 @@ def render_dispatch_message(backend, assignment, packet_id, artifact_id, transpo
     if transport == validator.AGY_TRANSPORT:
         size = len(message.encode("utf-8"))
         if size > AGY_MAX_MESSAGE_BYTES:
-            raise ValueError(f"Antigravity review message is {size} UTF-8 bytes; "
-                             f"the pre-dispatch limit is {AGY_MAX_MESSAGE_BYTES} bytes. "
-                             "Preserve the frozen packet and report the Antigravity capacity blocker.")
+            raise AgyMessageTooLarge(f"Antigravity review message is {size} UTF-8 bytes; "
+                                     f"the pre-dispatch limit is {AGY_MAX_MESSAGE_BYTES} bytes.")
     if transport == validator.CURSOR_TRANSPORT:
         # Cursor trims piped prompts. Preserve the final whitespace of the frozen source.
         message += "\nEnd of frozen collaboration context."
@@ -1325,17 +1330,24 @@ def render_dispatch_message(backend, assignment, packet_id, artifact_id, transpo
 
 
 def check_agy_launch(backend, state, assignment, requested, effort):
-    """Check the invocation arguments and full message before a launch intent is recorded."""
+    """Validate preflight and return whether the launch must record automatic chunking."""
     agy_launch_arguments(requested, effort)
     packet_id, packet = dispatch_packet(state, assignment)
     spec = assignment["spec"]
     artifact_id = packet["artifact"]
-    _, _, instructions = output_contract(spec["role"], spec["id"], packet_id, artifact_id)
     if packet.get("access_policy") == agy_chunks.ACCESS_POLICY:
         agy_chunk_plan(backend, assignment, packet_id, artifact_id)
-        return
-    render_dispatch_message(backend, assignment, packet_id, artifact_id, validator.AGY_TRANSPORT,
-                            AGY_DISPATCH_TITLE, "", instructions)
+        return False
+    _, _, instructions = output_contract(spec["role"], spec["id"], packet_id, artifact_id)
+    try:
+        render_dispatch_message(backend, assignment, packet_id, artifact_id, validator.AGY_TRANSPORT,
+                                AGY_DISPATCH_TITLE, "", instructions)
+    except AgyMessageTooLarge as exc:
+        if read_capabilities(backend.binary).get("agy_auto_chunks") is not True:
+            raise ValueError(f"{exc} Automatic chunking requires a record CLI with agy_auto_chunks support.") from None
+        agy_chunk_plan(backend, assignment, packet_id, artifact_id)
+        return True
+    return False
 
 
 def render_dispatch(backend, args, state, transport, *, prepared_assignment=None, grok_environment=None):
@@ -1366,7 +1378,7 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
         raise ValueError("registered packet differs from immutable packet object")
     contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id)
     effort = assignment_effort(backend, state, assignment)
-    if agy and packet.get("access_policy") == agy_chunks.ACCESS_POLICY:
+    if agy and is_chunked_agy(state, assignment):
         if read_capabilities(backend.binary).get("agy_chunk_import") is not True:
             raise ValueError("Antigravity chunked dispatch requires a record CLI with verified chunked import support")
         backend.output_path(assignment["spec"]["output_destination"], registered=True)
@@ -1697,7 +1709,7 @@ def check_observation(args):
         raise ValueError("--reconciled/--absence-established require an explicit --reason stating the host evidence")
 
 
-def receipt(args, state, launching=False, effort=None):
+def receipt(args, state, launching=False, effort=None, *, agy_chunks=False):
     """Build a host receipt. Flags are host assertions; nothing here proves them."""
     if launching or args.state == "launching":
         reason = LAUNCH_REASON if launching or not args.reason else nonempty(args.reason)
@@ -1709,7 +1721,8 @@ def receipt(args, state, launching=False, effort=None):
                 "observed_model": None, "observed_effort": None,
                 "boundary_observations": "Host dispatch has not occurred; restrictions remain unobserved" if launching else nonempty(args.boundary_observations),
                 "exit_code": None, "reason": reason,
-                "reconciled": False, "absence_established": False}
+                "reconciled": False, "absence_established": False,
+                **({"agy_chunks": True} if agy_chunks else {})}
     reconciled = bool(getattr(args, "reconciled", False))
     absent = bool(getattr(args, "absence_established", False))
     reason = args.reason if args.reason else f"Host reported {args.state} observation; not declared reconciled"
@@ -1763,12 +1776,13 @@ def run_bound(backend, args, state, plan=None):
         value = {"id": args.id, "packet": args.packet, "agent": args.agent, "role": args.role,
                  "editable_scope": state["spec"]["editable_scope"] if args.role == "writer" else [],
                  "output_destination": str(backend.output_path(args.output_destination))}
-        if requested.get("transport") == validator.AGY_TRANSPORT:
-            check_agy_launch(backend, state, {"spec": value}, requested, effort)
+        chunked = (requested.get("transport") == validator.AGY_TRANSPORT
+                   and check_agy_launch(backend, state, {"spec": value}, requested, effort))
         if effort is not None:
             backend.workflow_data["effort_resolution"] = effort
         prepared = backend.mutation("assignment", "prepare", value)
-        intent = backend.mutation("assignment", "observe", receipt(args, state, launching=True, effort=effort))
+        intent = backend.mutation("assignment", "observe", receipt(args, state, launching=True, effort=effort,
+                                                                    agy_chunks=chunked))
         result = {"prepared": prepared, "launch_intent": intent, "dispatch": "Host may now dispatch the authorized assignment"}
         if effort is not None:
             result["effort_resolution"] = effort
@@ -1785,6 +1799,7 @@ def run_bound(backend, args, state, plan=None):
     if args.command == "observe":
         check_observation(args)
         effort = None
+        chunked = False
         assignment = next((a for a in state["assignments"] if a["spec"]["id"] == args.assignment), None)
         if args.state == "launching" and assignment is None:
             raise ValueError("launching requires an assignment in the checked record; inspect show before proceeding")
@@ -1793,12 +1808,12 @@ def run_bound(backend, args, state, plan=None):
                                        new_intent=args.state == "launching")
             requested = assignment.get("requested") or {}
             if args.state == "launching" and requested.get("transport") == validator.AGY_TRANSPORT:
-                check_agy_launch(backend, state, assignment, requested, effort)
+                chunked = check_agy_launch(backend, state, assignment, requested, effort)
             if effort is not None:
                 if args.state != "launching" and args.interface_effort != effort["resolved"]:
                     raise ValueError(f"{effort['requested']} reasoning resolved to {effort['resolved']}; record the accepted level with --interface-effort or reconcile the invocation")
                 backend.workflow_data["effort_resolution"] = effort
-        return backend.mutation("assignment", "observe", receipt(args, state, effort=effort))
+        return backend.mutation("assignment", "observe", receipt(args, state, effort=effort, agy_chunks=chunked))
     if args.command == "import-review":
         input_path = safe.safe_path(args.input)
         raw = safe.read_regular(input_path, MAX_INPUT)

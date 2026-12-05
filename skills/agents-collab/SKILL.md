@@ -198,11 +198,12 @@ use the renderer for the recorded transport:
   [writer procedure](references/review-protocol.md#claude-cli-writer) or
   [review procedure](references/review-protocol.md#fresh-claude-cli-review), as applicable.
 - Ordinary `antigravity-cli` reviewer: run `backend.py agy-dispatch --record RECORD
-  --assignment ID`. Use its `argv` and pass its **message verbatim** in one
-  stdin user event following the [Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
-  A packet explicitly sealed with `context --agy-chunks` returns `turns`
-  instead. Follow the [experimental chunked procedure](references/review-protocol.md#experimental-chunked-antigravity-review)
-  for its ordered dispatch and import evidence.
+  --assignment ID` and use its `argv`. For `mode: agy-chunks-v1`, send the
+  returned `turns` verbatim in order and follow the
+  [chunked review procedure](references/review-protocol.md#experimental-chunked-antigravity-review).
+  The launch preflight selects that mode automatically above 170,000 UTF-8
+  bytes. A dispatch with `message` uses one stdin user event. Follow the
+  [single-turn procedure](references/review-protocol.md#fresh-antigravity-cli-review).
 - Ordinary `grok-build-cli` reviewer: run `backend.py grok-prepare --record RECORD
   --assignment ID` for every attempt, including retries. Use its private home,
   exact prompt file, and new session identity. Verify the boundary and read-only
