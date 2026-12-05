@@ -897,3 +897,105 @@ chunking automatically. All four turns succeeded, the largest used 140,377
 bytes, and the CLI accepted one final `changes_required` review after
 verifying the session evidence. Bare and incomplete imports again left the
 record revision unchanged.
+
+#### 800,000-byte Neon review on preview.8
+
+On 5 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 to review three synthetic files
+totaling 800,000 UTF-8 bytes. Launch automatically selected six source
+turns and one final review turn. The largest rendered turn was 140,456
+bytes. Neon returned the route values and distinct tail witnesses from
+all three files and identified the mapper-to-consumer routing mismatch.
+The CLI verified all seven ordered turns and accepted one final review.
+Bare imports, a missing chunk, and a missing acknowledgement left the
+record unchanged. The 170,000-byte limit still applies to each turn.
+
+#### 1,600,000-byte Neon review on preview.8
+
+A fresh Gemini 4 Neon session on `agy` 1.5.25 used the published preview.8
+skill and CLI v0.1.7 to review the same three-file routing fixture with
+1,600,000 UTF-8 source bytes. Launch automatically selected 12 source turns
+and one final review turn. The largest rendered turn was 140,463 bytes.
+Neon returned the expected values from all three files and identified the
+mapper-to-consumer routing mismatch. The CLI accepted one final review
+after verifying all 13 ordered turns. Bare imports and streams with a
+missing chunk or acknowledgement left the record unchanged.
+
+#### 3,200,000-byte Neon review on preview.8
+
+A fresh Gemini 4 Neon session on `agy` 1.5.25 used the published preview.8
+skill and CLI v0.1.7 to review the same three-file routing fixture with
+3,200,000 UTF-8 source bytes. Launch automatically selected 23 source
+turns and one final review turn. The largest rendered turn was 140,469
+bytes. Neon acknowledged all source turns, returned the expected values
+from all three files, and identified the mapper-to-consumer mismatch.
+
+Antigravity emitted a checkpoint during turn 17. The final local generation
+record contained exact copies of turns 18 through 24. The stream and saved
+generation could not satisfy the verified import requirements. The assignment
+was recorded as blocked, and the import attempt left the review count at zero.
+
+#### 2,400,000-byte Neon midpoint review on preview.8
+
+A fresh Gemini 4 Neon session on `agy` 1.5.25 used the published preview.8
+skill and CLI v0.1.7 with 2,400,000 UTF-8 source bytes. Launch automatically
+selected 18 source turns and one final review turn, with a largest turn of
+140,473 bytes. All 19 turns succeeded. Neon returned the expected values
+from all three files and identified the mapper-to-consumer routing mismatch.
+
+Antigravity emitted a checkpoint during turn 16. The final local generation
+record contained exact copies of turns 17 through 19. The review process
+exited zero. The installed CLI rejected the original evidence stream for an
+unexpected step, and the review count remained zero. This fixture passed
+verified import at 1,600,000 bytes and failed at 2,400,000 bytes.
+
+#### 2,000,000-byte Neon midpoint review on preview.8
+
+A fresh Gemini 4 Neon session on `agy` 1.5.25 used the published preview.8
+skill and CLI v0.1.7 with 2,000,000 UTF-8 source bytes. Launch automatically
+selected 15 source turns and one final review turn. The largest turn was
+140,470 bytes. Neon returned the expected values from all three files and
+identified the mapper-to-consumer mismatch. The stream contained no
+checkpoint, the final local generation preserved all 16 turns byte for
+byte, and the CLI verified the original evidence and imported one review.
+
+#### 2,200,000-byte Neon midpoint review on preview.8
+
+A fresh Gemini 4 Neon session on `agy` 1.5.25 used the published preview.8
+skill and CLI v0.1.7 with 2,200,000 UTF-8 source bytes. Launch automatically
+selected 16 source turns and one final review turn. The largest rendered
+turn was 140,471 bytes. Neon returned the expected values from all three
+files and identified the mapper-to-consumer routing mismatch. The stream
+contained no checkpoint, the final local generation preserved all 17
+turns byte-for-byte, and the CLI verified the original evidence and
+imported one final review.
+
+#### 2,300,000-byte Neon midpoint review on preview.8
+
+A fresh Gemini 4 Neon session on `agy` 1.5.25 used the published preview.8
+skill and CLI v0.1.7 with 2,300,000 UTF-8 source bytes. Launch automatically
+selected 17 source turns and one final review turn, with a largest turn of
+140,469 bytes. All 18 turns succeeded. Neon returned the expected values
+from all three files and identified the mapper-to-consumer routing mismatch.
+
+Antigravity emitted a checkpoint during turn 16. The final local generation
+record contained exact copies of turns 17 and 18 only. The installed CLI
+rejected the original evidence stream for an unexpected step, and the review
+count remained zero. This run narrowed the observed range between a pass
+and an import failure to 2,200,000–2,300,000 source bytes.
+
+#### 2,250,000-byte Neon rerun on preview.8
+
+The first attempt at 2,250,000 UTF-8 bytes stopped on source turn 14 when
+Antigravity reached its account quota. After quota reset, a fresh Gemini 4
+Neon session on `agy` 1.5.25 used the same frozen three-file artifact and the
+published preview.8 skill and CLI v0.1.7. Launch selected 17 source turns
+and one final review turn automatically. The largest rendered turn was
+140,469 bytes. All 18 turns succeeded. Neon returned the expected values
+from all three files and identified the mapper-to-consumer routing mismatch.
+
+Antigravity emitted a checkpoint during turn 16. The final local generation
+contained exact copies of turns 17 and 18 only. The installed CLI rejected
+the original evidence stream for an unexpected step, and the review count
+remained zero. For this fixture, the largest verified import is 2,200,000
+bytes and the smallest observed import failure is 2,250,000 bytes.
