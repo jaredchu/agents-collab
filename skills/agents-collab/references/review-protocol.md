@@ -278,6 +278,48 @@ See the [Antigravity headless documentation](https://antigravity.google/docs/cli
 and [permission rules](https://antigravity.google/docs/permissions#cli-fine-grained-permissions)
 for the transport protocol and supported rule syntax.
 
+### Experimental chunked Antigravity review
+
+Choose this path explicitly before freezing the review packet. Use a record
+CLI that advertises `agy_chunk_import` and the same authentication, empty
+private working directory, and strict tool policy as an ordinary Antigravity
+review. The prototype dispatch accepts `agy` 1.5.24 and 1.5.25 and turns off
+credit fallback for the process.
+
+1. Add `--agy-chunks` to `backend.py context --purpose review` when sealing the
+   packet. The frozen policy selects chunking for the packet's Antigravity
+   assignments. Create the assignment and run `agy-dispatch` as usual. Its
+   `mode` is `agy-chunks-v1` and `turns` contains exact messages in order.
+   The renderer caps every complete message, including its framing, at
+   170,000 UTF-8 bytes. It splits on UTF-8 boundaries and preserves the full
+   witnessed context across slices. Assess cumulative model context and leave
+   room for the reply before launch.
+2. Use the returned `argv` and one fresh process. Send each `turns[i].message`
+   in one `stream-json` stdin user event, and save the exact sent lines in a
+   private `host/` file. Save stdout separately. Wait for each successful
+   result to match its exact `turns[i].ack` after trimming outer whitespace
+   before sending the next message. Verify a single conversation ID, the
+   requested model, and the strict setting. Stop on any ambiguity, unexpected
+   tool step, warning, or failed acknowledgement. The last turn has `ack: null`
+   and requests the full review JSON. Send it, close stdin, and retain its
+   exact response in the registered result file.
+3. After process exit, record completion with the matching conversation ID
+   and observed exit zero. Run `import-review --record RECORD --input RESULT
+   --agy-input SENT_NDJSON --agy-events STDOUT_NDJSON`. Both streams belong
+   inside `host/`. The helper routes the import to the record CLI's
+   `review import-chunked` operation. The CLI checks exact sent messages,
+   ordered same-session results, all acknowledgements, and equality with the final response. It
+   reads the observed conversation's SQLite database at the default local
+   Antigravity location and requires the final generation record to contain
+   every rendered message in order. It also checks all review position
+   witnesses. Missing or conflicting evidence blocks import. Keep the
+   original streams private and reconcile a failed attempt before any retry.
+
+This check uses the local database layout verified on both supported versions.
+It measures local recorded visibility and structural review validity. Provider request bytes, reasoning,
+filesystem isolation, and general review quality remain outside its evidence.
+The CLI rejects direct `review import` for an opted-in Antigravity assignment.
+
 ### Fresh Grok Build CLI review
 
 Use an explicit `grok-build-cli` reviewer and a compatible CLI backend. Every

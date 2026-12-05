@@ -26,6 +26,7 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 import install_backend as safe
+import agy_chunks
 import validate_profile as validator
 
 DEFAULT_PROFILE = Path.home() / ".config/agents-collab/profile.json"
@@ -245,15 +246,17 @@ class Backend:
         require_outside_git(path.parent)
         return path
 
-    def mutation(self, entity, action, value=None, raw=None, create=False):
+    def mutation(self, entity, action, value=None, raw=None, create=False, *, expected_revision=None):
         if raw is None:
             raw = encoded(value)
-        # Read revision immediately before each mutation; never retry a conflict.
+        # Use the checked revision when the decision depends on a specific snapshot.
         operation = uuid.uuid4().hex
         folder = safe.private_dir(self.host / ("operation-" + operation))
         input_path = folder / "input.json"
         safe.atomic_write(input_path, raw)
-        revision = 0 if create else self.call("task", "show")["revision"]
+        revision = expected_revision
+        if revision is None:
+            revision = 0 if create else self.call("task", "show")["revision"]
         argv = [str(self.binary), entity, action, "--record", str(self.record),
                 "--input", str(input_path), "--actor", self.args.actor, "--key", operation,
                 "--expect", str(revision), "--json"]
@@ -560,6 +563,11 @@ def verify_frozen_review(backend, plan, artifact):
 
 
 def context(backend, args, state, plan=None):
+    chunked = getattr(args, "agy_chunks", False)
+    if chunked and args.purpose != "review":
+        raise ValueError("--agy-chunks requires a review packet")
+    if chunked and read_capabilities(backend.binary).get("agy_chunk_import") is not True:
+        raise ValueError("--agy-chunks requires a record CLI with verified chunked import support")
     if plan is None:
         plan = review_preflight(args, state)
     output = backend.output_path(args.output)
@@ -588,7 +596,8 @@ def context(backend, args, state, plan=None):
         verify_frozen_review(backend, plan, artifact)
     packet = {"purpose": args.purpose, "artifact": artifact, "round": args.round,
               "instructions": nonempty(instructions),
-              "access_policy": "Host controls dispatch and tool restrictions; frozen source is supplied below; report actual limits",
+              "access_policy": (agy_chunks.ACCESS_POLICY if chunked else
+                                "Host controls dispatch and tool restrictions; frozen source is supplied below; report actual limits"),
               "coverage": {r["id"]: [artifact] for r in state["spec"]["requirements"]},
               "evidence": [{"category": "source_claim", "description": "Exact selected frozen source", "object": artifact}],
               "neutral_initial": args.purpose == "review"}
@@ -1205,12 +1214,14 @@ def registered_review_input(backend, state, input_path):
     return owners[0] if owners else None
 
 
-def check_review_import(backend, state, events_path, input_path, raw):
+def check_review_import(backend, state, events_path, input_path, raw, *, agy_input=None, agy_events=None):
     owner = registered_review_input(backend, state, input_path)
     owner_transport = ((owner or {}).get("requested") or {}).get("transport")
     try:
         review = safe.strict_json(raw)
     except (ValueError, UnicodeError):
+        if agy_input is not None or agy_events is not None or is_chunked_agy(state, owner):
+            raise ValueError("Antigravity chunked terminal output must be strict review JSON") from None
         if events_path is not None or owner_transport == validator.GROK_TRANSPORT:
             raise ValueError("Grok Build terminal output must itself be strict review JSON") from None
         return
@@ -1219,6 +1230,12 @@ def check_review_import(backend, state, events_path, input_path, raw):
         raise ValueError("review result assignment does not match the registered output destination")
     assignment = owner or next((a for a in state["assignments"] if a["spec"]["id"] == ident), None)
     requested = (assignment or {}).get("requested") or {}
+    if is_chunked_agy(state, assignment):
+        if events_path is not None:
+            raise ValueError("--grok-events requires a Grok Build reviewer assignment")
+        return agy_chunk_import_paths(backend, assignment, input_path, agy_input, agy_events)
+    if agy_input is not None or agy_events is not None:
+        raise ValueError("--agy-input and --agy-events require an experimental chunked Antigravity packet")
     if requested.get("transport") != validator.GROK_TRANSPORT:
         if events_path is not None:
             raise ValueError("--grok-events requires a Grok Build reviewer assignment")
@@ -1242,6 +1259,39 @@ def check_review_import(backend, state, events_path, input_path, raw):
         stream_path = backend.workflow.with_suffix(".grok-events.ndjson")
         safe.atomic_write(stream_path, stream)
     backend.workflow_data["grok_event_stream"] = {"path": str(stream_path), "sha256": safe.digest(stream)}
+
+
+def is_chunked_agy(state, assignment):
+    if ((assignment or {}).get("requested") or {}).get("transport") != validator.AGY_TRANSPORT:
+        return False
+    packet_id = assignment["spec"]["packet"]
+    return any(row["id"] == packet_id and row["spec"].get("access_policy") == agy_chunks.ACCESS_POLICY
+               for row in state["packets"])
+
+
+def agy_chunk_plan(backend, assignment, packet_id, artifact_id):
+    assignment_id = assignment["spec"]["id"]
+    identity = f"Assignment: {assignment_id}\nPacket-SHA256: {packet_id}\nArtifact-SHA256: {artifact_id}\n"
+    body, echoes, marker = agy_witnessed_context(backend, assignment_id, packet_id, artifact_id)
+    body += AGY_END_LABEL + marker + "\n"
+    if any(body.count(echo.split(": ", 1)[1]) != 1 for echo in echoes):
+        raise ValueError("position witness collides with frozen context; inspect the packet")
+    template = Path(__file__).resolve().parent.parent / "assets/agy-chunk-final.txt"
+    final = (template.read_text(encoding="utf-8").removesuffix("\n")
+             .replace("@ASSIGNMENT@", assignment_id).replace("@PACKET@", packet_id)
+             .replace("@ARTIFACT@", artifact_id).replace("@COUNT@", str(len(echoes) - 1)))
+    return agy_chunks.turn_plan(body.encode("utf-8"), final, identity, AGY_MAX_MESSAGE_BYTES)
+
+
+def agy_chunk_import_paths(backend, assignment, input_path, agy_input, agy_events):
+    if agy_input is None or agy_events is None:
+        raise ValueError("Antigravity chunked import requires both --agy-input and --agy-events")
+    spec = assignment["spec"]
+    input_stream, event_stream = safe.safe_path(agy_input), safe.safe_path(agy_events)
+    if (str(input_path) != spec["output_destination"] or backend.host not in input_path.parents
+            or not all(backend.host in path.parents for path in (input_stream, event_stream))):
+        raise ValueError("Antigravity chunked import requires the registered result and private stream files")
+    return {"result": str(input_path), "input": str(input_stream), "events": str(event_stream)}
 
 
 def render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
@@ -1281,6 +1331,9 @@ def check_agy_launch(backend, state, assignment, requested, effort):
     spec = assignment["spec"]
     artifact_id = packet["artifact"]
     _, _, instructions = output_contract(spec["role"], spec["id"], packet_id, artifact_id)
+    if packet.get("access_policy") == agy_chunks.ACCESS_POLICY:
+        agy_chunk_plan(backend, assignment, packet_id, artifact_id)
+        return
     render_dispatch_message(backend, assignment, packet_id, artifact_id, validator.AGY_TRANSPORT,
                             AGY_DISPATCH_TITLE, "", instructions)
 
@@ -1313,6 +1366,29 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
         raise ValueError("registered packet differs from immutable packet object")
     contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id)
     effort = assignment_effort(backend, state, assignment)
+    if agy and packet.get("access_policy") == agy_chunks.ACCESS_POLICY:
+        if read_capabilities(backend.binary).get("agy_chunk_import") is not True:
+            raise ValueError("Antigravity chunked dispatch requires a record CLI with verified chunked import support")
+        backend.output_path(assignment["spec"]["output_destination"], registered=True)
+        argv = agy_launch_arguments(requested, effort)
+        executable = shutil.which(argv[0])
+        if executable is None:
+            raise ValueError("Antigravity chunked dispatch requires agy on PATH")
+        argv[0] = str(Path(executable).resolve(strict=True))
+        version = version_output([argv[0], "--version"], cwd="/").strip()
+        if version not in {supported.encode() for supported in agy_chunks.SUPPORTED_VERSIONS}:
+            supported = " or ".join(agy_chunks.SUPPORTED_VERSIONS)
+            raise ValueError(f"Antigravity chunked dispatch requires agy {supported}")
+        argv[argv.index("--settings") + 1] = json.dumps({**AGY_PACKET_SETTINGS, "useG1Credits": False},
+                                                        separators=(",", ":"))
+        return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, "role": role,
+                "mode": "agy-chunks-v1", "agy_version": version.decode("ascii"), "argv": argv,
+                "turns": agy_chunk_plan(backend, assignment, packet_id, artifact_id),
+                "final_output": {"contract": contract, "template": template}, "requested": requested,
+                **({"effort_resolution": effort} if effort is not None else {}),
+                "writes": False, "dispatch": "none",
+                "limits": "Send each turn verbatim after the prior matching acknowledgement in one fresh session. "
+                          "Retain stdin and stdout streams. Import requires the complete final local generation record."}
     if native:
         task_name = native_task_name(args.assignment, packet_id, artifact_id)
         title = "Agents Collab native dispatch v1"
@@ -1726,7 +1802,9 @@ def run_bound(backend, args, state, plan=None):
     if args.command == "import-review":
         input_path = safe.safe_path(args.input)
         raw = safe.read_regular(input_path, MAX_INPUT)
-        check_review_import(backend, state, getattr(args, "grok_events", None), input_path, raw)
+        chunked = check_review_import(backend, state, getattr(args, "grok_events", None), input_path, raw,
+                                      agy_input=getattr(args, "agy_input", None),
+                                      agy_events=getattr(args, "agy_events", None))
         refusal = packet_witness_refusal(backend, state, raw)
         if refusal:
             kept = backend.host / ("rejected-review-" + uuid.uuid4().hex + ".json")
@@ -1747,7 +1825,12 @@ def run_bound(backend, args, state, plan=None):
             backend.workflow_data["cursor_recovery"] = recovery
             backend.save_workflow()
             raw = review_raw
-        result = backend.mutation("review", "import", raw=raw)
+        if chunked is not None:
+            result = backend.mutation("review", "import-chunked", chunked, expected_revision=state["revision"])
+            if "agy_chunk_evidence" in result["result"]:
+                backend.workflow_data["agy_chunk_evidence"] = result["result"]["agy_chunk_evidence"]
+        else:
+            result = backend.mutation("review", "import", raw=raw)
         return {"result": result, "valid_review": result["result"].get("validation") == "valid_structure_only",
                 **({"cursor_recovery": recovery} if recovery is not None else {}),
                 "limits": "Command success alone is not a valid review or truth attestation"}
@@ -1880,6 +1963,7 @@ def parser():
             p.add_argument("--reason", required=True, help="host evidence of unavailability before launch")
         elif name == "context":
             p.add_argument("--purpose", choices=("writer_context", "review"), required=True)
+            p.add_argument("--agy-chunks", action="store_true", help="seal an experimental chunked Antigravity review packet")
             p.add_argument("--paths", action="append", required=True, metavar="PATH", help="one exact source path per flag")
             p.add_argument("--omit-other-paths", metavar="REASON", help="explicit reason applying to all unselected inventory")
             p.add_argument("--unrelated-changes", metavar="REASON",
@@ -1931,6 +2015,8 @@ def parser():
             p.add_argument("--input", required=True, metavar="FILE", help=kind)
             if name == "import-review":
                 p.add_argument("--grok-events", metavar="FILE", help="original Grok Build reviewer stream inside task host/")
+                p.add_argument("--agy-input", metavar="FILE", help="sent Antigravity chunked stdin stream inside task host/")
+                p.add_argument("--agy-events", metavar="FILE", help="original Antigravity chunked stdout stream inside task host/")
             if name == "evidence":
                 p.epilog = ("The text is stored as the reason of a task reconcile mutation. Reconcile also moves "
                             "incomplete files from the record's staging/ to quarantine/ and would mark unattached "

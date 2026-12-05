@@ -210,6 +210,9 @@ preserves malformed or invalid originals and returns exit 0 with
 `result.validation: "rejected"` or `"incomplete"`. Only
 `"valid_structure_only"` counts toward review coverage. No exit code or imported
 claim establishes truthful evidence, identity, independence or authority.
+For opted-in chunked Antigravity assignments, direct `review import` refuses
+the result. `review import-chunked` refuses missing or inconsistent transport
+evidence before writing a review.
 
 ## Subscription status
 
@@ -764,6 +767,15 @@ reconcile that existing assignment after restored access. Invalid and malformed
 original bytes remain immutable and appear in `invalid_results`; no wrapper
 extraction, content repair or model retry is implemented.
 
+An [experimental chunked Antigravity assignment](../skills/agents-collab/references/review-protocol.md#experimental-chunked-antigravity-review)
+uses `review import-chunked`. Its `--input` file contains a JSON object with
+exactly `result`, `input`, and `events`, naming the absolute paths to the
+registered terminal review JSON, sent NDJSON, and received NDJSON inside the
+private task `host/` directory. The Python adapter builds this request for the
+host. The CLI re-derives the turn plan from frozen objects and requires the
+matching acknowledgements, exact final response, position witnesses, and every
+turn in the final local generation record before committing the review.
+
 A finding has `id`, `location` (source or requirement), `scenario`,
 `evidence` (reasoning), `uncertainty`, `material` (boolean) and `recommendation`.
 All textual fields are required and nonempty. IDs remain unique across rounds;
@@ -947,13 +959,14 @@ from the frozen profile. The first explicit `task accept-commit` upgrades SQL
 and enclosing state transactionally to format 4, retaining its post-commit
 binding separately from original artifacts. Later handoffs and review amendments
 preserve the highest format. An explicit opt-in review task uses format 6.
-This engine reads formats 1–4 and 6. Other formats are refused before decoding
-their semantics. JSON response envelopes remain
-schema 1. There is no downgrade or silent profile migration. SQLite stores the
-complete typed state in one row with revision and operation-key constraints; references are checked in the
-application, not independent relational foreign-key tables. Apart from the
-explicit handoff/review-amendment/commit-acceptance upgrades, incompatible formats
-require an explicit supported migration; preserve originals.
+Sealing an experimental chunked Antigravity packet upgrades the record to
+format 7 so older engines refuse it. An existing prototype record upgrades
+on its next successful mutation with this engine. This engine reads formats
+1–4, 6, and 7. Other formats require an explicit supported migration. Preserve
+the original record. Upgrades preserve the saved profile and highest record
+format. JSON response envelopes remain schema 1. SQLite stores
+the complete typed state in one row with revision and operation-key
+constraints. The application verifies the references.
 
 Runtime checks currently allow only local APFS on macOS. Network storage, other
 filesystems and other platforms are refused. The configured root must exist;

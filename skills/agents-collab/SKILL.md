@@ -200,6 +200,9 @@ use the renderer for the recorded transport:
 - Ordinary `antigravity-cli` reviewer: run `backend.py agy-dispatch --record RECORD
   --assignment ID`. Use its `argv` and pass its **message verbatim** in one
   stdin user event following the [Antigravity review procedure](references/review-protocol.md#fresh-antigravity-cli-review).
+  A packet explicitly sealed with `context --agy-chunks` returns `turns`
+  instead. Follow the [experimental chunked procedure](references/review-protocol.md#experimental-chunked-antigravity-review)
+  for its ordered dispatch and import evidence.
 - Ordinary `grok-build-cli` reviewer: run `backend.py grok-prepare --record RECORD
   --assignment ID` for every attempt, including retries. Use its private home,
   exact prompt file, and new session identity. Verify the boundary and read-only

@@ -1,10 +1,13 @@
 """Transport repairs: Antigravity position witnesses, capability probe, argv and launch intent. Offline, synthetic only."""
 import argparse
+from copy import deepcopy
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -31,6 +34,7 @@ class AntigravityMarkerTests(unittest.TestCase):
         (self.root / 'objects').mkdir()
         self.engine = backend.Backend.__new__(backend.Backend)
         self.engine.claude_quota_snapshot = None
+        self.engine.binary = Path(sys.executable)
         self.engine.record = self.engine.host = self.root
         self.engine.call = mock.Mock(return_value={'integrity': 'verified'})
         self.engine.mutation = mock.Mock(return_value={'result': {'validation': 'valid_structure_only'}})
@@ -47,11 +51,13 @@ class AntigravityMarkerTests(unittest.TestCase):
         (self.root / 'objects' / key).write_bytes(raw)
         return key
 
-    def use(self, instructions, files):
+    def use(self, instructions, files, *, chunked=False):
         """Register a synthetic sealed packet and artifact for the one Antigravity assignment."""
         self.artifact = self.store({'entries': [{'path': path, 'kind': 'file', 'object': self.store(raw)}
                                                 for path, raw in files]})
         packet = {'purpose': 'review', 'artifact': self.artifact, 'instructions': instructions}
+        if chunked:
+            packet['access_policy'] = backend.agy_chunks.ACCESS_POLICY
         self.packet = self.store({'packet': packet})
         self.state = {'state': 'active', 'current_artifact': self.artifact,
                       'packets': [{'id': self.packet, 'spec': packet}],
@@ -60,6 +66,39 @@ class AntigravityMarkerTests(unittest.TestCase):
                                        'state': 'launching', 'observations': [{'receipt': {'invocation': None}}],
                                        'requested': {'transport': 'antigravity-cli', 'model': 'gemini-example',
                                                      'reasoning': 'medium'}}]}
+
+    def chunked_dispatch(self, version=b'1.5.24\n'):
+        # The source crosses two splits, including splits inside three-byte characters.
+        self.use('Neutral review', [('large.txt', '€'.encode() * 133_333)], chunked=True)
+        with mock.patch.object(backend.shutil, 'which', return_value=sys.executable), \
+                mock.patch.object(backend, 'version_output', return_value=version), \
+                mock.patch.object(backend, 'read_capabilities', return_value={'agy_chunk_import': True}):
+            return self.dispatch()
+
+    def test_opt_in_chunks_preserve_witnessed_context_and_limit_each_turn(self):
+        result = self.chunked_dispatch()
+        self.assertEqual(result['mode'], 'agy-chunks-v1')
+        self.assertNotIn('message', result)
+        chunks, final = result['turns'][:-1], result['turns'][-1]
+        self.assertEqual(len(chunks), 3)
+        self.assertIsNone(final['ack'])
+        self.assertTrue(all(turn['bytes'] <= 170_000 for turn in result['turns']))
+        for turn in result['turns']:
+            raw = turn['message'].encode()
+            self.assertEqual((len(raw), backend.safe.digest(raw)), (turn['bytes'], turn['sha256']))
+        joined = ''.join(turn['message'].split('BEGIN FROZEN SLICE\n', 1)[1].rsplit('\nEND FROZEN SLICE\n', 1)[0]
+                         for turn in chunks)
+        body, _, marker = backend.agy_witnessed_context(self.engine, 'review-1', self.packet, self.artifact)
+        self.assertEqual(joined, body + backend.AGY_END_LABEL + marker + '\n')
+
+    def test_chunked_dispatch_reports_the_qualified_version_and_rejects_other_versions(self):
+        for version in ('1.5.24', '1.5.25'):
+            with self.subTest(version=version):
+                result = self.chunked_dispatch((version + '\n').encode())
+                self.assertEqual(result['agy_version'], version)
+        with self.assertRaisesRegex(ValueError, r'requires agy 1\.5\.24 or 1\.5\.25'):
+            self.chunked_dispatch(b'1.5.26\n')
+        self.engine.mutation.assert_not_called()
 
     def frozen_text(self, message):
         return message[message.index('# Frozen collaboration context'):message.rindex(backend.AGY_END_LABEL)]
@@ -368,6 +407,137 @@ class AntigravityMarkerTests(unittest.TestCase):
                 self.engine.mutation.assert_called_once()
 
 
+@unittest.skipUnless(os.environ.get('AGENTS_COLLAB_TEST_BINARY'), 'set explicit real CLI for offline engine tests')
+class AntigravityChunkImportTests(unittest.TestCase):
+    def test_raw_review_requires_complete_chunk_evidence(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        binary = Path(os.environ['AGENTS_COLLAB_TEST_BINARY']).resolve()
+        repo = root / 'repo'
+        repo.mkdir()
+        source = 'fixture €🧪.txt'
+        (repo / source).write_text('€🧪' * 58_000, encoding='utf-8')
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        subprocess.run(['git', '-C', str(repo), 'add', '.'], check=True)
+        subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                        '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base'], check=True)
+        records = root / 'records'
+        records.mkdir()
+        profile = json.loads((SCRIPTS.parent / 'examples/profile.example.json').read_text())
+        profile['records_root'] = str(records)
+        profile['agents']['reviewer'] = {'model': 'gemini-example', 'reasoning': 'high', 'transport': 'antigravity-cli'}
+        profile['review']['candidates'] = ['reviewer']
+        profile_path, config = root / 'profile.json', root / 'backend.json'
+        profile_path.write_bytes(backend.encoded(profile))
+        config.write_bytes(backend.encoded({'version': 1, 'mode': 'cli', 'binary': str(binary)}))
+        home = root / 'home #%'
+        home.mkdir()
+        executable = root / 'agy'
+        executable.write_text('#!/bin/sh\n[ "$1" = --version ] && printf "1.5.24\\n"\n')
+        executable.chmod(0o755)
+        env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'HOME': str(home)}
+
+        def invoke(*args):
+            result = subprocess.run([sys.executable, '-B', str(SCRIPTS / 'backend.py'), '--config', str(config),
+                                     '--profile', str(profile_path), *map(str, args)], env=env, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            return json.loads(result.stdout)
+
+        record = invoke('start', '--repository', repo, '--project', 'example', '--task', 'chunk-test',
+                        '--writer', 'current-session', '--reviewer', 'reviewer', '--scope', source,
+                        '--boundary', 'Synthetic data', '--criterion', 'C1=Review the fixture')
+        host = Path(record['host'])
+        rec = ('--record', record['record'])
+        instructions = host / 'instructions.txt'
+        instructions.write_text('Inspect synthetic UTF-8 Ω and the evidence.', encoding='utf-8')
+        packet = invoke('context', *rec, '--purpose', 'review', '--agy-chunks', '--paths', source,
+                        '--quiescence', 'Synthetic fixture', '--instructions', instructions,
+                        '--output', host / 'frozen.txt')
+        self.assertEqual(invoke('show', *rec)['record']['schema_version'], 7)
+        output = host / 'result.json'
+        assign = ('--assignment', 'review-1')
+        invoke('assignment', *rec, '--id', 'review-1', '--packet', packet['packet'], '--agent', 'reviewer',
+               '--role', 'reviewer', '--output-destination', output)
+        dispatch = invoke('agy-dispatch', *rec, *assign)
+        turns = dispatch['turns']
+        witnesses = AntigravityMarkerTests.visible_echoes(''.join(turn['message'] for turn in turns[:-1]))
+        terminal = dispatch['final_output']['template']
+        terminal.update(verdict='pass', limits='Synthetic', fresh_session='Synthetic', automatic_context='None',
+                        tool_boundary='None', findings=[], verification=[
+                            {'category': 'verified_observation', 'description': witness, 'object': packet['artifact']}
+                            for witness in witnesses])
+        output.write_bytes(backend.encoded(terminal))
+        sent, received, envelope = (host / name for name in ('input.ndjson', 'output.ndjson', 'import.json'))
+        envelope.write_bytes(backend.encoded({'result': str(output), 'input': str(sent), 'events': str(received)}))
+        session = '22222222-2222-4222-8222-222222222222'
+        invoke('observe', *rec, *assign, '--state', 'completed', '--invocation', session, '--exit-code', 0,
+               '--interface-model', 'gemini-example', '--interface-effort', 'high', '--boundary-observations', 'Synthetic')
+        revision = invoke('show', *rec)['revision']
+
+        def assert_refused(action, path, message):
+            result = subprocess.run([str(binary), 'review', action, *rec, '--input', str(path), '--key', 'attempt',
+                                     '--expect', str(revision), '--actor', 'lead', '--json'], env=env, capture_output=True)
+            self.assertNotEqual(result.returncode, 0, result.stdout.decode())
+            self.assertIn(message, json.loads(result.stdout)['error']['message'])
+            state = invoke('show', *rec)
+            self.assertEqual((state['revision'], state['record']['reviews']), (revision, []))
+
+        prompts = [{'event': 'user', 'message': {'content': turn['message']}} for turn in turns]
+        events = [{'event': 'init', 'conversation_id': session,
+                   'init': {'model': 'gemini-example', 'permission_mode': 'strict'}}]
+        for index, turn in enumerate(turns, 1):
+            events.extend([{'event': 'step_update', 'step_update': {'step_type': 'user_input', 'conversation_id': session}},
+                           {'event': 'result', 'result': {'conversation_id': session, 'status': 'SUCCESS',
+                            'num_turns': index, 'response': turn['ack'] or output.read_text()}}])
+
+        def stream(path, rows):
+            path.write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows), encoding='utf-8')
+
+        assert_refused('import', output, 'requires review import-chunked')
+        stream(received, events)
+        for invalid in (prompts[:1] + prompts[2:], [prompts[1], prompts[0], *prompts[2:]]):
+            stream(sent, invalid)
+            assert_refused('import-chunked', envelope, 'ordered frozen turn plan')
+        stream(sent, prompts)
+        stream(received, events[:-1])
+        assert_refused('import-chunked', envelope, 'missing a chunk result or the final review')
+        wrong = deepcopy(events)
+        wrong[2]['result']['response'] = turns[1]['ack']
+        stream(received, wrong)
+        assert_refused('import-chunked', envelope, 'acknowledgement does not match')
+        wrong = deepcopy(events)
+        wrong[-1]['result']['conversation_id'] = 'other-session'
+        stream(received, wrong)
+        assert_refused('import-chunked', envelope, 'successful ordered turn result')
+        stream(received, events)
+
+        database = home / '.gemini/antigravity-cli/conversations' / (session + '.db')
+        database.parent.mkdir(parents=True)
+        db = sqlite3.connect(database)
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE trajectory_meta (cascade_id TEXT)')
+        db.execute('INSERT INTO trajectory_meta VALUES (?)', (session,))
+        db.execute('CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)')
+        db.executemany('INSERT INTO gen_metadata VALUES (?, ?)', ((i, b'ack') for i in range(len(turns))))
+
+        def generation(parts):
+            db.execute('UPDATE gen_metadata SET data = ? WHERE idx = ?',
+                       (b'\0'.join(turn['message'].encode() for turn in parts), len(turns) - 1))
+            db.commit()
+
+        generation(turns[:1] + turns[2:])
+        assert_refused('import-chunked', envelope, 'lacks exact ordered turn 2')
+        generation(turns)
+        success = invoke('import-review', *rec, '--input', output, '--agy-input', sent, '--agy-events', received)
+        self.assertTrue(success['valid_review'])
+        evidence = success['result']['result']['agy_chunk_evidence']
+        self.assertEqual(evidence['turn_sha256'], [turn['sha256'] for turn in turns])
+        state = invoke('show', *rec)
+        self.assertEqual((state['revision'], len(state['record']['reviews'])), (revision + 1, 1))
+        self.assertEqual(state['record']['reviews'][0]['id'], backend.safe.digest(output.read_bytes()))
+
+
 FAKE = """#!/bin/sh
 echo "$*" >> '{log}'
 if [ "$1 $2" = "backend capabilities" ]; then
@@ -494,7 +664,7 @@ class ManualAntigravityBlockTests(unittest.TestCase):
 
     def test_procedure_blocks_manual_antigravity_at_its_first_action(self):
         text = PROTOCOL.read_text()
-        agy = text[text.index('### Fresh Antigravity CLI review'):text.index('### Fresh Grok Build CLI review')]
+        agy = text[text.index('### Fresh Antigravity CLI review'):text.index('### Experimental chunked Antigravity review')]
         steps = re.split(r'\n(?=\d+\. )', agy)
         first = ' '.join(steps[1].split())
         self.assertTrue(first.startswith('1. **Require CLI records first.**'))
@@ -506,6 +676,9 @@ class ManualAntigravityBlockTests(unittest.TestCase):
         rest = ' '.join(''.join(steps[2:]).split())
         self.assertNotRegex(rest, r'(?i)manual')
         self.assertEqual([s.split('.', 1)[0] for s in steps[1:]], ['1', '2', '3', '4', '5', '6'])
+        chunked = text[text.index('### Experimental chunked Antigravity review'):text.index('### Fresh Grok Build CLI review')]
+        self.assertIn('Use a record CLI that advertises `agy_chunk_import`', ' '.join(chunked.split()))
+        self.assertIn('--agy-input SENT_NDJSON --agy-events STDOUT_NDJSON', chunked)
         # Manual Claude CLI and Cursor reviews remain documented.
         claude = text[text.index('### Fresh Claude CLI review'):text.index('### Fresh Antigravity CLI review')]
         cursor = text[text.index('### Fresh Cursor CLI review'):text.index('## Claude CLI writer')]
