@@ -84,6 +84,25 @@ unchanged. A matched Neon and Carbon control found the same cutoff in Antigravit
 generation metadata. Follow-up UTF-8 controls support measuring the decoded
 message and retaining the 170,000-byte budget. [Antigravity workflow](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review) · [Control evidence](verification-history.md#decoded-input-and-json-framing-controls)
 
+A matched Antigravity CLI 1.5.24 test on 5 December 2026 reproduced the
+single-turn cutoff with a 200,000-byte prompt. A separate session received
+the same two synthetic files in two bounded turns, and its final review
+correctly identified the cross-file defect. On the same 400,000-byte multibyte
+UTF-8 fixture, Gemini 4 Neon and Carbon both retained all three files in the
+final local generation record and found the planted routing mismatch. The
+170,000-byte guard stays in effect.
+[Comparison evidence](verification-history.md#antigravity-1524-single-turn-and-chunked-review) ·
+[UTF-8 follow-up](verification-history.md#400000-byte-utf-8-follow-up)
+
+The opt-in chunked review prototype imported one final Neon review of the
+400,000-byte fixture. The record CLI now enforces the complete transport
+evidence gate and rejects a bare import. Newly opted-in records use format 7
+so older binaries refuse them. A fresh `agy` 1.5.25 Neon run passed the same
+400,000-byte fixture and import checks. Chunked dispatch accepts 1.5.24 and
+1.5.25 with the 170,000-byte guard in place.
+[Prototype verification](verification-history.md#chunked-review-import-prototype) ·
+[1.5.25 qualification](verification-history.md#antigravity-1525-chunked-import-qualification)
+
 CLI v0.1.4 restores Antigravity quota for 1.5.22 in one-shot status
 and watch. The standalone JSON usage command is checked through help output.
 Version reporting runs afterward. Watch pauses polling after an unexpected

@@ -747,6 +747,18 @@ Follow the [Antigravity review procedure](review-protocol.md#fresh-antigravity-c
 to check the model, terminal response and private output path. The renderer
 does not launch a process. CLI 0.1.2 or newer is required for an Antigravity profile.
 
+The [experimental chunked path](review-protocol.md#experimental-chunked-antigravity-review)
+uses `context --agy-chunks` to seal the packet policy before any review launch.
+For that packet, `agy-dispatch` returns strictly bounded `turns` for `agy`
+1.5.24 and 1.5.25. The adapter submits the private result and streams to the CLI's
+`review import-chunked` operation. The CLI reconstructs the plan from the
+sealed source, checks the original sent and received streams, verifies the
+byte-exact final local generation record and position witnesses, and commits
+one final result. Bare `review import` refuses the opted-in assignment.
+Sealing an opted-in packet upgrades the record to format 7 so older binaries
+refuse it. The adapter checks the CLI's `agy_chunk_import` capability before
+sealing and dispatch.
+
 For an ordinary `cursor-cli` reviewer, `cursor-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array and a
 `workspace_config` object for an isolated working directory's `.cursor/cli.json`.

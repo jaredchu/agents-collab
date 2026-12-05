@@ -770,3 +770,106 @@ best explain the tested cutoff. Astra and Neon independently reviewed the same
 frozen measurements and supported keeping the provisional 170,000-byte guard
 and import-time witnesses. The exact threshold and behavior in other modes or
 versions remain open.
+
+### Antigravity 1.5.24 single-turn and chunked review
+
+On 5 December 2026, a matched synthetic comparison used two fresh `agy`
+1.5.24 stream-JSON sessions with Gemini 4 Neon, High effort requested, and
+the strict packet-only tool policy. Both sessions received the same two ASCII
+files. The single prompt was exactly 200,000 UTF-8 bytes including framing. In
+the other session, the host sent the two files in separate turns, waited for
+each acknowledgement, and then requested the review. Every saved user step
+matched the submitted bytes. All turns reported `SUCCESS` and both processes
+exited zero.
+
+| Delivery | Turn sizes in bytes | Source in final local generation record | Final review |
+| --- | --- | --- | --- |
+| Single prompt | 200,000 | Complete producer file and 91,569 of 99,551 consumer-file bytes. A truncation notice followed byte 191,985 of the prompt. | Returned the producer ID. The consumer ID and tail witness were absent, so the verdict was unknown. |
+| Two chunks and review turn | 99,930, 99,731, 594 | Both complete files, totaling 199,301 bytes, and the final review prompt. | Returned both exact routing IDs and the consumer tail witness, and explained why the consumer would miss the invoices. |
+
+The consumer's two random values sat beyond byte 199,800 in the single prompt.
+The intermediate replies contained only acknowledgements. The final review
+demonstrated cross-file visibility for this fixture in the chunked session.
+Provider request bytes, other model and input configurations, larger histories,
+and production receipt and import handling remain unverified. The 170,000-byte
+pre-dispatch guard remains in effect. [Headless stream protocol](https://antigravity.google/docs/cli/headless/#stream-prompts-from-stdin)
+
+#### 400,000-byte UTF-8 follow-up
+
+A separate fresh session on 5 December 2026 used the same CLI, model, effort
+request, and tool policy for three synthetic invoice-routing files. Together
+they held 400,000 UTF-8 bytes, including 219,525 bytes from multibyte
+characters. The host sent one file per turn in messages of 133,514, 133,513,
+and 133,513 bytes including framing, then sent a 791-byte review prompt. The
+three intermediate responses contained only acknowledgements. All four turns
+reported `SUCCESS` and the process exited zero.
+
+All saved user steps matched the submitted bytes. The final local generation
+record contained the three complete files in order, at 133,334, 133,333, and
+133,333 source bytes, followed by the review prompt. The final answer returned
+all seven requested values, including a unique tail witness from each file.
+It identified the working producer-to-mapper route and explained why the
+mapper's output route would fail to reach the consumer. Offline acceptance
+checks refused a missing mapper file and an incorrect verdict.
+
+The host replayed Neon’s four input events byte-for-byte in a fresh Gemini 4
+Carbon session with High effort requested. `agy` 1.5.24 retained the three
+complete files and final prompt in the last local generation record for both
+models. Carbon also returned all seven exact values and explained the same
+mapper-to-consumer failure. All four Carbon turns reported `SUCCESS`.
+
+This fixture establishes the observed result at 400,000 bytes with multibyte
+input for one run per model. Provider request bytes, repeatability on other
+inputs and versions, and production import behavior remain unverified. The
+170,000-byte pre-dispatch guard remains in effect.
+
+#### Chunked review import prototype
+
+The Python backend adapter adds an explicit `context --agy-chunks` mode for
+`agy` 1.5.24. A synthetic end-to-end check on 5 December 2026 froze the
+400,000-byte UTF-8 fixture and sent three rendered data turns of 140,345,
+140,377, and 123,801 bytes, followed by a 3,866-byte final review turn. Gemini
+4 Neon with High effort requested returned the three expected acknowledgements
+and one final JSON result. The result identified the routing mismatch and
+returned the seven expected source values and all position witnesses.
+
+The adapter first refused the same terminal JSON without streams, with a
+missing sent chunk, and with a missing acknowledgement. Each refusal left the
+record revision unchanged and added no review. With the complete streams, the
+adapter verified the four exact ordered messages in the final local generation
+record and imported one `changes_required` review as `valid_structure_only`.
+An offline check also refused a final generation record that lacked a middle
+chunk despite the complete streams and valid review witnesses.
+
+The host owns the transport streams and process observations. The initial
+adapter-only gate left a raw CLI bypass. A later replay of the same retained
+live session verified the gate in the record CLI. Bare `review import` and an
+import with a missing chunk left the record revision unchanged. The complete
+input and output streams and local generation record imported the same final
+review once. A separate offline regression rejected missing and reordered
+chunks, incorrect acknowledgements, a mismatched session, and a final record
+missing a middle chunk. An older CLI rejected the newly sealed format 7
+record. The one-message guard and the ceiling for each framed turn remain
+170,000 bytes. [Chunked review procedure](../skills/agents-collab/references/review-protocol.md#experimental-chunked-antigravity-review)
+
+#### Antigravity 1.5.25 chunked import qualification
+
+On 5 December 2026, a fresh `agy` 1.5.25 session received the same
+400,000-byte multibyte UTF-8 fixture using Gemini 4 Neon with High effort
+requested and the strict packet-only tool policy. All four `SUCCESS` results
+belonged to one conversation, and the reviewer returned the seven source
+values and identified the mapper-to-consumer routing failure. The CLI
+verified the complete ordered turns in the final local generation record.
+Bare import, a missing middle chunk, and a missing acknowledgement left the
+record revision unchanged. The complete evidence imported one final review.
+
+The dispatch allowlist now includes 1.5.24 and 1.5.25. The 170,000-byte cap
+still applies to each complete rendered turn and to ordinary single-prompt
+reviews. This qualifies the tested fixture, model, and local evidence layout.
+
+A second fresh 1.5.25 Neon session on 5 December 2026 ran through the
+installed skill and CLI. The installed dispatcher rendered the same three
+source turns and final review prompt. The CLI refused bare import, a missing
+chunk, and a missing acknowledgement without advancing the record. It then
+verified the new session's local generation record and imported exactly one
+`changes_required` result for the planted routing mismatch.

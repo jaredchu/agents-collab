@@ -33,7 +33,7 @@ PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
 REPO_URL = "https://github.com/jaredchu/agents-collab"
 LICENSE_URL = REPO_URL + "/blob/main/LICENSE"
-PACKAGE_FILE_COUNT = 15
+PACKAGE_FILE_COUNT = 17
 TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".py", ".html", ".css", ".js", ".txt"}
 
 _previous_flag = sys.dont_write_bytecode
@@ -191,7 +191,7 @@ class License(unittest.TestCase):
         self.assertEqual(PACKAGE_LICENSE.read_bytes(), LICENSE_FILE.read_bytes())
 
     def test_package_includes_license_and_helper_scripts(self):
-        for name in ("LICENSE", "scripts/validate_profile.py", "scripts/setup_profile.py",
+        for name in ("LICENSE", "scripts/agy_chunks.py", "scripts/validate_profile.py", "scripts/setup_profile.py",
                      "scripts/commit_attribution.py", "references/commit-attribution.md"):
             with self.subTest(file=name):
                 self.assertIn(name, build.PACKAGE_FILES)

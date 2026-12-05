@@ -1,4 +1,5 @@
 #![cfg(unix)]
+mod agy_review;
 mod profile;
 mod snapshot;
 mod storage;
@@ -492,7 +493,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
                 "task missing or unsupported schema; preserve originals for explicit migration",
             )?;
         ensure!(
-            matches!(version, 1..=4 | 6),
+            matches!(version, 1..=4 | 6 | 7),
             "unsupported schema; explicit migration required"
         );
     }
@@ -502,7 +503,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
     c.pragma_update(None, "journal_mode", "DELETE")?;
     c.pragma_update(None, "synchronous", "FULL")?;
     if create {
-        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
+        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
     }
     Ok(c)
 }
@@ -515,12 +516,12 @@ fn load(c: &Connection) -> Result<State> {
         )
         .context("task missing or unsupported schema; explicit migration required")?;
     ensure!(
-        matches!(version, 1..=4 | 6),
+        matches!(version, 1..=4 | 6 | 7),
         "unsupported schema; explicit migration required"
     );
     let s: State = parse(body.as_bytes())?;
     ensure!(
-        matches!(s.schema_version, 1..=4 | 6) && s.schema_version == version as u64,
+        matches!(s.schema_version, 1..=4 | 6 | 7) && s.schema_version == version as u64,
         "unsupported state schema"
     );
     Ok(s)
@@ -865,6 +866,7 @@ fn next_permitted_operations(state: &str, review_required: bool) -> Vec<&'static
         "assignment handoff",
         "assignment observe",
         "review import",
+        "review import-chunked",
         "finding resolve",
         "task extend-review",
         "task accept-commit",
@@ -1731,7 +1733,52 @@ fn mutate(
             observe(s, receipt, id)?;
             Ok(json!({"recorded":true}))
         }
-        "review import" => {
+        "review import" | "review import-chunked" => {
+            let checked = if command == "review import-chunked" {
+                let paths: agy_review::Import = decode(input)?;
+                let terminal = agy_review::private_read(root, &paths.result)?;
+                let review: ReviewSpec = parse(&terminal)?;
+                review_validate(s, &review)?;
+                let assignment = s
+                    .assignments
+                    .iter()
+                    .find(|a| a.spec.id == review.assignment)
+                    .context("unknown assignment")?;
+                let packet = s
+                    .packets
+                    .iter()
+                    .find(|p| p.id == assignment.spec.packet)
+                    .context("unknown packet")?;
+                ensure!(
+                    agy_review::required(assignment, packet),
+                    "chunked import requires an experimental Antigravity packet"
+                );
+                let evidence =
+                    agy_review::verify(root, &paths, &terminal, assignment, packet, &review)?;
+                let evidence_id = put(root, &encoded(&evidence)?)?;
+                register(s, evidence_id.clone(), "review/agy-chunk-evidence");
+                Some((terminal, evidence, evidence_id))
+            } else {
+                if let Some(assignment) = s
+                    .assignments
+                    .iter()
+                    .find(|a| input["assignment"] == a.spec.id)
+                {
+                    let packet = s
+                        .packets
+                        .iter()
+                        .find(|p| p.id == assignment.spec.packet)
+                        .context("unknown packet")?;
+                    ensure!(
+                        !agy_review::required(assignment, packet),
+                        "Antigravity chunked review requires review import-chunked with complete transport evidence"
+                    );
+                }
+                None
+            };
+            let raw = checked
+                .as_ref()
+                .map_or(raw, |(terminal, _, _)| terminal.as_slice());
             let id = put(root, raw)?;
             register(s, id.clone(), "review/raw-original");
             let result = parse::<ReviewSpec>(raw).and_then(|r| {
@@ -1769,9 +1816,12 @@ fn mutate(
                         actor: actor.into(),
                         spec,
                     });
-                    Ok(
-                        json!({"validation":"valid_structure_only","review":id,"truth_and_authority":"not_attested"}),
-                    )
+                    let mut result = json!({"validation":"valid_structure_only","review":id,"truth_and_authority":"not_attested"});
+                    if let Some((_, evidence, evidence_id)) = checked {
+                        result["agy_chunk_evidence"] = evidence;
+                        result["agy_evidence_object"] = json!(evidence_id);
+                    }
+                    Ok(result)
                 }
                 Err(e) => {
                     let assignment = input
@@ -2207,6 +2257,14 @@ pub fn run(req: Request) -> Result<Value> {
         "terminal task is immutable except reconciliation; no round reset"
     );
     let result = mutate(&mut s, root, &req.command, &input, &raw, actor)?;
+    // Fence opted-in packets from older engines, including existing prototype
+    // records when they next commit an operation through this build.
+    if s.packets
+        .iter()
+        .any(|packet| packet.spec.access_policy == agy_review::POLICY)
+    {
+        s.schema_version = s.schema_version.max(agy_review::RECORD_FORMAT);
+    }
     let id = put(root, &raw)?;
     register(&mut s, id, "operation/input-original");
     s.revision += 1;
@@ -2233,7 +2291,7 @@ pub fn run(req: Request) -> Result<Value> {
         // Rebuild historical CHECK constraints transactionally. Keep the old
         // row intact until the final update; rollback preserves its marker/body.
         tx.execute_batch("ALTER TABLE state RENAME TO state_previous_format;
-            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6)), revision INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7)), revision INTEGER NOT NULL, body TEXT NOT NULL);
             INSERT INTO state SELECT * FROM state_previous_format;
             DROP TABLE state_previous_format;")?;
     }
