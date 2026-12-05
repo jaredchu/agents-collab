@@ -11,11 +11,13 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.7 downloads](releases/v0.2.0-preview.7.md#downloads)
-include CLI v0.1.6 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
+[v0.2.0-preview.8 downloads](releases/v0.2.0-preview.8.md#downloads)
+include CLI v0.1.7 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
-For subscription status and watch, use CLI v0.1.6. Grok Build review also
+Automatic Antigravity chunking requires the updated skill and a CLI with
+the `agy_auto_chunks` capability, included in v0.1.7. For subscription
+status and watch, use CLI v0.1.7. Grok Build review also
 works with compatible v0.1.3 builds.
 Antigravity and Cursor review with CLI records also work with compatible
 v0.1.2 builds. The read-only `backend capabilities --json` probe must list
@@ -216,7 +218,7 @@ evidence before writing a review.
 
 ## Subscription status
 
-With CLI v0.1.6 enabled, run either output mode:
+With CLI v0.1.7 enabled, run either output mode:
 
 ```sh
 agents-collab subscription status
