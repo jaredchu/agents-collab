@@ -30,7 +30,14 @@ pub struct Import {
 
 pub fn required(assignment: &Assignment, packet: &Packet) -> bool {
     assignment.requested.transport == crate::profile::AGY_TRANSPORT
-        && packet.spec.access_policy == POLICY
+        && (packet.spec.access_policy == POLICY || selected_at_launch(assignment))
+}
+
+pub fn selected_at_launch(assignment: &Assignment) -> bool {
+    assignment
+        .observations
+        .iter()
+        .any(|row| row.receipt.agy_chunks)
 }
 
 pub fn private_read(root: &Path, path: &Path) -> Result<Vec<u8>> {

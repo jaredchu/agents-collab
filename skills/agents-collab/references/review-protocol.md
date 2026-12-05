@@ -172,9 +172,9 @@ Do not describe prompt-only source-write restrictions as a sandbox.
 Use this transport for a read-only review of the supplied packet. The reviewer
 does not need a checkout. The CLI can run under an existing Antigravity login.
 
-Before `start` fixes the reviewer slots, estimate the message size from the
-expected full source files, instructions, and framing. If the message is likely
-to exceed 170,000 UTF-8 bytes, choose an authorized transport with room for it.
+Before `start` fixes the reviewer slots, assess whether the requested model
+has room for the full source, instructions, framing, and reply. The launch
+preflight chooses single-turn or chunked Antigravity dispatch.
 
 1. **Require CLI records first.** An Antigravity review needs the enabled CLI
    backend's `agy-dispatch` renderer and `import-review` witness gate. There is
@@ -207,17 +207,15 @@ to exceed 170,000 UTF-8 bytes, choose an authorized transport with room for it.
 
    `assignment` and `observe --state launching` check the full rendered message
    before recording launch intent. The 170,000 UTF-8 byte limit includes the
-   instructions, witnesses, and end marker. An oversized message leaves a new
-   assignment unregistered or an existing prepared assignment unchanged.
-   `agy-dispatch` checks the same limit for recorded intents, including those
-   created with older helpers. A refusal reports the measured size and limit.
-   Preserve the frozen packet and report the review as blocked. For an already
-   recorded intent, verify that no worker started and record the blocked launch.
-   The limit leaves space below a verified Antigravity 1.5.21 control. Capacity
-   can vary by configuration. Before launching, also confirm room for the reply.
-   For a fixed required Antigravity slot that cannot launch, keep the frozen
-   packet and record the capacity blocker on the task.
-4. Encode the exact renderer message as the `content` value
+   instructions, witnesses, and end marker. Above that limit, preflight
+   records automatic chunking when the record CLI advertises `agy_auto_chunks`.
+   The frozen packet stays the same. `agy-dispatch` checks the per-turn limit
+   for all recorded intents. If preflight or dispatch refuses the request,
+   preserve the frozen packet and record the blocker. For a recorded intent,
+   verify that no worker started before recording the blocked launch.
+4. When the renderer returns `mode: agy-chunks-v1`, follow the
+   [chunked review procedure](#experimental-chunked-antigravity-review).
+   For a dispatch with `message`, encode it as the `content` value
    below. Send one UTF-8 JSON line to stdin and close it. This keeps the packet
    out of the command-line arguments and avoids argument length limits.
 
@@ -280,16 +278,17 @@ for the transport protocol and supported rule syntax.
 
 ### Experimental chunked Antigravity review
 
-Choose this path explicitly before freezing the review packet. Use a record
-CLI that advertises `agy_chunk_import` and the same authentication, empty
-private working directory, and strict tool policy as an ordinary Antigravity
+The launch preflight selects this path when the complete single-turn message
+exceeds 170,000 UTF-8 bytes. To select it at any size, add `--agy-chunks` when
+sealing the review packet. Use a record CLI that advertises `agy_chunk_import`
+and the same authentication, empty private working directory, and strict tool
+policy as an ordinary Antigravity
 review. The prototype dispatch accepts `agy` 1.5.24 and 1.5.25 and turns off
 credit fallback for the process.
 
-1. Add `--agy-chunks` to `backend.py context --purpose review` when sealing the
-   packet. The frozen policy selects chunking for the packet's Antigravity
-   assignments. Create the assignment and run `agy-dispatch` as usual. Its
-   `mode` is `agy-chunks-v1` and `turns` contains exact messages in order.
+1. Seal the packet and create the assignment as usual. Run `agy-dispatch`
+   to obtain the recorded mode. A chunked dispatch has `mode: agy-chunks-v1`
+   and `turns` contains exact messages in order.
    The renderer caps every complete message, including its framing, at
    170,000 UTF-8 bytes. It splits on UTF-8 boundaries and preserves the full
    witnessed context across slices. Assess cumulative model context and leave
@@ -318,7 +317,7 @@ credit fallback for the process.
 This check uses the local database layout verified on both supported versions.
 It measures local recorded visibility and structural review validity. Provider request bytes, reasoning,
 filesystem isolation, and general review quality remain outside its evidence.
-The CLI rejects direct `review import` for an opted-in Antigravity assignment.
+The CLI rejects direct `review import` for a chunked Antigravity assignment.
 
 ### Fresh Grok Build CLI review
 

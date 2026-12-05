@@ -103,6 +103,13 @@ so older binaries refuse them. A fresh `agy` 1.5.25 Neon run passed the same
 [Prototype verification](verification-history.md#chunked-review-import-prototype) ·
 [1.5.25 qualification](verification-history.md#antigravity-1525-chunked-import-qualification)
 
+Launch preflight now selects Antigravity chunking automatically when the
+complete rendered review exceeds 170,000 UTF-8 bytes. The launch receipt
+binds the mode to the assignment and the per-turn cap remains 170,000 bytes.
+A live Neon run verified automatic selection and the final evidence gate on
+the existing 400,000-byte fixture.
+[Automatic selection verification](verification-history.md#automatic-chunk-selection-at-launch)
+
 CLI v0.1.4 restores Antigravity quota for 1.5.22 in one-shot status
 and watch. The standalone JSON usage command is checked through help output.
 Version reporting runs afterward. Watch pauses polling after an unexpected

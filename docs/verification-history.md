@@ -873,3 +873,27 @@ source turns and final review prompt. The CLI refused bare import, a missing
 chunk, and a missing acknowledgement without advancing the record. It then
 verified the new session's local generation record and imported exactly one
 `changes_required` result for the planted routing mismatch.
+
+#### Automatic chunk selection at launch
+
+The launch preflight measures the complete rendered Antigravity review,
+including framing and position witnesses. An offline UTF-8 boundary test kept
+an exact 170,000-byte message single-turn and selected chunking at 170,001
+bytes. The host recorded that choice in the launch receipt, preserving the
+sealed packet. The record CLI rejects a bare import for the recorded chunked
+assignment.
+
+On 5 December 2026, a fresh `agy` 1.5.25 Neon session tested the automatically
+selected mode on the 400,000-byte fixture. The host sealed the ordinary packet
+and the preflight recorded automatic chunking. The largest rendered turn was
+140,377 bytes. The reviewer identified the planted routing mismatch and the
+CLI imported one final review after verifying all four ordered turns. Bare
+import and streams missing a chunk or its acknowledgement left the record
+revision unchanged. [Chunked review procedure](../skills/agents-collab/references/review-protocol.md#experimental-chunked-antigravity-review)
+
+A fresh follow-up through the installed skill and CLI on the same date used
+the ordinary 400,000-byte packet and active `agy` 1.5.25. Launch selected
+chunking automatically. All four turns succeeded, the largest used 140,377
+bytes, and the CLI accepted one final `changes_required` review after
+verifying the session evidence. Bare and incomplete imports again left the
+record revision unchanged.

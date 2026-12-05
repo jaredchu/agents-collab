@@ -736,28 +736,28 @@ continuation procedure for quota continuations.
 For an ordinary `antigravity-cli` reviewer, `agy-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array with the
 requested model, compatible effort and packet-only launch controls. The host
-uses a fresh `agy` process and passes the exact message as one stdin user event.
-`assignment` and `observe --state launching` apply the renderer's 170,000 UTF-8
-byte limit to the complete message before they record launch intent. On a size
-refusal, a new assignment remains unregistered, and a prepared assignment keeps
-its state and observations. Recovery requires the assignment to appear in the
-record snapshot used for preflight. If it is missing, inspect `show` before
-proceeding.
+uses a fresh `agy` process. `assignment` and `observe --state launching`
+measure the complete rendered message. At or below 170,000 UTF-8 bytes the
+dispatch uses one stdin user event. Above that limit, a CLI advertising
+`agy_auto_chunks` supports selecting and recording the chunked mode in the
+launch receipt. On a preflight refusal, a new assignment remains unregistered
+and a prepared assignment keeps its observations. Recovery requires the
+assignment in the checked record snapshot. Inspect `show` if it is absent.
 Follow the [Antigravity review procedure](review-protocol.md#fresh-antigravity-cli-review)
 to check the model, terminal response and private output path. The renderer
 does not launch a process. CLI 0.1.2 or newer is required for an Antigravity profile.
 
 The [experimental chunked path](review-protocol.md#experimental-chunked-antigravity-review)
-uses `context --agy-chunks` to seal the packet policy before any review launch.
-For that packet, `agy-dispatch` returns strictly bounded `turns` for `agy`
+uses the recorded automatic launch selection or the explicit packet policy
+set by `context --agy-chunks`. `agy-dispatch` returns strictly bounded `turns` for `agy`
 1.5.24 and 1.5.25. The adapter submits the private result and streams to the CLI's
 `review import-chunked` operation. The CLI reconstructs the plan from the
 sealed source, checks the original sent and received streams, verifies the
 byte-exact final local generation record and position witnesses, and commits
-one final result. Bare `review import` refuses the opted-in assignment.
-Sealing an opted-in packet upgrades the record to format 7 so older binaries
-refuse it. The adapter checks the CLI's `agy_chunk_import` capability before
-sealing and dispatch.
+one final result. Bare `review import` refuses the chunked assignment.
+Sealing an explicit packet or recording automatic chunking upgrades the
+record to format 7. The adapter checks `agy_chunk_import` for chunked dispatch
+and for sealing with `--agy-chunks`.
 
 For an ordinary `cursor-cli` reviewer, `cursor-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array and a

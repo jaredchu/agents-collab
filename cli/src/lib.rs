@@ -233,6 +233,8 @@ struct Receipt {
     reason: String,
     reconciled: bool,
     absence_established: bool,
+    #[serde(default, skip_serializing_if = "flag_is_off")]
+    agy_chunks: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1028,6 +1030,14 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
         .iter()
         .position(|a| a.spec.id == r.assignment)
         .ok_or_else(|| anyhow::anyhow!("unknown assignment"))?;
+    let assignment = &s.assignments[assignment_index];
+    ensure!(
+        !r.agy_chunks
+            || r.state == "launching"
+                && assignment.spec.role == "reviewer"
+                && assignment.requested.transport == profile::AGY_TRANSPORT,
+        "automatic chunking must be recorded at launch for an Antigravity reviewer"
+    );
     if s.assignments[assignment_index].spec.role == "writer"
         && matches!(r.state.as_str(), "running" | "completed")
         && let Some(effort) = s
@@ -2257,11 +2267,12 @@ pub fn run(req: Request) -> Result<Value> {
         "terminal task is immutable except reconciliation; no round reset"
     );
     let result = mutate(&mut s, root, &req.command, &input, &raw, actor)?;
-    // Fence opted-in packets from older engines, including existing prototype
+    // Fence chunked records from older engines, including existing prototype
     // records when they next commit an operation through this build.
     if s.packets
         .iter()
         .any(|packet| packet.spec.access_policy == agy_review::POLICY)
+        || s.assignments.iter().any(agy_review::selected_at_launch)
     {
         s.schema_version = s.schema_version.max(agy_review::RECORD_FORMAT);
     }
