@@ -13,10 +13,11 @@ Grok through Grok Build can review.
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
-> [v0.2.0-preview.7](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.7)
-> adds reset countdowns to subscription status and watch. The skill ZIP is
-> available with the optional CLI v0.1.6 archive for macOS arm64 and SHA-256
-> checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.7.md) ·
+> [v0.2.0-preview.8](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.8)
+> automatically splits oversized Antigravity reviews, with a limit of
+> 170,000 UTF-8 bytes per turn. The skill ZIP is
+> available with the optional CLI v0.1.7 archive for macOS arm64 and SHA-256
+> checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.8.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.0-preview.8
+
+- Automatically split Antigravity reviews when the rendered input exceeds
+  170,000 UTF-8 bytes. Keep the 170,000-byte limit per turn and import one final
+  review after verifying every turn.
+- Refresh Claude quota on demand or on an opt-in watch schedule. Remove
+  quota capture from collaborator dispatch.
+- Package the updated skill with optional CLI v0.1.7 for macOS arm64.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.8.md)
+
 ## v0.2.0-preview.7
 
 - Show reset countdowns in days, hours, and minutes in human-readable
