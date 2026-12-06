@@ -19,6 +19,8 @@ import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -31,6 +33,11 @@ WEBSITE = REPO / "website"
 DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
+INSTALL_PAGES = ("index.html", "guide/index.html")
+INSTALL_WRAPPER = re.compile(
+    rb'<code id="install-command"><!--email_off-->(npx skills add [^<\r\n]+)'
+    rb'<!--/email_off--></code>'
+)
 REPO_URL = "https://github.com/jaredchu/agents-collab"
 LICENSE_URL = REPO_URL + "/blob/main/LICENSE"
 PACKAGE_FILE_COUNT = 17
@@ -324,6 +331,49 @@ class Website(unittest.TestCase):
                     f"npx skills add jaredchu/agents-collab@{tag} --skill agents-collab --global --agent codex",
                 ])
         self.assertIn('href="guide/#install"', homepage)
+
+    def test_install_pages_wrap_the_command_for_cloudflare(self):
+        for rel in INSTALL_PAGES:
+            with self.subTest(page=rel):
+                page = (WEBSITE / rel).read_bytes()
+                self.assertEqual(len(INSTALL_WRAPPER.findall(page)), 1)
+                self.assertEqual(page.count(b'id="install-command"'), 1)
+
+    @unittest.skipUnless(shutil.which("bash"), "requires Bash for the deployment comparison")
+    def test_live_comparison_allows_only_expected_wrapper_removal(self):
+        helper = REPO / "scripts" / "compare_website_response.sh"
+        with tempfile.TemporaryDirectory(prefix="agents-collab-response-") as tmp:
+            root = Path(tmp)
+            body = root / "response.html"
+            for rel in INSTALL_PAGES:
+                page = (WEBSITE / rel).read_bytes()
+                command, = INSTALL_WRAPPER.findall(page)
+                stripped = INSTALL_WRAPPER.sub(rb'<code id="install-command">\1</code>', page)
+                changed_command = stripped.replace(command, command + b" --offline", 1)
+                changed_page = stripped.replace(b"<title>", b"<title>Changed ", 1)
+                self.assertNotEqual(changed_command, stripped)
+                self.assertNotEqual(changed_page, stripped)
+
+                for path, served, expected, case in (
+                    (f"dist/{rel}", page, 0, "identical"),
+                    (f"dist/{rel}", stripped, 0, "both comments removed"),
+                    (f"dist/{rel}", page.replace(b"<!--email_off-->", b"", 1), 1,
+                     "one comment removed"),
+                    (f"dist/{rel}", changed_command, 1, "command changed"),
+                    (f"dist/{rel}", changed_page, 1, "unrelated page change"),
+                    ("dist/story/index.html", stripped, 1, "unlisted route"),
+                ):
+                    with self.subTest(page=rel, case=case):
+                        file = root / path
+                        file.parent.mkdir(parents=True, exist_ok=True)
+                        file.write_bytes(page)
+                        body.write_bytes(served)
+                        result = subprocess.run(
+                            ["bash", "-c", 'set -euo pipefail; source "$1"; matches_live "$2" "$3"',
+                             "--", str(helper), path, str(body)],
+                            cwd=root, capture_output=True, timeout=5,
+                        )
+                        self.assertEqual(result.returncode, expected, result.stderr.decode())
 
     def test_repository_and_license_links(self):
         allowed = {

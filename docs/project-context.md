@@ -39,6 +39,13 @@ Preview.9 is the scoped explicit-review beta for Codex CLI on macOS arm64 with
 manual records and a configured Claude CLI reviewer. The same GitHub prerelease
 serves the preview.9 package. [Qualification](#preview9-explicit-review-beta-qualification)
 
+The local website checks require the install command wrappers on the homepage
+and Guide before deployment. Offline cases exercise the same comparison used
+by the Pages workflow. It accepts identical pages and the expected removal
+of both comments while rejecting changes to the command or surrounding HTML.
+[Repository tests](../tests/test_repository.py) ·
+[Deployment comparison](../scripts/compare_website_response.sh)
+
 The source CLI supports [on-demand](cli.md#refresh-claude-quota-on-demand) and
 [opt-in scheduled](cli.md#schedule-claude-quota-refresh) Claude quota refresh.
 Both use a low-effort turn and write the existing account-bound snapshot format.
