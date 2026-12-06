@@ -40,8 +40,9 @@ Before creating task state, freezing a packet or dispatching, inspect the
 successful result of `python3 -B <skill-dir>/scripts/backend.py status`.
 Use the default selector unless the user or binding task instructions
 explicitly supply a backend selector for `--config FILE`. Pass a supplied
-collaboration profile separately as `--profile FILE`. See
-[selector arguments](references/backend.md#identities-and-arguments).
+collaboration profile separately as `--profile FILE`. Use supplied normalized
+absolute paths verbatim as quoted flag values. See
+[selector arguments and path errors](references/backend.md#identities-and-arguments).
 
 - **`mode: cli`** — follow the [recorded workflow](references/backend.md#initial-cycle).
   Use `start`, `context` and `assignment` before dispatch, including for native

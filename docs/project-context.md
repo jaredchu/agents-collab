@@ -293,6 +293,18 @@ records on the tested host and transport. The maintainer promoted this scope to 
 [GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9).
 The [live guide](https://agents-collab.com/guide/#beta-workflow) reflects that scope.
 
+### Selector-path setup follow-up
+
+Two beta field reviews recovered after the lead rewrote a supplied selector
+path with `..` components. The skill source now directs the lead
+to pass supplied normalized absolute paths verbatim. The path guard retains
+its rejection and explains how to retry with the intended path.
+
+A fresh Codex CLI session loaded the rebuilt skill, passed both supplied paths
+on its first status call, selected manual records, and validated the profile.
+This check covered read-only preflight in an isolated fixture.
+[Selector arguments and path errors](../skills/agents-collab/references/backend.md#identities-and-arguments)
+
 ## Evidence and limits
 
 - Two early five-task pilots missed their coordination-benefit thresholds.
