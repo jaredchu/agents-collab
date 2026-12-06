@@ -74,7 +74,7 @@
       <p>Installation needs Node.js 22.20+ (including <code>npx</code>) and Git. The profile setup wizard and validator also require Python 3.9+. Install for Codex in one command:</p>
       <div class="code-block">
         <p class="code-label">shell · install for Codex</p>
-        <pre><code id="install-command">npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex</code></pre>
+        <pre><code id="install-command"><!--email_off-->npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex<!--/email_off--></code></pre>
       </div>
       <p><a href="https://github.com/vercel-labs/skills">Vercel’s Skills CLI</a> installs the tagged preview. The <code>--global</code> flag installs to <code>~/.agents/skills/agents-collab</code>, outside your projects. Running it again can replace existing skill files; the guarded manual copy below preserves them. Your profile at <code>~/.config/agents-collab/profile.json</code> is separate and is not created or overwritten by this command.</p>
       <p>Continue with <a href="#profile">profile setup</a>; skip the manual copy blocks below. Installing the skill does not configure model access or enable automatic routing. Other lead assistants remain unvalidated.</p>
