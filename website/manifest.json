@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "Agents Collab content map",
   "url": "https://agents-collab.com/",
-  "description": "Canonical navigation and evidence map for the experimental Agents Collab project.",
+  "description": "Navigation and evidence for Agents Collab and its scoped explicit-review beta.",
   "creator": {
     "name": "Jared Chu",
     "url": "https://cv.jaredchu.com/"
@@ -12,12 +12,12 @@
     {
       "title": "Agents Collab — Configurable AI collaboration and independent review",
       "url": "https://agents-collab.com/",
-      "description": "Configure AI writers and independent reviewers outside project files. Explore the experimental skill, optional Rust backend, research and measured results."
+      "description": "Request an independent review from Codex CLI on macOS arm64 using a configured Claude CLI reviewer and manual records."
     },
     {
       "title": "Agents Collab setup guide — Install, configure and review",
       "url": "https://agents-collab.com/guide/",
-      "description": "Install Agents Collab for Codex, configure your own writer and reviewers, and choose manual records or the optional local Rust backend."
+      "description": "Install Agents Collab and request an independent Claude CLI review from Codex CLI on macOS arm64 using manual records."
     },
     {
       "title": "AI agent collaboration research — Agents Collab",
