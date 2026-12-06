@@ -133,6 +133,19 @@ For a supplied task-local profile, check status without a selector override:
 python3 <skill-dir>/scripts/backend.py --profile /absolute/task/profile.json status
 ```
 
+When the task also explicitly supplies a selector, pass both of its supplied
+normalized absolute paths as quoted flag values:
+
+```sh
+python3 -B <skill-dir>/scripts/backend.py status \
+  --config "/absolute/task/backend.json" --profile "/absolute/task/profile.json"
+```
+
+The path guard rejects `..` components. If a rewritten selector path fails this
+check, use the originally supplied normalized absolute path for the same
+read-only status check. Backend selection requires a successful result for the
+intended selector.
+
 A collaboration profile supplied as `--config` is rejected with an explicit
 `--profile` recovery message. This error does not select manual mode or rewrite
 configuration; correct the invocation rather than creating another selector.

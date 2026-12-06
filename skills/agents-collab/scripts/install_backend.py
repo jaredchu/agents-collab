@@ -47,7 +47,7 @@ def safe_path(path):
     """Reject lexical traversal and symlink ancestry, including dangling links."""
     path = Path(path).expanduser()
     if ".." in path.parts or "." in path.parts:
-        raise ValueError("path traversal is not allowed")
+        raise ValueError("path traversal is not allowed; pass the intended normalized path directly")
     path = path.absolute()
     for part in [*reversed(path.parents), path]:
         if part.is_symlink():
