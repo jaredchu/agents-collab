@@ -242,6 +242,25 @@ The [v0.1.1 release](releases/v0.1.1.md) added private-storage and saved-output
 checks and the Claude CLI review renderer. Published archives matched their
 checksums. [Release checks](verification-history.md#v011-release-23-november-2026)
 
+### Preview.9 candidate verification
+
+The packaged preview.9 skill passed two fresh Codex CLI routing checks on
+2026-12-06. A mechanical typo fix edited only the requested file and took
+the solo exit without checking the backend or profile. A small change
+affecting production retention required independent review under the
+fixture rule. That session inspected the configured profile and selected
+CLI mode in read-only preflight, before any state creation or dispatch.
+
+The manual-mode check used a synthetic default-selector fixture and a
+fresh, tool-disabled Claude CLI reviewer. The lead retained the matching
+input echo and terminal receipt against the frozen packet, artifact and
+assignment ID. The reviewer identified the fixture's planted approval
+defect. This establishes receipt handling for that Claude CLI path. The
+Codex routing checks used explicit invocation.
+
+The candidate pairs the 17-file skill ZIP with the existing CLI 0.1.7
+archive for macOS arm64. Publication is pending.
+
 ## Evidence and limits
 
 - Two early five-task pilots missed their coordination-benefit thresholds.

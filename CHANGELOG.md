@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0-preview.9
+
+- Keep the routine solo exit for small, non-consequential work without
+  requested or required collaboration. Resolve project and profile review
+  requirements before routing consequential work.
+- Move transport-specific launch and terminal receipt procedures into
+  the packaged references. Preserve frozen identities, preflight and
+  review-round limits in the core workflow.
+- Pair the updated skill with the existing optional macOS arm64 CLI v0.1.7
+  archive.
+
+[Experimental prerelease notes and downloads](docs/releases/v0.2.0-preview.9.md)
+
 ## v0.2.0-preview.8
 
 - Automatically split Antigravity reviews when the rendered input exceeds

@@ -13,11 +13,10 @@ Grok through Grok Build can review.
 
 > **Status: experimental.** The skill comes from a Codex-led pilot.
 > Licensed under the [MIT License](LICENSE).
-> [v0.2.0-preview.8](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.8)
-> automatically splits oversized Antigravity reviews, with a limit of
-> 170,000 UTF-8 bytes per turn. The skill ZIP is
-> available with the optional CLI v0.1.7 archive for macOS arm64 and SHA-256
-> checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.8.md) ·
+> [v0.2.0-preview.9](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9)
+> simplifies routing instructions and moves transport-specific launch and
+> receipt procedures into the packaged references. The skill ZIP is paired
+> with the optional macOS arm64 CLI v0.1.7 archive and SHA-256 checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.9.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 
@@ -28,7 +27,7 @@ Browse the [Agents Collab skill on skills.sh](https://www.skills.sh/jaredchu/age
 Install for Codex with [Vercel’s Skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
-npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex
+npx skills add jaredchu/agents-collab@v0.2.0-preview.9 --skill agents-collab --global --agent codex
 ```
 
 The command installs the tagged preview in your user skills directory

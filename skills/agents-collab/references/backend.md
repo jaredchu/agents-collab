@@ -1,20 +1,32 @@
 # Optional local CLI backend
 
-Use this procedure when `scripts/backend.py status` reports an enabled CLI.
-Inspect status before creating task state or launching a collaborator. A successful
-`mode: cli` selects CLI records even when model dispatch uses native subagents;
-handwritten state cannot substitute for `start`, `context` and `assignment`.
-The status includes the selected `config` path and a `next_action` reminder.
-Only a successful `mode: manual` permits manual records. Errors stop the affected
-collaboration; they never select manual mode. Missing settings select the manual workflow. Backend settings are separate from
-the collaboration profile: `~/.config/agents-collab/backend.json` contains
-`version`, `mode` and an absolute `binary` path, with optional
-`claude_quota_snapshot`. Never install or enable it
-implicitly. Installation does not edit the profile, shell or project instructions.
+## Select the backend
 
-Contents: installation, conservative limits, identities, initial cycle,
-follow-up round, observations and retries, review contract, dispositions and
-completion, partial helper failure.
+Before creating task state or launching a collaborator, run:
+
+```sh
+python3 -B <skill-dir>/scripts/backend.py status
+```
+
+Inspect and retain the successful status, including its selected `config` path.
+Use the default selector at `~/.config/agents-collab/backend.json` unless the
+user or a binding task instruction explicitly supplies a different backend
+selector. A task-local collaboration profile belongs in `--profile` and still
+uses the default selector. See [selector arguments](#identities-and-arguments)
+for an example and how to correct a profile mistakenly passed as `--config`.
+
+A successful `mode: cli` selects CLI records even when native subagents carry
+the messages. Use the [initial cycle](#initial-cycle) to create them. Use the
+[manual workflow](review-protocol.md#dispatch-from-manual-records) only when
+status reports `mode: manual` because selector settings are absent. Inspect
+`blocked_transports` before preparing a manual assignment. An error or
+unrecognized status stops the affected collaboration. Preserve existing records
+and use the same backend throughout the task.
+
+The selector contains `version`, `mode` and an absolute `binary` path, with
+optional `claude_quota_snapshot`. Install or enable it only with explicit
+authorization. Installation does not edit the profile, shell or project
+instructions.
 
 ## Installation
 
@@ -236,6 +248,11 @@ for the effective model and effort before dispatch.
 
 ## Initial cycle
 
+This example records a current-session writer and a native reviewer. For a
+different reviewer transport, use its
+[dispatch and import procedure](#dispatch-a-recorded-assignment), including
+any required witness inputs.
+
 ```sh
 B="python3 <skill-dir>/scripts/backend.py"
 $B start --repository "$REPO" --project demo --task guide-fix-1 \
@@ -263,36 +280,18 @@ $B context --record "$RECORD" --purpose review --round 0 --paths docs/guide.md \
   --instructions "$HOST/review.txt" --output "$HOST/review-0.txt"   # -> ARTIFACT, PACKET
 $B assignment --record "$RECORD" --id review-1 --packet "$PACKET" \
   --agent reviewer-a --role reviewer --output-destination "$HOST/review-1.json"
-# Transport-conditional dispatch. REVIEWER_TRANSPORT is review-1's recorded
-# requested transport (`show`: record.assignments[], select spec.id == "review-1",
-# then read requested.transport). Set REVIEWER_TRANSPORT to that value first;
-# a continuation assignment uses the quota-continuation procedure instead.
-: "${REVIEWER_TRANSPORT:?Set review-1 recorded transport from show first}"
-if [ "$REVIEWER_TRANSPORT" = "codex-native" ]; then
-  # Ordinary codex-native reviewer only: render the identity-bound message.
-  $B native-dispatch --record "$RECORD" --assignment review-1
-  # Pass its message verbatim, exact task_name and requested model/effort and
-  # fresh-session controls to the native host tool. Do not pass only review-0.txt.
-elif [ "$REVIEWER_TRANSPORT" = "claude-cli" ]; then
-  $B claude-dispatch --record "$RECORD" --assignment review-1
-  # Pass its message verbatim on stdin and capture the exact terminal result.
-elif [ "$REVIEWER_TRANSPORT" = "antigravity-cli" ]; then
-  $B agy-dispatch --record "$RECORD" --assignment review-1
-  # Apply the returned argv and pass the message as one stream-json user event.
-elif [ "$REVIEWER_TRANSPORT" = "cursor-cli" ]; then
-  $B cursor-dispatch --record "$RECORD" --assignment review-1
-  # Apply the returned argv and workspace config and pass the message on stdin.
-else
-  printf '%s\n' 'Unsupported reviewer transport' >&2
-  exit 1
-fi
-# Dispatch the fresh reviewer, retain its terminal result, then:
+# Dispatch the native reviewer and retain its terminal result.
 # Add --exit-code only when the host exposes an actual code; native hosts may not.
 $B observe --record "$RECORD" --assignment review-1 --state completed \
   --invocation "$REVIEW_SESSION" \
   --boundary-observations "$ACTUAL_REVIEW_BOUNDARIES"
 $B import-review --record "$RECORD" --input "$HOST/review-1.json"
 ```
+
+Use the [recorded transport procedure](#dispatch-a-recorded-assignment) for each
+delegated writer or reviewer, between recording launch intent and observing
+the invocation. A current-session writer stays with the lead and uses the
+local `observe` step above.
 
 Writer context consumes no review round. Keep initial review packets neutral: no
 writer transcript, persuasive report or other initial findings. Select enough
@@ -689,6 +688,29 @@ observations, pass the accepted concrete level in `--interface-effort`. The
 helper checks it against the same resolution. Reconcile an unexpected interface
 result before further dispatch.
 
+### Dispatch a recorded assignment
+
+Read the applicable procedure's prerequisites before recording launch intent.
+After intent commits, use `show` to find the assignment by `spec.id` in
+`record.assignments`. Confirm its role and `requested.transport`. Run the
+matching renderer or preparation command and pass its exact payload with the
+registered assignment, packet and artifact identities.
+
+| Recorded transport | Procedure |
+| --- | --- |
+| `codex-native` | [Native dispatch](#native-dispatch) |
+| `claude-cli` | [Claude dispatch](#claude-dispatch) |
+| `antigravity-cli` | [Antigravity dispatch](#antigravity-dispatch) |
+| `grok-build-cli` | [Grok Build preparation and dispatch](#grok-build-dispatch) |
+| `cursor-cli` | [Cursor dispatch](#cursor-dispatch) |
+
+A quota continuation uses the
+[replacement procedure](#dispatch-the-quota-replacement). After launch,
+[observe the actual invocation](#observe-the-invocation). For reviews, retain
+its terminal result and use the procedure's witness requirements at import.
+
+#### Native dispatch
+
 For an ordinary `codex-native` assignment with recorded `launching` intent,
 construct the dispatch body from the registered immutable objects:
 
@@ -723,15 +745,21 @@ before any uncertain dispatch and never retry blindly. Quota continuations are
 refused here because their dedicated instructions/partial-work handoff must be
 preserved. The existing continuation procedure remains authoritative.
 
-For an ordinary `claude-cli` reviewer, `claude-dispatch --record RECORD
+#### Claude dispatch
+
+For an ordinary `claude-cli` reviewer or writer, `claude-dispatch --record RECORD
 --assignment ID` applies the same state, identity and immutable-context
-checks with the Claude transport. Its `message` includes the reviewer contract
-and full frozen context, and its `message_sha256` identifies those exact intended
-stdin bytes. Use the [Claude review procedure](review-protocol.md#fresh-claude-cli-review)
-for launch, timing and terminal capture. Confirm the interface accepts the entire
+checks with the Claude transport. Pass the `message` verbatim on stdin. It
+includes the role-specific output contract and full frozen context.
+`message_sha256` identifies the intended stdin bytes. Follow the
+[review procedure](review-protocol.md#fresh-claude-cli-review) or
+[writer procedure](review-protocol.md#claude-cli-writer) for launch, timing and
+terminal capture. Confirm the interface accepts the entire
 message. If it does not fit, stop and reconcile the launch intent. The renderer
 launches no collaborator and does not attest delivery. Use the dedicated
 continuation procedure for quota continuations.
+
+#### Antigravity dispatch
 
 For an ordinary `antigravity-cli` reviewer, `agy-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array with the
@@ -759,6 +787,8 @@ Sealing an explicit packet or recording automatic chunking upgrades the
 record to format 7. The adapter checks `agy_chunk_import` for chunked dispatch
 and for sealing with `--agy-chunks`.
 
+#### Cursor dispatch
+
 For an ordinary `cursor-cli` reviewer, `cursor-dispatch --record RECORD
 --assignment ID` applies the same checks. It adds an `argv` array and a
 `workspace_config` object for an isolated working directory's `.cursor/cli.json`.
@@ -767,6 +797,8 @@ the packet. Run the absolute executable in `argv[0]` to keep the verified
 target even if the `agent` alias changes.
 Use the [Cursor review procedure](review-protocol.md#fresh-cursor-cli-review)
 to capture the exact terminal message. Use a compatible CLI 0.1.2 build or newer.
+
+#### Grok Build dispatch
 
 For a `grok-build-cli` reviewer, `grok-dispatch --record RECORD --assignment ID`
 previews the witnessed message and headless arguments. Before every launch,
@@ -784,6 +816,8 @@ preparation receipt and the frozen prompt, then verifies the original stream
 and exact result bytes. If the stream is inside attempt storage,
 the workflow records a private copy outside that storage so cleanup preserves
 the evidence. See the [Grok Build review procedure](review-protocol.md#fresh-grok-build-cli-review).
+
+### Observe the invocation
 
 Raw native argument fields can be opaque. An envelope-shaped message without
 visible hashes cannot establish what plaintext the caller sent or the child
@@ -905,12 +939,10 @@ The reviewer's terminal final message is this complete JSON object and nothing
 else: no prose, heading or fences before or after it. Any summary belongs in
 `limits`, verification descriptions or findings. If the reviewer also writes the
 assigned output file, the file holds the same JSON object as the final message.
-For an ordinary `codex-native`, `claude-cli`, `antigravity-cli` or `cursor-cli`
-reviewer, the matching renderer
-places this contract,
-with the exact recorded assignment, packet and artifact identities, after the
-identity header and before the frozen context (`final_output` in its result);
-writer messages get a report contract instead and are never asked for this JSON.
+For ordinary CLI-backed reviewers, the
+[recorded transport procedure](#dispatch-a-recorded-assignment) supplies this
+contract with the exact assignment, packet and artifact identities. A writer
+instead receives the writer report contract.
 Manual mode uses its own output contract. For a quota replacement, the lead
 supplies this complete contract using the
 [replacement dispatch procedure](#dispatch-the-quota-replacement).
@@ -955,8 +987,9 @@ Verdicts are `pass`, `changes_required` or `blocked`. Verification categories ar
 `source_claim`, `verified_observation`, `interpretation`, `reviewer_opinion`,
 `unknown` and `unavailable`. Each finding has nonempty `id`, `location`,
 `scenario`, `evidence`, `uncertainty` and `recommendation`, plus boolean
-`material`. Finding IDs stay unique across rounds; a pass cannot contain material
-findings. The assignment must first be observed `completed`.
+`material`. Finding IDs stay unique across reviewers and rounds. Prefix each finding ID with the exact
+assignment ID and a hyphen, such as `review-1-F1`. A pass cannot contain
+material findings. The assignment must first be observed `completed`.
 
 `import-review` checks the assignment named by the result against the registered
 owner of the input file before applying transport checks. A file registered to
