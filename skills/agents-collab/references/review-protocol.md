@@ -99,6 +99,42 @@ the packet; do not omit project safeguards along with unwanted conversation stat
 Disable unnecessary tool access per invocation where supported; do not alter the
 owner's global settings as a workaround.
 
+## Dispatch from manual records
+
+Use this route after a successful backend status of `mode: manual`. Check its
+`blocked_transports` before preparing a packet or starting a worker.
+Antigravity and Grok Build require CLI records for their witness checks.
+Report the affected transport as blocked and keep the requested reviewer slot.
+
+For supported transports, retain
+[private assignment and launch state](#private-resume-state-and-project-handoff).
+Prepare the packet for the assignment's role before dispatch.
+
+- For a writer, freeze the scoped starting inputs and writer brief. Supply
+  editable paths, acceptance criteria and expected checks, and request a report
+  of changed files and checks.
+- For a reviewer, wait for the writer to finish, then freeze the completed
+  artifact and common [neutral packet](#neutral-packet). Use the
+  [manual review output contract](../assets/review-packet.md).
+
+Include the exact assignment ID, packet SHA-256 and artifact SHA-256 in each
+writer and reviewer request, using the frozen inputs for that assignment.
+Choose the recorded transport.
+
+| Transport | Manual procedure |
+| --- | --- |
+| `codex-native` | Dispatch through the host with the approved model and effort. Start initial reviewers in fresh sessions without parent history. |
+| `claude-cli` | Follow the [Claude review](#fresh-claude-cli-review) or [Claude writer](#claude-cli-writer) procedure. |
+| `cursor-cli` | Follow the [Cursor review procedure](#fresh-cursor-cli-review) and its manual preflight. |
+
+Record the actual invocation, retain its terminal result, and preserve
+uncertainty about delivery or controls. Apply the
+[finding contract](#finding-contract) and [round limits](#disposition-fixes-and-stopping).
+If Claude lacks quota, require a recorded owner choice and confirmed absence
+of the old invocation before any authorized replacement. Continue the original
+slot and deadline, preserve evidence, and distinguish the continuation from
+the initial attempt.
+
 ### Fresh Claude CLI review
 
 The lead runs these steps itself. No bundled script dispatches reviewers.

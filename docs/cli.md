@@ -11,7 +11,7 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.8 downloads](releases/v0.2.0-preview.8.md#downloads)
+[v0.2.0-preview.9 downloads](releases/v0.2.0-preview.9.md#downloads)
 include CLI v0.1.7 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
