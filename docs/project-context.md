@@ -40,9 +40,11 @@ manual records and a configured Claude CLI reviewer. The same GitHub prerelease
 serves the preview.9 package. [Qualification](#preview9-explicit-review-beta-qualification)
 
 The local website checks require the install command wrappers on the homepage
-and Guide before deployment. Offline cases exercise the same comparison used
-by the Pages workflow. It accepts identical pages and the expected removal
-of both comments while rejecting changes to the command or surrounding HTML.
+and Guide before deployment and check other public HTML for stray wrapper
+comments. Offline cases exercise the same comparison used by the Pages
+workflow. It accepts identical pages and the expected removal of both
+comments. It rejects removal of only one comment, changes to the command,
+and changes to surrounding HTML.
 [Repository tests](../tests/test_repository.py) ·
 [Deployment comparison](../scripts/compare_website_response.sh)
 

@@ -339,6 +339,18 @@ class Website(unittest.TestCase):
                 self.assertEqual(len(INSTALL_WRAPPER.findall(page)), 1)
                 self.assertEqual(page.count(b'id="install-command"'), 1)
 
+    def test_install_command_wrappers_are_limited_to_install_pages(self):
+        for path in sorted(WEBSITE.rglob("*.html")):
+            rel = path.relative_to(WEBSITE)
+            if (not path.is_file() or rel.as_posix() in INSTALL_PAGES
+                    or any(part.startswith(".") for part in rel.parts)):
+                continue
+            with self.subTest(page=rel.as_posix()):
+                self.assertIsNone(
+                    re.search(rb"<!--/?email_off-->", path.read_bytes()),
+                    "Cloudflare install-command wrapper found outside an install page",
+                )
+
     @unittest.skipUnless(shutil.which("bash"), "requires Bash for the deployment comparison")
     def test_live_comparison_allows_only_expected_wrapper_removal(self):
         helper = REPO / "scripts" / "compare_website_response.sh"
@@ -358,7 +370,9 @@ class Website(unittest.TestCase):
                     (f"dist/{rel}", page, 0, "identical"),
                     (f"dist/{rel}", stripped, 0, "both comments removed"),
                     (f"dist/{rel}", page.replace(b"<!--email_off-->", b"", 1), 1,
-                     "one comment removed"),
+                     "only opening comment removed"),
+                    (f"dist/{rel}", page.replace(b"<!--/email_off-->", b"", 1), 1,
+                     "only closing comment removed"),
                     (f"dist/{rel}", changed_command, 1, "command changed"),
                     (f"dist/{rel}", changed_page, 1, "unrelated page change"),
                     ("dist/story/index.html", stripped, 1, "unlisted route"),
