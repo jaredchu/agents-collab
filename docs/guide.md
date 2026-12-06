@@ -1,8 +1,8 @@
 # Installation and usage guide
 
-Agents Collab is an experimental, prompt-led skill. Read the limits in the
-[README](../README.md#what-it-is-not) first. This guide covers a Codex-led setup,
-the only lead the pilot targeted.
+Start with the [explicit-review beta](#explicit-review-beta) in Codex CLI on
+macOS arm64. The guide also documents experimental collaboration workflows.
+See the [README](../README.md#what-it-is-not) for the current limits.
 
 ## 1. Install the package folder
 
@@ -16,7 +16,7 @@ npx skills add jaredchu/agents-collab@v0.2.0-preview.9 --skill agents-collab --g
 ```
 
 This uses [Vercel’s Skills CLI](https://github.com/vercel-labs/skills) to install
-the tagged preview to `~/.agents/skills/agents-collab`, available across your
+the tagged release to `~/.agents/skills/agents-collab`, available across your
 projects. Running it again can replace existing skill files; use the guarded
 manual copy below if you want to preserve them. The command does not create or overwrite
 `~/.config/agents-collab/profile.json` or configure model access.
@@ -393,16 +393,28 @@ where records resolve. Diagnostics name fields without echoing their values.
 
 ## 4. Invoke it
 
-Invoke the skill by name for this preview. In the
-[public routing diagnostic](../evals/automatic-routing/2026-11-09/report.md#separate-explicit-skill-diagnostic),
-explicit invocation matched the configured route in all three cases. The
-prompts named no models.
+### Explicit-review beta
 
-For the review-only example, configure at least one reviewer in your profile.
+Use Codex CLI on macOS arm64 with manual records and one configured
+`claude-cli` reviewer. Use the existing Claude CLI login and select a model
+and effort setting available on that login. The backend status check reports
+`mode: manual` when the selected backend settings are absent. See
+[backend setup and status](cli.md#optional-backend-installation).
+
+Invoke the skill explicitly and name the change you want reviewed.
 
 ```text
 Use $agents-collab to get an independent review of docs/proposal.md using my profile's default reviewer selection. Report findings without editing project files.
 ```
+
+Codex freezes the existing change, sends the packet to a fresh reviewer, and
+retains findings and the terminal receipt against that artifact. An interrupted
+review stays incomplete during reconciliation of the original invocation. In
+qualification, a fixture adapter interrupted the real Claude CLI and supplied
+process evidence for the reconciliation.
+[Qualification evidence](project-context.md#preview9-explicit-review-beta-qualification)
+
+### Experimental workflows
 
 ```text
 Use $agents-collab to implement the export change, with independent review before I merge.

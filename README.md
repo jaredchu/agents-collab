@@ -1,7 +1,7 @@
 # Agents Collab
 
-Agents Collab is an experimental agent skill for developers who use Codex to
-coordinate AI coding agents and independent code review. Configure who writes
+Agents Collab is an agent skill for developers who use Codex to coordinate
+AI coding agents and independent code review. Configure who writes
 the change and who reviews it, then give each reviewer the same frozen version
 of the change. Claude Code can write or review. Gemini through Antigravity and
 Grok through Grok Build can review.
@@ -11,12 +11,12 @@ Grok through Grok Build can review.
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
-> **Status: experimental.** The skill comes from a Codex-led pilot.
+> **Scoped explicit-review beta.** [v0.2.0-preview.9](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9)
+> qualifies explicit review of an existing change in Codex CLI on macOS arm64,
+> with manual records and one configured Claude CLI reviewer. Implementation
+> with review, other transports and the optional Rust backend remain experimental.
 > Licensed under the [MIT License](LICENSE).
-> [v0.2.0-preview.9](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9)
-> simplifies routing instructions and moves transport-specific launch and
-> receipt procedures into the packaged references. The skill ZIP is paired
-> with the optional macOS arm64 CLI v0.1.7 archive and SHA-256 checksums. [Release notes and downloads](docs/releases/v0.2.0-preview.9.md) ·
+> [Release notes and downloads](docs/releases/v0.2.0-preview.9.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 
@@ -30,7 +30,7 @@ Install for Codex with [Vercel’s Skills CLI](https://github.com/vercel-labs/sk
 npx skills add jaredchu/agents-collab@v0.2.0-preview.9 --skill agents-collab --global --agent codex
 ```
 
-The command installs the tagged preview in your user skills directory
+The command installs the tagged release in your user skills directory
 (`~/.agents/skills`). See the [setup guide](docs/guide.md#1-install-the-package-folder)
 for requirements and options that preserve an existing install.
 
@@ -51,12 +51,13 @@ and validate its structure.
 With your profile and model access set up, give Codex an explicit request.
 
 ```text
-Use $agents-collab to implement this change with independent review.
+Use $agents-collab to get an independent review of docs/proposal.md using my profile's default reviewer selection. Report findings without editing project files.
 ```
 
-For a supported review, Codex selects the writer and reviewers using your
-profile, gives reviewers the frozen change, and reports their findings and any
-remaining limits. See [invocation and review](docs/guide.md#4-invoke-it).
+For the beta, configure one reviewer using the `claude-cli` transport and
+an existing Claude login. Codex freezes the change, sends it to a fresh
+reviewer, and records the findings and terminal receipt. See the
+[tested workflow](docs/guide.md#explicit-review-beta).
 
 Prefer no Node.js? Use the [manual ZIP or checkout instructions](docs/guide.md#manual-installation).
 The workflow currently targets a Codex lead. Other lead assistants require
@@ -70,7 +71,7 @@ The goal is dependable implicit activation for appropriate teamwork. The
 required collaboration routes on ordinary prompts. Explicit invocation matched
 all three expected routes in that small diagnostic, including staying solo for
 routine work. The prompts omitted model names. Use explicit invocation for
-this preview. The [draft activation study](docs/plans/implicit-activation-study.md)
+this beta. The [draft activation study](docs/plans/implicit-activation-study.md)
 describes the proposed next measurement. Method review passed for the earlier
 draft. The proposed 18 runs still require approval and preregistration.
 

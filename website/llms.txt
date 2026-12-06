@@ -1,13 +1,13 @@
 # Agents Collab
 
-> Experimental Codex-led skill for configured model collaboration and independent review. Personal preferences and execution records stay outside shared project files.
+> Agents Collab has a scoped explicit-review beta for Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. Personal preferences and execution records stay outside shared project files.
 
 Project by Jared Chu: https://cv.jaredchu.com/
 Source and MIT license: https://github.com/jaredchu/agents-collab
 
 ## Canonical pages
 - [Home](https://agents-collab.com/): purpose, boundaries and answers.
-- [Guide](https://agents-collab.com/guide/): install, configure and invoke; optional local Rust record backend.
+- [Guide](https://agents-collab.com/guide/): installation and the tested explicit-review beta workflow.
 - [Research](https://agents-collab.com/research/): existing approaches and design rationale.
 - [Experiments](https://agents-collab.com/experiments/): methods, results, qualifications and original source artifacts.
 - [Story](https://agents-collab.com/story/): why personal workflow policy was separated from project knowledge.

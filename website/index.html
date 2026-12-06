@@ -7,7 +7,7 @@
   <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
   <title>Agents Collab — Configurable AI collaboration and independent review</title>
-  <meta name="description" content="Configure AI writers and independent reviewers outside project files. Explore the experimental skill, optional Rust backend, research and measured results.">
+  <meta name="description" content="Request an independent review from Codex CLI on macOS arm64 using a configured Claude CLI reviewer and manual records.">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js" defer></script>
   <link rel="canonical" href="https://agents-collab.com/">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Agents Collab">
   <meta property="og:title" content="Agents Collab — Configurable AI collaboration and independent review">
-  <meta property="og:description" content="Configure AI writers and independent reviewers outside project files. Explore the experimental skill, optional Rust backend, research and measured results.">
+  <meta property="og:description" content="Request an independent review from Codex CLI on macOS arm64 using a configured Claude CLI reviewer and manual records.">
   <meta property="og:url" content="https://agents-collab.com/">
   <meta property="og:image" content="https://agents-collab.com/assets/mark.png">
   <meta property="og:image:width" content="512">
@@ -24,16 +24,16 @@
   <meta property="og:image:alt" content="Agents Collab abstract evergreen and rust mark">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Agents Collab — Configurable AI collaboration and independent review">
-  <meta name="twitter:description" content="Configure AI writers and independent reviewers outside project files. Explore the experimental skill, optional Rust backend, research and measured results.">
+  <meta name="twitter:description" content="Request an independent review from Codex CLI on macOS arm64 using a configured Claude CLI reviewer and manual records.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"Experimental agent skill for configured collaboration and independent reviews, with an optional local Rust record backend.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/#page","url":"https://agents-collab.com/","name":"Agents Collab — Configurable AI collaboration and independent review","description":"Configure AI writers and independent reviewers outside project files. Explore the experimental skill, optional Rust backend, research and measured results.","inLanguage":"en","dateModified":"2026-11-21","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"Agent skill with a scoped explicit-review beta for Codex CLI and Claude CLI on macOS arm64.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/#page","url":"https://agents-collab.com/","name":"Agents Collab — Configurable AI collaboration and independent review","description":"Request an independent review from Codex CLI on macOS arm64 using a configured Claude CLI reviewer and manual records.","inLanguage":"en","dateModified":"2026-12-06","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"}}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="inner">
-      <a class="wordmark" href="./">Agents Collab<span>Lab notebook · experimental</span></a>
+      <a class="wordmark" href="./">Agents Collab<span>Lab notebook</span></a>
       <nav class="site-nav" aria-label="Main">
         <ul>
           <li><a href="./" aria-current="page">Home</a></li>
@@ -48,12 +48,12 @@
 
   <main id="main">
     <article class="page">
-      <h1>Choose who writes and reviews in Codex.</h1>
-      <p class="lede">Agents Collab uses your personal profile to choose a writer and independent reviewers. Collaboration records stay private, outside the project.</p>
+      <h1>Ask Claude to review a change from Codex.</h1>
+      <p class="lede">The scoped beta covers explicitly requested reviews of existing changes in Codex CLI on macOS arm64. Codex sends a frozen change to one configured Claude CLI reviewer and keeps manual records outside the project.</p>
       <p class="next-links cta">
         <a href="guide/#install">Install and configure it</a>
       </p>
-      <p class="page-meta">Experimental preview <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9">v0.2.0-preview.9</a> includes the skill ZIP, checksums, and optional macOS arm64 CLI v0.1.7.</p>
+      <p class="page-meta">Explicit-review beta <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9">v0.2.0-preview.9</a> is available as a GitHub prerelease. <a href="guide/#beta-workflow">See the tested review workflow</a>.</p>
 
       <img class="collab-comic" src="assets/agents-collab-undercover-bug.jpg" width="1774" height="887" loading="lazy"
            alt="Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”">
@@ -103,7 +103,7 @@
       <p>The package contains instructions, configuration and review references, inert templates, profile helpers, an optional CLI adapter and installer, and the MIT <code>LICENSE</code>. A lead assistant session follows the procedure and calls models with its own tools. The optional Rust backend stores frozen source, sealed packets and local task records. <a href="guide/#backend">Backend setup and current platform limits</a>.</p>
       <ul class="limits" aria-label="Limits">
         <li><strong>Host-led.</strong> Manual records remain available. The optional backend adds snapshots and structural gates; it supplies no model dispatcher or deadline supervisor.</li>
-        <li><strong>Codex-led pilot.</strong> Other lead assistants and adapters are not validated.</li>
+        <li><strong>Beta scope.</strong> The qualified path uses explicit invocation, a Codex CLI lead, one Claude CLI reviewer and manual records on macOS arm64.</li>
         <li><strong>Accepted is not attested.</strong> An interface accepting a model or effort request is not runtime proof of it.</li>
         <li><strong>Fresh is not isolated.</strong> A fresh reviewer context is not filesystem isolation.</li>
         <li><strong>Structure is not access.</strong> The validator never checks that a model exists or that you can use it.</li>
@@ -131,7 +131,7 @@
 
   <footer class="site-footer">
     <div class="inner">
-      <p>Agents Collab · experimental · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9">v0.2.0-preview.9</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
+      <p>Agents Collab · Explicit-review beta · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9">v0.2.0-preview.9</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
       <p>A project by <a href="https://cv.jaredchu.com/">Jared Chu</a>.</p>
       <p>The site code adds no analytics or forms. Experiment summaries are sanitized; raw evidence is private.</p>
     </div>

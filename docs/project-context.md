@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Agents Collab is an experimental skill for configured model collaboration and
-independent review. The [public journal](https://agents-collab.com) describes
+Agents Collab is a skill for configured model collaboration and independent
+review. The [public journal](https://agents-collab.com) describes
 the design and experiments. [Source repository](https://github.com/jaredchu/agents-collab) · [Project history](history.md)
 
 The owner-confirmed product target is dependable implicit activation for
@@ -34,6 +34,10 @@ invocation remains the supported fallback.
 ## Current status
 
 ### Current overview
+
+Preview.9 is the scoped explicit-review beta for Codex CLI on macOS arm64 with
+manual records and a configured Claude CLI reviewer. The same GitHub prerelease
+serves the preview.9 package. [Qualification](#preview9-explicit-review-beta-qualification)
 
 The source CLI supports [on-demand](cli.md#refresh-claude-quota-on-demand) and
 [opt-in scheduled](cli.md#schedule-claude-quota-refresh) Claude quota refresh.
@@ -260,6 +264,34 @@ Codex routing checks used explicit invocation.
 
 The candidate pairs the 17-file skill ZIP with the existing CLI 0.1.7
 archive for macOS arm64. Publication is pending.
+
+### Preview.9 explicit-review beta qualification
+
+On 6 December 2026, a clean project-scoped install of preview.9 at `d377020`
+matched all 17 files in the published skill ZIP. The packaged setup wizard
+created a task-local profile with one Claude CLI reviewer. Two fresh Codex CLI
+sessions on macOS arm64 loaded the installed skill through explicit invocation
+and selected manual records using the fixture's separate, absent backend
+selector.
+
+- **Completed review.** Codex froze an existing synthetic proposal and
+  dispatched the configured Claude CLI reviewer with tools disabled. The
+  transport confirmed the exact input echo and retained the successful
+  terminal event. Codex saved the exact result bytes and verified the
+  assignment, packet and artifact identities. The reviewer flagged the
+  planted premature approval step and Codex reported the changes-required
+  verdict without editing the proposal.
+- **Interrupted review.** The fixture interrupted the real Claude process
+  after a matching input echo and before a terminal result. Codex reconciled
+  the original process with the fixture transport and retained the same
+  assignment and deadline. The initial review stayed incomplete, with no
+  verdict, findings, follow-up or replacement dispatch.
+
+The fixture transport invoked the real Claude CLI and controlled the
+interruption. These checks qualify explicit, review-only use with manual
+records on the tested host and transport. The maintainer promoted this scope to beta on the existing
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9).
+The [live guide](https://agents-collab.com/guide/#beta-workflow) reflects that scope.
 
 ## Evidence and limits
 
