@@ -997,5 +997,105 @@ from all three files and identified the mapper-to-consumer routing mismatch.
 Antigravity emitted a checkpoint during turn 16. The final local generation
 contained exact copies of turns 17 and 18 only. The installed CLI rejected
 the original evidence stream for an unexpected step, and the review count
-remained zero. For this fixture, the largest verified import is 2,200,000
-bytes and the smallest observed import failure is 2,250,000 bytes.
+remained zero. This rerun narrowed the observed range between a pass
+and an import failure to 2,200,000–2,250,000 source bytes.
+
+#### 2,225,000-byte Neon midpoint review on preview.8
+
+On 6 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 with 2,225,000 UTF-8 source bytes.
+Launch automatically selected 16 source turns and one final review turn.
+The largest rendered turn was 140,470 bytes. All 17 turns succeeded. Neon
+returned the expected values from all three files and identified the
+mapper-to-consumer routing mismatch.
+
+Antigravity emitted a checkpoint during source turn 16. The final local
+generation contained an exact copy of turn 17 only. The installed CLI
+rejected the original evidence stream for an unexpected step, and zero
+reviews imported. This run narrowed the observed range between a pass and
+an import failure to 2,200,000–2,225,000 source bytes.
+
+#### 2,212,500-byte Neon midpoint review on preview.8
+
+On 6 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 with 2,212,500 UTF-8 source bytes.
+Launch automatically selected 16 source turns and one final review turn.
+The largest rendered turn was 140,470 bytes. Neon returned the expected
+values from all three files and identified the mapper-to-consumer routing
+mismatch. The final local generation preserved all 17 turns byte-for-byte.
+The CLI verified the original evidence and imported one final review.
+This run narrowed the observed range between a pass and an import failure
+to 2,212,500–2,225,000 source bytes.
+
+#### 2,218,750-byte Neon midpoint review on preview.8
+
+On 6 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 with 2,218,750 UTF-8 source bytes.
+Launch automatically selected 16 source turns and one final review turn.
+The largest rendered turn was 140,470 bytes. Neon returned the expected
+values from all three files and identified the mapper-to-consumer routing
+mismatch. The final local generation preserved all 17 turns byte-for-byte.
+The CLI verified the original evidence and imported one final review.
+This run narrowed the observed range between a pass and an import failure
+to 2,218,750–2,225,000 source bytes.
+
+#### 2,221,875-byte Neon midpoint review on preview.8
+
+On 6 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 with 2,221,875 UTF-8 source bytes.
+Launch automatically selected 16 source turns and one final review turn.
+The largest rendered turn was 140,470 bytes. Neon returned the expected
+values from all three files and identified the mapper-to-consumer routing
+mismatch.
+
+Antigravity emitted a checkpoint during source turn 16. The final local
+generation retained only turn 17 byte-for-byte. The installed CLI rejected
+the original evidence stream for an unexpected step, and zero reviews
+imported. This run narrowed the observed range between a pass and an
+import failure to 2,218,750–2,221,875 source bytes.
+
+#### 2,220,312-byte Neon midpoint review on preview.8
+
+On 6 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 with 2,220,312 UTF-8 source bytes.
+Launch automatically selected 16 source turns and one final review turn.
+The largest rendered turn was 140,470 bytes. Neon returned the expected
+values from all three files and identified the mapper-to-consumer routing
+mismatch.
+
+Antigravity emitted a checkpoint during source turn 16. The final local
+generation retained only turn 17 byte-for-byte. The installed CLI rejected
+the original evidence stream for an unexpected step, and zero reviews
+imported. This run narrowed the observed range between a pass and an
+import failure to 2,218,750–2,220,312 source bytes.
+
+#### 2,219,531-byte Neon midpoint review on preview.8
+
+On 6 December 2026, a fresh Gemini 4 Neon session on `agy` 1.5.25 used the
+published preview.8 skill and CLI v0.1.7 with 2,219,531 UTF-8 source bytes.
+Launch automatically selected 16 source turns and one final review turn.
+The largest rendered turn was 140,470 bytes. Neon returned the expected
+values from all three files and identified the mapper-to-consumer routing
+mismatch.
+
+Antigravity emitted a checkpoint during source turn 16. The final local
+generation retained only turn 17 byte-for-byte. The installed CLI rejected
+the original evidence stream for an unexpected step, and zero reviews
+imported.
+
+#### Observed Neon import boundary on preview.8
+
+For the synthetic three-file routing fixture on Gemini 4 Neon with
+`agy` 1.5.25 and Agents Collab preview.8, 2,218,750 UTF-8 source bytes was
+the largest tested size that imported one verified review. At 2,219,531
+bytes, the smallest tested import failure, Neon returned the expected
+values from all three files and identified the routing defect. The
+Antigravity checkpoint on turn 16 and the missing earlier turns in the
+final saved generation prevented the CLI from verifying the import.
+
+Both runs selected automatic chunking and used 16 source turns plus a
+final review turn. The largest rendered turn was 140,470 bytes in each
+run. The 170,000-byte limit applies per turn. The observed endpoints are
+781 source bytes apart. Input tokenization, session context, and runtime
+changes can shift where a checkpoint occurs, so the total byte count
+for a verified import remains specific to the tested fixture and setup.

@@ -118,18 +118,25 @@ Launch preflight now selects Antigravity chunking automatically when the
 complete rendered review exceeds 170,000 UTF-8 bytes. The launch receipt
 binds the mode to the assignment and the per-turn cap remains 170,000 bytes.
 Live Neon runs verified automatic selection and the final evidence gate on
-five fixture sizes from 400,000 through 2,200,000 UTF-8 source bytes. The
-four larger runs used the published preview.8 skill and CLI v0.1.7.
+seven fixture sizes from 400,000 through 2,218,750 UTF-8 source bytes. The
+six larger runs used the published preview.8 skill and CLI v0.1.7.
 [Automatic selection verification](verification-history.md#automatic-chunk-selection-at-launch) ·
 [800,000-byte follow-up](verification-history.md#800000-byte-neon-review-on-preview8) ·
 [1,600,000-byte follow-up](verification-history.md#1600000-byte-neon-review-on-preview8) ·
 [2,000,000-byte midpoint](verification-history.md#2000000-byte-neon-midpoint-review-on-preview8) ·
-[2,200,000-byte midpoint](verification-history.md#2200000-byte-neon-midpoint-review-on-preview8)
+[2,200,000-byte midpoint](verification-history.md#2200000-byte-neon-midpoint-review-on-preview8) ·
+[2,212,500-byte midpoint](verification-history.md#2212500-byte-neon-midpoint-review-on-preview8) ·
+[2,218,750-byte midpoint](verification-history.md#2218750-byte-neon-midpoint-review-on-preview8)
 
-Neon runs at 2,250,000, 2,300,000, 2,400,000, and 3,200,000 source bytes
-selected chunking and found the routing defect. Checkpoint steps and
-missing exact copies of early turns in the final local generation blocked
-verified import.
+Eight larger Neon runs from 2,219,531 through 3,200,000 source bytes selected
+chunking and found the routing defect. Checkpoint steps and missing exact
+copies of early turns in the final local generation blocked verified import.
+The observed import boundary is specific to the tested fixture and runtime.
+[Observed Neon import boundary](verification-history.md#observed-neon-import-boundary-on-preview8) ·
+[2,219,531-byte midpoint](verification-history.md#2219531-byte-neon-midpoint-review-on-preview8) ·
+[2,220,312-byte midpoint](verification-history.md#2220312-byte-neon-midpoint-review-on-preview8) ·
+[2,221,875-byte midpoint](verification-history.md#2221875-byte-neon-midpoint-review-on-preview8) ·
+[2,225,000-byte midpoint](verification-history.md#2225000-byte-neon-midpoint-review-on-preview8) ·
 [2,250,000-byte rerun](verification-history.md#2250000-byte-neon-rerun-on-preview8) ·
 [2,300,000-byte midpoint](verification-history.md#2300000-byte-neon-midpoint-review-on-preview8) ·
 [2,400,000-byte midpoint](verification-history.md#2400000-byte-neon-midpoint-review-on-preview8) ·
