@@ -12,11 +12,11 @@ Installation needs Node.js 22.20+ (including `npx`) and Git. The profile setup
 wizard and validator also require Python 3.9+. Install with:
 
 ```sh
-npx skills add jaredchu/agents-collab --skill agents-collab --global --agent codex
+npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex
 ```
 
 This uses [Vercel’s Skills CLI](https://github.com/vercel-labs/skills) to install
-only `agents-collab` to `~/.agents/skills/agents-collab`, available across your
+the tagged preview to `~/.agents/skills/agents-collab`, available across your
 projects. Running it again can replace existing skill files; use the guarded
 manual copy below if you want to preserve them. The command does not create or overwrite
 `~/.config/agents-collab/profile.json` or configure model access.
@@ -29,7 +29,7 @@ unvalidated, even when a skill installer can place files in their directories.
 
 The manual workflow needs no executable backend. To enable local snapshots,
 sealed packets and structural lifecycle records, use the separately packaged
-[Rust backend and installer](cli.md#optional-backend-installation). Its setting
+[v0.1.7 Rust backend and installer](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.8/docs/cli.md#optional-backend-installation). Its setting
 is `~/.config/agents-collab/backend.json`; installation and enablement preserve
 the collaboration profile. This does not add automatic model dispatch or make
 unprompted skill selection reliable.
@@ -53,11 +53,12 @@ describes locations and selection; check it for your version.
 
 Choose **one** package source, then run the shared copy block in the same shell.
 
-### From the website ZIP
+### From the release ZIP
 
-Save the ZIP from the project website,
-https://agents-collab.com/downloads/agents-collab-skill.zip. From the folder
-where you saved it, extract into a fresh system temporary directory:
+Save the [v0.2.0-preview.8 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.8/agents-collab-skill.zip)
+and compare its SHA-256 hash with the ZIP entry in the release's
+[SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.8/SHA256SUMS).
+From the folder where you saved it, extract into a fresh temporary directory:
 
 ```sh
 collab_unpack="$(mktemp -d)"
@@ -67,12 +68,12 @@ collab_source="$collab_unpack/agents-collab"
 
 The ZIP contains the curated package under `agents-collab/`, including
 workflow files, configuration, optional backend and commit attribution helpers,
-and the MIT `LICENSE`. Compare the ZIP's SHA-256 hash with its entry in
-https://agents-collab.com/downloads/SHA256SUMS.
+and the MIT `LICENSE`.
 
 ### From a repository checkout
 
-From the checkout root, select the package directory instead:
+From the root of a checkout at the `v0.2.0-preview.8` tag, select the package
+directory instead:
 
 ```sh
 collab_source="skills/agents-collab"
@@ -132,8 +133,8 @@ Adjust the path if you installed the skill elsewhere. The wizard:
   lowercase levels for each delegate. The wizard checks the profile structure.
   Model and interface support are checked before dispatch;
 - with reviewers, asks whether consequential work requests one reviewer from the
-  pool by default; with several, it also adds a named recipe listing all of them.
-  A recipe runs only when you name it (or a policy calls for it);
+  pool by default. With several reviewers, it offers `all-reviewers` as the
+  name for a recipe that lists them all;
 - asks for a profile label and a private records root (default
   `~/.local/state/agents-collab`).
 
@@ -245,9 +246,6 @@ Notes on the fields that cause the most confusion:
   `interface-default` keeps the delegate interface's setting, and `auto` picks
   Medium or High by scope. You can also name a supported lowercase level.
   [Profile reasoning rules](../skills/agents-collab/references/configuration.md#lead-effort-inheritance)
-- To add an explicitly requested pair of reviewers, add a second reviewer agent
-  and a recipe such as `"recipes": {"pair": ["reviewer", "reviewer2"]}`. A recipe
-  is used when you name it or an applicable policy calls for it.
 - `bounds.enforcement: "advisory"` labels time targets as advisory. `"required"`
   means each assignment needs a real supervisor, such as a subprocess timeout;
   a prompt is not enforcement.
@@ -259,6 +257,18 @@ The full contract is in
 [`references/configuration.md`](../skills/agents-collab/references/configuration.md).
 Use the [model reference](model-reference.md) to compare published capabilities
 and decide which eligible models to evaluate for each role.
+
+### Use a named review recipe
+
+For manual setup, configure the reviewer agents first, then list their names
+under an alias in `review.recipes`, for example
+`{"all-reviewers": ["reviewer1", "reviewer2"]}`. A recipe is used when you
+name it or when an applicable policy calls for it. Use the alias saved in your
+profile. If you kept or created `all-reviewers`, ask:
+
+```text
+Use $agents-collab with my "all-reviewers" recipe to review docs/proposal.md. Report findings without editing project files.
+```
 
 ### Add an Antigravity reviewer
 
@@ -383,14 +393,19 @@ where records resolve. Diagnostics name fields without echoing their values.
 
 ## 4. Invoke it
 
-Explicit invocation is the reliable path:
+Invoke the skill by name for this preview. In the
+[public routing diagnostic](../evals/automatic-routing/2026-11-09/report.md#separate-explicit-skill-diagnostic),
+explicit invocation matched the configured route in all three cases. The
+prompts named no models.
+
+For the review-only example, configure at least one reviewer in your profile.
 
 ```text
-Use $agents-collab to implement the export change, with independent review before I merge.
+Use $agents-collab to get an independent review of docs/proposal.md using my profile's default reviewer selection. Report findings without editing project files.
 ```
 
 ```text
-Use $agents-collab with the "pair" recipe to review docs/proposal.md. Do not edit it.
+Use $agents-collab to implement the export change, with independent review before I merge.
 ```
 
 ```text

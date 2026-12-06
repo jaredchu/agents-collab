@@ -74,16 +74,16 @@
       <p>Installation needs Node.js 22.20+ (including <code>npx</code>) and Git. The profile setup wizard and validator also require Python 3.9+. Install for Codex in one command:</p>
       <div class="code-block">
         <p class="code-label">shell · install for Codex</p>
-        <pre><code id="install-command">npx skills add jaredchu/agents-collab --skill agents-collab --global --agent codex</code></pre>
+        <pre><code id="install-command">npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex</code></pre>
       </div>
-      <p>This uses <a href="https://github.com/vercel-labs/skills">Vercel’s Skills CLI</a>. The <code>--global</code> flag installs to <code>~/.agents/skills/agents-collab</code>, outside your projects. Running it again can replace existing skill files; the guarded manual copy below preserves them. Your profile at <code>~/.config/agents-collab/profile.json</code> is separate and is not created or overwritten by this command.</p>
+      <p><a href="https://github.com/vercel-labs/skills">Vercel’s Skills CLI</a> installs the tagged preview. The <code>--global</code> flag installs to <code>~/.agents/skills/agents-collab</code>, outside your projects. Running it again can replace existing skill files; the guarded manual copy below preserves them. Your profile at <code>~/.config/agents-collab/profile.json</code> is separate and is not created or overwritten by this command.</p>
       <p>Continue with <a href="#profile">profile setup</a>; skip the manual copy blocks below. Installing the skill does not configure model access or enable automatic routing. Other lead assistants remain unvalidated.</p>
       <h3 id="manual">Manual installation without Node.js</h3>
       <p>These ZIP and checkout routes need Python 3.9+.</p>
       <p>Install only the skill package: workflow files, configuration helpers, the optional CLI adapter and installer, and its MIT <code>LICENSE</code>. Keep <code>LICENSE</code> with the folder when you copy or share it. A repository checkout keeps it in <code>skills/agents-collab/</code>; the website ZIP extracts to <code>agents-collab/</code>. The website, tests and notes are not part of the skill.</p>
       <p>Codex’s documented user skills location is described in OpenAI’s <a href="https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills">Build skills documentation</a>. Check it for your version. Choose <strong>one</strong> source below, then run the shared install block in the same shell.</p>
-      <h3 id="download">From the website ZIP</h3>
-      <p>Save <a href="../downloads/agents-collab-skill.zip">agents-collab-skill.zip</a>, then run this from the folder containing it. It extracts into a fresh system temporary directory. The archive is reproducible; compare its SHA-256 hash with the ZIP entry in <a href="../downloads/SHA256SUMS">SHA256SUMS</a>. The ZIP includes the MIT <code>LICENSE</code> notice.</p>
+      <h3 id="download">From the release ZIP</h3>
+      <p>Save the <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.8/agents-collab-skill.zip">v0.2.0-preview.8 skill ZIP</a> and compare its SHA-256 hash with the ZIP entry in the release’s <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.8/SHA256SUMS">SHA256SUMS</a>. Run the command below from the folder containing the ZIP to extract it into a fresh temporary directory. The ZIP includes the MIT <code>LICENSE</code> notice.</p>
       <div class="code-block">
         <p class="code-label">shell · choose the ZIP source</p>
         <pre><code id="install-zip-source">collab_unpack="$(mktemp -d)"
@@ -91,7 +91,7 @@ python3 -m zipfile -e agents-collab-skill.zip "$collab_unpack"
 collab_source="$collab_unpack/agents-collab"</code></pre>
       </div>
       <h3>From a repository checkout</h3>
-      <p>If you have a checkout instead, run this from its root. Use this source block <strong>instead of</strong> the ZIP block:</p>
+      <p>If you have a checkout at the <code>v0.2.0-preview.8</code> tag, run this from its root. Use this source block <strong>instead of</strong> the ZIP block:</p>
       <div class="code-block">
         <p class="code-label">shell · choose the checkout source</p>
         <pre><code id="install-checkout-source">collab_source="skills/agents-collab"</code></pre>
@@ -126,7 +126,7 @@ fi</code></pre>
         <li>Choose the current lead or a delegated writer for substantial work; a delegate needs an exact model ID and a transport, <code>codex-native</code> or <code>claude-cli</code>.</li>
         <li>Add zero or more independent reviewers with the same details.</li>
         <li>Pick <code>inherit</code>, a common named level or a custom lowercase level per delegate. Levels are <strong>requests</strong>; the wizard cannot check that a model or interface supports them.</li>
-        <li>With reviewers, consequential work can request one reviewer from the pool by default. With several, a named recipe lists them all; it runs only when you name it.</li>
+        <li>With reviewers, consequential work can request one reviewer from the pool by default. With several reviewers, the wizard offers <code>all-reviewers</code> as the name for a recipe that lists them all.</li>
         <li>Choose a profile label and a private records root (default <code>~/.local/state/agents-collab</code>).</li>
       </ul>
       <p>It uses advisory example time targets, <code>supported-control</code> and <code>existing-authorized-access</code>; edit the file to change them. It validates the result, previews it with the target path and writes only after you confirm, with mode 0600. It asks for no credentials and calls no model or service. <code>--dry-run</code> previews without writing, <code>--output PATH</code> writes elsewhere and <code>--replace</code> allows replacing an existing profile after confirmation. Without it an existing profile is kept; a symlink or nonregular target is never followed or replaced. A generated profile is structurally valid, not proof of model access, supported effort, permissions or records isolation.</p>
@@ -176,11 +176,18 @@ fi</code></pre>
           <tbody>
             <tr><td><code>"model": "current"</code> + <code>"host"</code></td><td>The lead session you are already in. The skill cannot switch the lead’s model or reasoning.</td></tr>
             <tr><td><code>reasoning</code></td><td>For delegates, <code>inherit</code> copies the lead’s captured effort, <code>interface-default</code> keeps the delegate interface’s own setting, and <code>auto</code> picks Medium or High by scope. You can also set a supported lowercase level.</td></tr>
-            <tr><td><code>review.recipes</code></td><td>Named reviewer lists, such as <code>{"pair": ["reviewer", "reviewer2"]}</code>, used when you name them or a policy applies.</td></tr>
+            <tr><td><code>review.recipes</code></td><td>Named reviewer lists, such as <code>{"all-reviewers": ["reviewer1", "reviewer2"]}</code>, used when you name them or a policy applies.</td></tr>
             <tr><td><code>bounds.enforcement</code></td><td><code>advisory</code> labels targets; <code>required</code> needs a real supervisor such as a subprocess timeout.</td></tr>
             <tr><td><code>records_root</code></td><td>Private and outside projects. The lead must confirm the final task directory does not overlap the project; the validator can’t.</td></tr>
           </tbody>
         </table>
+      </div>
+
+      <h3 id="review-recipes">Use a named review recipe</h3>
+      <p>Use the alias saved in your profile. If you kept the wizard’s <code>all-reviewers</code> name or created that alias by hand, you can request it like this:</p>
+      <div class="code-block">
+        <p class="code-label">prompt · named recipe, review only</p>
+        <pre><code>Use $agents-collab with my "all-reviewers" recipe to review docs/proposal.md. Report findings without editing project files.</code></pre>
       </div>
 
       <h2 id="validate"><span class="num">Step 3</span>Validate the structure</h2>
@@ -203,15 +210,15 @@ fi</code></pre>
       <p>The setup wizard runs these checks before saving; rerun the validator after any hand edit. A pass is <strong>structural only</strong>. The validator never checks that a model exists, that you can access it, that a reasoning level is supported, permissions, or where records resolve. Diagnostics name fields without echoing values.</p>
 
       <h2 id="invoke"><span class="num">Step 4</span>Invoke it</h2>
-      <p>A <a href="../experiments/#automatic-routing">three-case public diagnostic</a> followed the configured routes after explicit invocation without model names. Ordinary prompts missed both required collaboration routes. Use the skill name explicitly; installing it does not establish dependable implicit activation.</p>
-      <p>Explicit invocation is the reliable path:</p>
+      <p>Invoke the skill by name for this preview. In the <a href="../experiments/#automatic-routing">public routing diagnostic</a>, explicit invocation matched the configured route in all three cases. The prompts named no models.</p>
+      <p>For the review-only example, configure at least one reviewer in your profile.</p>
+      <div class="code-block">
+        <p class="code-label">prompt · review only</p>
+        <pre><code>Use $agents-collab to get an independent review of docs/proposal.md using my profile's default reviewer selection. Report findings without editing project files.</code></pre>
+      </div>
       <div class="code-block">
         <p class="code-label">prompt · implementation with review</p>
         <pre><code>Use $agents-collab to implement the export change, with independent review before I merge.</code></pre>
-      </div>
-      <div class="code-block">
-        <p class="code-label">prompt · named recipe, review only</p>
-        <pre><code>Use $agents-collab with the "pair" recipe to review docs/proposal.md. Do not edit it.</code></pre>
       </div>
       <p>Automatic selection depends on the skill’s description and on how your host picks skills. It is not an always-on hook, and the trials did not establish reliable unprompted routing. Small solo work normally stays with the lead and creates no records.</p>
 
@@ -220,7 +227,7 @@ fi</code></pre>
 
       <h2 id="backend">Optional local Rust backend</h2>
       <p>The manual workflow needs no executable backend. A separately packaged Rust CLI adds immutable source and packet records, local lifecycle gates and review imports. The host dispatches the models. Download CLI v0.1.7 and checksums from <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.8">v0.2.0-preview.8</a>. The CLI package supports macOS arm64 and local APFS storage. See the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.8/docs/cli.md#subscription-status">subscription status and dashboard guide</a> for setup.</p>
-      <p>Install and explicitly enable a trusted archive using the <a href="https://github.com/jaredchu/agents-collab/blob/main/docs/cli.md#optional-backend-installation">source repository’s backend instructions</a>. Its separate setting is <code>~/.config/agents-collab/backend.json</code>; your collaboration profile is not rewritten. Check your selected backend with:</p>
+      <p>Install and explicitly enable a trusted archive using the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.8/docs/cli.md#optional-backend-installation">tagged backend instructions</a>. Its separate setting is <code>~/.config/agents-collab/backend.json</code>; your collaboration profile is not rewritten. Check your selected backend with:</p>
       <pre><code>python3 ~/.agents/skills/agents-collab/scripts/backend.py status</code></pre>
       <p>Missing backend settings select manual records. Once enabled, the skill uses the CLI for collaboration records when the skill is loaded. Enablement does not guarantee automatic skill activation, truthful review evidence or fewer tokens.</p>
       <p>For routine tasks that explicitly require independent review, the host can use <code>route --review-required</code>. The CLI requires a passing independent review of the frozen final artifact before it completes the task. See the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.8/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks">opt-in review procedure</a>.</p>
