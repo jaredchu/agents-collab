@@ -48,20 +48,12 @@
 
   <main id="main">
     <article class="page">
-      <p class="kicker">Notebook · November 2026 · Jared Chu</p>
-      <h1>Personal collaboration habits don’t belong in project files.</h1>
-      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-11-21">21 November 2026</time></p>
-      <p class="lede">Agents Collab is an experimental agent skill for choosing a writer and independent reviewers from a personal profile, and for keeping execution records private. This site is the notebook of how it came about: an earlier setup that drifted, research showing the “agent team” idea already existed, two small trials that missed their targets, a public routing gate, a recovered quality pilot, and a cleanup that showed why the boundary matters.</p>
-
-      <div class="note" role="note">
-        <span class="label">Release status</span>
-        <p>The experimental Codex-led skill is available in <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.8">v0.2.0-preview.8</a> under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. The prerelease includes the skill ZIP, optional CLI v0.1.7 for macOS arm64, and checksums. It automatically splits oversized Antigravity reviews and limits each turn to 170,000 UTF-8 bytes. Dependable automatic activation remains unverified.</p>
-      </div>
-
+      <h1>Choose who writes and reviews in Codex.</h1>
+      <p class="lede">Agents Collab uses your personal profile to choose a writer and independent reviewers. Collaboration records stay private, outside the project.</p>
       <p class="next-links cta">
-        <a href="guide/">Install and configure it</a>
-        <a href="research/">Read the research notes</a>
+        <a href="guide/#install">Install and configure it</a>
       </p>
+      <p class="page-meta">Experimental preview <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.8">v0.2.0-preview.8</a> includes the skill ZIP, checksums, and optional macOS arm64 CLI v0.1.7.</p>
 
       <img class="collab-comic" src="assets/agents-collab-undercover-bug.jpg" width="1774" height="887" loading="lazy"
            alt="Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”">
@@ -69,15 +61,9 @@
       <h2 id="install">Install for Codex</h2>
       <div class="code-block">
         <p class="code-label">shell · install for Codex</p>
-        <pre><code id="install-command">npx skills add jaredchu/agents-collab --skill agents-collab --global --agent codex</code></pre>
+        <pre><code id="install-command">npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex</code></pre>
       </div>
-      <p>Installation needs Node.js 22.20+ and Git; profile setup and validation also need Python 3.9+. Running it again can replace existing skill files; the manual route preserves them. The skill installs in your user directory; your personal profile stays separate. <a href="guide/#manual">Manual installation without Node.js</a> is also available.</p>
-      <p>Then create your profile interactively. The wizard asks for your writer, reviewers and reasoning requests, previews the result and writes only after you confirm. It keeps an existing profile, asks for no credentials and calls no model:</p>
-      <div class="code-block">
-        <p class="code-label">shell · create your profile</p>
-        <pre><code id="setup-command">python3 ~/.agents/skills/agents-collab/scripts/setup_profile.py</code></pre>
-      </div>
-      <p>It cannot check that a model or reasoning level is available to you. Prefer editing JSON? <a href="guide/#profile">Copy a template by hand</a>. Then invoke <code>$agents-collab</code>.</p>
+      <p>See the <a href="guide/#install">installation guide</a> for requirements, the release ZIP, and profile setup. Running the command again can replace an existing skill install.</p>
 
       <h2 id="boundary"><span class="num">The idea in one picture</span>Two kinds of knowledge</h2>
       <p>A project needs to know what was decided and why. It does not need to know which model one person prefers to write with, at which reasoning level, or where that person keeps review receipts.</p>
@@ -124,21 +110,13 @@
       </ul>
 
       <h2 id="findings"><span class="num">So far</span>What the trials showed</h2>
-      <p class="stamp">Coordination threshold: not met, twice</p>
-      <p>A <a href="experiments/#quality-pilot">completed six-task quality pilot</a> found a regression corrected by independent reviews and missed by self-check. No added quality advantage over matched manual coordination was established for the skill. The review-versus-self-check result is sensitive to existing test failures and the small number of initially material drafts.</p>
-      <p>The <a href="experiments/#automatic-routing">public routing gate</a> matched 1/3 expected routes on ordinary prompts. Explicit skill invocation matched all three in a separate diagnostic, without naming models. The planned 36-run comparison stopped; reliable implicit activation remains unestablished.</p>
-      <p>Two earlier five-task pilots compared an existing workflow with and without the skill. Neither met the 20% coordinator-improvement rule fixed locally before each trial. Some writer-time and quality figures moved, in different directions and with confounds. The defensible conclusion is narrow: separating personal settings from project files is workable. It is not a productivity result.</p>
-      <p><a href="experiments/">Read the experiment notes and their limits</a>.</p>
+      <p>Explicit invocation matched the configured route in all three <a href="experiments/#automatic-routing">routing diagnostic cases</a>. The <a href="experiments/#quality-pilot">six-task quality pilot</a> left any added quality advantage over matched manual coordination unproven.</p>
 
       <h2 id="answers">Questions about Agents Collab</h2>
-      <h3>What is Agents Collab?</h3>
-      <p>An experimental skill for a Codex-led workflow. It reads your private model preferences to coordinate writing and independent review, while shared project files retain decisions, verified behavior and relevant risks. <a href="guide/">Read the setup guide</a>.</p>
       <h3>Does installing it enable automatic collaboration?</h3>
-      <p>No. Installation makes the skill available; it does not configure access or guarantee that the host will load it. Explicitly invoke <code>$agents-collab</code> for a task. Routine solo work normally stays with the lead. <a href="experiments/#automatic-routing">See the routing measurements</a>.</p>
+      <p>Automatic activation remains unverified. <a href="guide/#invoke">Invoke <code>$agents-collab</code> explicitly</a> for a task. Model access is separate, and routine solo work normally stays with the lead.</p>
       <h3>Does the Rust CLI connect the models directly?</h3>
       <p>No. It stores artifacts, packets, assignments and review records. The host still passes context and calls the models. The current packaged backend supports macOS arm64 and local APFS; manual coordination remains available.</p>
-      <h3>Has a quality or efficiency advantage been proven?</h3>
-      <p>The small trials do not establish a general advantage. Independent reviews corrected a reproduced regression missed by self-check, but the skill showed no added quality advantage over matched manual coordination. The CLI pilot demonstrated no added usefulness under its frozen rule. <a href="experiments/">Read the methods, results and qualifications</a>.</p>
 
       <h2 id="entries"><span class="num">Notebook</span>Entries</h2>
       <ul class="entries">
@@ -146,7 +124,7 @@
         <li><span class="meta">Mid-October → November 2026</span><a href="story/">Story: from copied model rules to a profile</a><p>The earlier per-project setup, the drift it caused, and the cleanup afterwards.</p></li>
         <li><span class="meta">7 November 2026</span><a href="research/">Research: the team that already existed</a><p>Why a fixed architect/builder/reviewer team was dropped for a narrower problem.</p></li>
         <li><span class="meta">9 November 2026</span><a href="experiments/">Experiments: recovered quality pilot, routing gate and earlier trials</a><p>Frozen public inputs, completed grading, primary counts and sensitivity, and earlier negative results.</p></li>
-        <li><span class="meta">Reference</span><a href="guide/">Guide: install, configure, invoke</a><p>Copy commands that do not overwrite anything, the profile setup wizard, a template and the validator.</p></li>
+        <li><span class="meta">Reference</span><a href="guide/">Guide: install, configure, invoke</a><p>Pinned install commands, a guarded manual copy, profile setup, and validation.</p></li>
       </ul>
     </article>
   </main>

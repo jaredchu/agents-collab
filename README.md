@@ -28,14 +28,12 @@ Browse the [Agents Collab skill on skills.sh](https://www.skills.sh/jaredchu/age
 Install for Codex with [Vercel’s Skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
-npx skills add jaredchu/agents-collab --skill agents-collab --global --agent codex
+npx skills add jaredchu/agents-collab@v0.2.0-preview.8 --skill agents-collab --global --agent codex
 ```
 
-Installation requires Node.js 22.20+ (with `npx`) and Git; profile setup and
-validation also need Python 3.9+. Running the command again can replace existing skill
-files; use the manual route to preserve them.
-`--global` installs to your user skills directory (`~/.agents/skills`), outside
-project repositories. It does not create or overwrite your collaboration profile.
+The command installs the tagged preview in your user skills directory
+(`~/.agents/skills`). See the [setup guide](docs/guide.md#1-install-the-package-folder)
+for requirements and options that preserve an existing install.
 
 After installing or updating the skill, create your profile with the wizard, which asks for your writer,
 reviewers and reasoning requests, previews the result and writes only after you
