@@ -116,20 +116,7 @@ jobs:
           set -euo pipefail
           ua='agents-collab-website-deploy/1.0 (+https://github.com/jaredchu/agents-collab)'
           body=$RUNNER_TEMP/agents-collab-live-body
-          matches_live() {
-            local file=$1
-            if cmp -s "$body" "$file"; then
-              return 0
-            fi
-            case "$file" in
-              dist/index.html|dist/guide/index.html)
-                # Cloudflare consumes the opt-out comments while preserving the command.
-                sed -E 's|(<code id="install-command">)<!--email_off-->(npx skills add [^<]*)<!--/email_off-->(</code>)|\1\2\3|' "$file" \
-                  | cmp -s "$body" -
-                ;;
-              *) return 1 ;;
-            esac
-          }
+          source scripts/compare_website_response.sh
           for required in dist/index.html dist/404.html dist/downloads/agents-collab-skill.zip dist/downloads/SHA256SUMS; do
             [ -f "$required" ] || { echo "::error::Missing checked build file $required"; exit 1; }
           done
@@ -152,7 +139,7 @@ jobs:
               if ! code=$(curl --silent --show-error --proto '=https' --max-time 20 \
                   --user-agent "$ua" --header 'Cache-Control: no-cache' \
                   --output "$body" --write-out '%{http_code}' "$url") \
-                  || [ "$code" != "$expected" ] || ! matches_live "$file"; then
+                  || [ "$code" != "$expected" ] || ! matches_live "$file" "$body"; then
                 failed+=("$url")
               fi
             done
