@@ -11,8 +11,8 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.10 downloads](releases/v0.2.0-preview.10.md#downloads)
-include CLI v0.1.7 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
+[v0.2.0-preview.11 downloads](releases/v0.2.0-preview.11.md#downloads)
+include CLI v0.1.8 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
 Automatic Antigravity chunking requires the updated skill and a CLI with
@@ -23,7 +23,7 @@ Antigravity and Cursor review with CLI records also work with compatible
 v0.1.2 builds. The read-only `backend capabilities --json` probe must list
 every configured external reviewer transport. The
 [single-turn Antigravity stream check](#check-a-single-turn-antigravity-stream)
-is in the current source only.
+is available in CLI v0.1.8.
 
 To package your own native release executable, use a selected private
 output directory:
@@ -812,7 +812,7 @@ input remains in the append-only operation evidence.
 
 ### Check a single-turn Antigravity stream
 
-The current source build adds `review agy-single-turn`, an offline check that a
+CLI v0.1.8 adds `review agy-single-turn`, an offline check that a
 host runs after an ordinary one-turn `agy` process has exited. Released CLI
 v0.1.7 and earlier lack it. A build that has it lists
 `"agy_single_turn_check": true` in `backend capabilities --json`. It is not a
@@ -830,8 +830,8 @@ expects. Unknown fields are rejected.
 
 The command uses the stream checks from `review import-chunked` for the
 nested Antigravity CLI 1.5.24 and 1.5.25 format. A live one-turn check passed
-on 1.5.25. The command requires exit code 0 and an initialization event with strict permission mode, a matching
-model and a CLI conversation UUID. The initialization may report the base model
+on 1.5.25. The command requires exit code 0 and an initialization event with
+strict permission mode, a matching model, and a CLI conversation UUID. The initialization may report the base model
 or the effort-qualified slug. Every event must use the same conversation. A
 `user_input` step must precede one `SUCCESS` result with `num_turns: 1` and a
 response that is not blank. No event may follow that result. A wrong model or mode,
