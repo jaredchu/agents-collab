@@ -2129,6 +2129,19 @@ pub fn run(req: Request) -> Result<Value> {
     } else {
         parse(&raw)?
     };
+    if req.command == "review agy-single-turn" {
+        // Offline and record-free: validates a finished host-captured stream.
+        ensure!(
+            req.input.is_some()
+                && req.record.is_none()
+                && req.profile.is_none()
+                && req.key.is_none()
+                && req.expect.is_none()
+                && req.actor.is_none(),
+            "review agy-single-turn accepts only --input FILE and --json"
+        );
+        return agy_review::single_turn(&input);
+    }
     if req.command == "task create" {
         let actor = req.actor.as_deref().context("--actor required")?;
         nonempty(actor, "actor")?;

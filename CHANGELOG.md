@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add the CLI v0.1.8 candidate command `review agy-single-turn` for
+  validating a completed Antigravity event stream and recovering its exact
+  terminal response. The ordinary import still checks position witnesses.
+  [Command contract](docs/cli.md#check-a-single-turn-antigravity-stream)
+
 ## v0.2.0-preview.10
 
 - Pass user-supplied normalized absolute paths directly to the backend

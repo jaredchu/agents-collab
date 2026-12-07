@@ -277,7 +277,8 @@ fn main() {
             "{}",
             serde_json::json!({"schema_version":1,"ok":true,"data":{
                 "capabilities":1,"version":env!("CARGO_PKG_VERSION"),
-                "transports":TRANSPORTS,"writer_recipes":true,"agy_chunk_import":true,"agy_auto_chunks":true,"writes":false}})
+                "transports":TRANSPORTS,"writer_recipes":true,"agy_chunk_import":true,"agy_auto_chunks":true,
+                "agy_single_turn_check":true,"writes":false}})
         );
         return;
     }

@@ -268,62 +268,100 @@ fn check_input(raw: &[u8], turns: &[Turn]) -> Result<()> {
     Ok(())
 }
 
-fn terminal_response(
-    raw: &[u8],
-    turns: &[Turn],
-    invocation: &str,
-    assignment: &Assignment,
-    effort: Option<&str>,
-) -> Result<Vec<u8>> {
+fn model_matches(model: &str, requested: &str, effort: Option<&str>) -> bool {
     const LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-    let mut events = lines(raw)?;
-    let init = events
-        .next()
-        .transpose()?
-        .context("Antigravity chunked stream has no initialization")?;
-    let requested = &assignment.requested.model;
-    let model = init["init"]["model"]
-        .as_str()
-        .context("Antigravity initialization lacks a model")?;
-    let model_matches = model == requested
+    model == requested
         || requested
             .rsplit_once('-')
             .is_some_and(|(base, suffix)| model == base && LEVELS.contains(&suffix))
         || effort
             .filter(|effort| LEVELS.contains(effort))
-            .is_some_and(|effort| model == format!("{requested}-{effort}"));
+            .is_some_and(|effort| model == format!("{requested}-{effort}"))
+}
+
+fn conversation_uuid(invocation: &str) -> bool {
+    invocation.len() == 36
+        && invocation.bytes().enumerate().all(|(i, byte)| {
+            if [8, 13, 18, 23].contains(&i) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()
+            }
+        })
+}
+
+/// A validated agy stream-json transcript: one strict initialization, then one
+/// same-conversation successful result per turn, and nothing after the last.
+struct Stream {
+    invocation: String,
+    model: String,
+    response: String,
+}
+
+/// Shared checks for the nested agy 1.5.24/1.5.25 init, step and result
+/// records. `acks` has one entry per turn; `None` marks the terminal turn.
+/// Without an `expected` conversation, the initialization supplies it and must
+/// be a CLI conversation UUID. Errors never quote event contents.
+fn checked_stream(
+    raw: &[u8],
+    acks: &[Option<&str>],
+    expected: Option<&str>,
+    requested: &str,
+    effort: Option<&str>,
+    label: &str,
+) -> Result<Stream> {
+    let mut events = lines(raw)?;
+    let init = events
+        .next()
+        .transpose()?
+        .with_context(|| format!("Antigravity {label} stream has no initialization"))?;
+    let model = init["init"]["model"]
+        .as_str()
+        .context("Antigravity initialization lacks a model")?;
+    let invocation = match expected {
+        Some(invocation) => invocation,
+        None => init["conversation_id"]
+            .as_str()
+            .filter(|id| conversation_uuid(id))
+            .with_context(|| format!("Antigravity {label} stream lacks a conversation UUID"))?,
+    };
     ensure!(
         init["event"] == "init"
             && init["conversation_id"] == invocation
-            && model_matches
+            && model_matches(model, requested, effort)
             && init["init"]["permission_mode"] == "strict",
-        "Antigravity chunked stream requires a matching strict initialization"
+        "Antigravity {label} stream requires a matching strict initialization"
     );
     let mut last = None;
-    for (index, turn) in turns.iter().enumerate() {
+    for (index, ack) in acks.iter().enumerate() {
         let mut user = false;
         let response = loop {
-            let event = events.next().transpose()?.context(
-                "Antigravity chunked stream is missing a chunk result or the final review",
-            )?;
+            let event = events.next().transpose()?.with_context(|| {
+                if label == "chunked" {
+                    "Antigravity chunked stream is missing a chunk result or the final review"
+                        .to_owned()
+                } else {
+                    format!("Antigravity {label} stream is missing its result")
+                }
+            })?;
             ensure!(
                 event
                     .get("conversation_id")
                     .is_none_or(|id| id == invocation),
-                "Antigravity chunked stream contains a conflicting conversation"
+                "Antigravity {label} stream contains a conflicting conversation"
             );
             if event["event"] == "step_update" {
                 let step = &event["step_update"];
                 ensure!(
                     step["conversation_id"] == invocation,
-                    "Antigravity chunked stream contains an unbound step"
+                    "Antigravity {label} stream contains an unbound step"
                 );
                 if !user && step["step_type"] == "user_input" {
                     user = true;
                 } else {
                     ensure!(
                         user && step["step_type"] == "agent_response",
-                        "Antigravity chunked stream contains an unexpected step or a missing prior result"
+                        "Antigravity {label} stream contains an unexpected step or a missing prior result"
                     );
                 }
                 continue;
@@ -335,17 +373,17 @@ fn terminal_response(
                     && result["conversation_id"] == invocation
                     && result["status"] == "SUCCESS"
                     && result["num_turns"].as_u64() == Some(index as u64 + 1),
-                "Antigravity chunked stream lacks a successful ordered turn result"
+                "Antigravity {label} stream lacks a successful ordered turn result"
             );
             break result["response"]
                 .as_str()
                 .filter(|text| !text.trim().is_empty())
-                .context("Antigravity chunked result lacks a response")?
+                .with_context(|| format!("Antigravity {label} result lacks a response"))?
                 .to_owned();
         };
-        if let Some(ack) = &turn.ack {
+        if let Some(ack) = ack {
             ensure!(
-                response.trim() == ack,
+                response.trim() == *ack,
                 "Antigravity chunk {} acknowledgement does not match the frozen turn",
                 index + 1
             );
@@ -356,19 +394,100 @@ fn terminal_response(
         events.next().is_none(),
         "unexpected event after the Antigravity final result"
     );
-    Ok(last.context("Antigravity final turn missing")?.into_bytes())
+    Ok(Stream {
+        invocation: invocation.to_owned(),
+        model: model.to_owned(),
+        response: last.context("Antigravity final turn missing")?,
+    })
+}
+
+fn terminal_response(
+    raw: &[u8],
+    turns: &[Turn],
+    invocation: &str,
+    assignment: &Assignment,
+    effort: Option<&str>,
+) -> Result<Vec<u8>> {
+    let acks: Vec<_> = turns.iter().map(|turn| turn.ack.as_deref()).collect();
+    let stream = checked_stream(
+        raw,
+        &acks,
+        Some(invocation),
+        &assignment.requested.model,
+        effort,
+        "chunked",
+    )?;
+    Ok(stream.response.into_bytes())
+}
+
+pub const SINGLE_TURN_MODE: &str = "agy-single-turn-v1";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SingleTurn {
+    events: PathBuf,
+    model: String,
+    effort: Option<String>,
+    exit_code: Option<i64>,
+    invocation: Option<String>,
+}
+
+/// Offline check of a finished one-turn agy process. The host supplies the
+/// captured stdout stream, the observed exit code and the requested model and
+/// effort. Nothing is launched or written.
+pub fn single_turn(input: &Value) -> Result<Value> {
+    let request: SingleTurn = serde_json::from_value(input.clone())?;
+    ensure!(
+        !request.model.trim().is_empty()
+            && request
+                .effort
+                .as_deref()
+                .is_none_or(|effort| !effort.trim().is_empty()),
+        "Antigravity single-turn check requires the requested model and a nonempty effort when supplied"
+    );
+    ensure!(
+        request.exit_code == Some(0),
+        "Antigravity single-turn check requires an observed process exit code 0"
+    );
+    if let Some(invocation) = &request.invocation {
+        ensure!(
+            conversation_uuid(invocation),
+            "Antigravity single-turn expected invocation must be a CLI conversation UUID"
+        );
+    }
+    ensure!(
+        request.events.is_absolute(),
+        "Antigravity single-turn events path must be absolute"
+    );
+    no_links(&request.events)?;
+    let raw = read(&request.events, EVIDENCE_LIMIT as u64)?;
+    let stream = checked_stream(
+        &raw,
+        &[None],
+        request.invocation.as_deref(),
+        &request.model,
+        request.effort.as_deref(),
+        "single-turn",
+    )?;
+    Ok(json!({
+        "mode": SINGLE_TURN_MODE,
+        "invocation": stream.invocation,
+        "initialized_model": stream.model,
+        "permission_mode": "strict",
+        "exit_code": 0,
+        "num_turns": 1,
+        "events_sha256": hash(&raw),
+        "response_sha256": hash(stream.response.as_bytes()),
+        "response_bytes": stream.response.len(),
+        "response": stream.response,
+        "writes": false,
+        "evidence_limit": "Offline check of host-supplied events and exit code only; no provider launch, runtime effort, filesystem isolation or authenticated delivery is attested"
+    }))
 }
 
 fn generation_record(invocation: &str, turns: &[Turn]) -> Result<String> {
     ensure!(
-        invocation.len() == 36
-            && invocation.bytes().enumerate().all(|(i, byte)| {
-                if [8, 13, 18, 23].contains(&i) {
-                    byte == b'-'
-                } else {
-                    byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()
-                }
-            }),
+        conversation_uuid(invocation),
         "Antigravity chunked import requires a CLI conversation UUID"
     );
     let home = PathBuf::from(

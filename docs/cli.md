@@ -21,7 +21,9 @@ status and watch, use CLI v0.1.7. Grok Build review also
 works with compatible v0.1.3 builds.
 Antigravity and Cursor review with CLI records also work with compatible
 v0.1.2 builds. The read-only `backend capabilities --json` probe must list
-every configured external reviewer transport.
+every configured external reviewer transport. The
+[single-turn Antigravity stream check](#check-a-single-turn-antigravity-stream)
+is in the current source only.
 
 To package your own native release executable, use a selected private
 output directory:
@@ -807,6 +809,45 @@ artifact and required follow-up reviews; rejected findings require evidence;
 deferred findings require declared authority and must remain compatible with
 acceptance. No declaration can silently change criteria. Every earlier decision
 input remains in the append-only operation evidence.
+
+### Check a single-turn Antigravity stream
+
+The current source build adds `review agy-single-turn`, an offline check that a
+host runs after an ordinary one-turn `agy` process has exited. Released CLI
+v0.1.7 and earlier lack it. A build that has it lists
+`"agy_single_turn_check": true` in `backend capabilities --json`. It is not a
+record operation and accepts only `--input FILE` and `--json`:
+
+```json
+{"events":"/absolute/private/host/agy-stdout.ndjson","model":"MODEL","effort":"high","exit_code":0,"invocation":null}
+```
+
+`events` is the absolute path of the captured stdout stream, with no symlink
+components and at most 8 MiB. `model` and `effort` are the requested values.
+`effort` may be `null` or omitted. `exit_code` is the observed process exit.
+`invocation` is optional. When supplied, it is the conversation UUID the host
+expects. Unknown fields are rejected.
+
+The command uses the stream checks from `review import-chunked` for the
+nested Antigravity CLI 1.5.24 and 1.5.25 format. A live one-turn check passed
+on 1.5.25. The command requires exit code 0 and an initialization event with strict permission mode, a matching
+model and a CLI conversation UUID. The initialization may report the base model
+or the effort-qualified slug. Every event must use the same conversation. A
+`user_input` step must precede one `SUCCESS` result with `num_turns: 1` and a
+response that is not blank. No event may follow that result. A wrong model or mode,
+inconsistent conversation, missing or duplicate result, unsuccessful terminal or
+nonzero exit fails with exit 1. Error messages do not quote event contents.
+
+The success data contains `mode: "agy-single-turn-v1"`, the validated
+`invocation`, `initialized_model`, `events_sha256`, `response_sha256`,
+`response_bytes`, `writes: false`, and `response`. Decoding `response` from
+the JSON output gives the exact UTF-8 bytes, including outer whitespace. Save
+those bytes at the registered destination. The command launches no provider
+and writes nothing. It does not attest runtime effort, filesystem isolation,
+authenticated delivery or the review's validity. Import is unchanged. The
+skill adapter's `import-review` still checks the position witnesses of an
+ordinary Antigravity result, and chunked assignments still require
+`review import-chunked`.
 
 ## Lifecycle, completion and recovery
 
