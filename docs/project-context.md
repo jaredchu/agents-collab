@@ -43,10 +43,11 @@ CLI refused import because the saved session lacked the evidence to verify it.
 
 ### Current overview
 
-Preview.9 is the scoped explicit-review beta for Codex CLI on macOS arm64 with
-manual records and a configured Claude CLI reviewer. The same GitHub prerelease
-serves the preview.9 package. [Publication](#preview9-publication) ·
-[Qualification](#preview9-explicit-review-beta-qualification)
+The scoped explicit-review beta covers Codex CLI on macOS arm64 with manual
+records and a configured Claude CLI reviewer. Preview.11 carries the same
+beta scope with the optional experimental CLI v0.1.8.
+[Preview.11 notes](releases/v0.2.0-preview.11.md) ·
+[Beta qualification](#preview9-explicit-review-beta-qualification)
 
 The local website checks require the install command wrappers on the homepage
 and Guide before deployment and check other public HTML for stray wrapper
@@ -164,7 +165,7 @@ The observed import boundary is specific to the tested fixture and runtime.
 [2,400,000-byte midpoint](verification-history.md#2400000-byte-neon-midpoint-review-on-preview8) ·
 [3,200,000-byte follow-up](verification-history.md#3200000-byte-neon-review-on-preview8)
 
-The current source CLI adds `review agy-single-turn`, an offline check that
+CLI v0.1.8 adds `review agy-single-turn`, an offline check that
 a host runs after an ordinary one-turn `agy` process exits. The host supplies
 the captured stream, observed exit code, and requested model and effort. The
 command reuses the chunked import's checks of the nested init, step, and result

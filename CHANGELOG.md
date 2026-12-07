@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-preview.11
 
-- Add the CLI v0.1.8 candidate command `review agy-single-turn` for
+- Add the optional CLI v0.1.8 command `review agy-single-turn` for
   validating a completed Antigravity event stream and recovering its exact
   terminal response. The ordinary import still checks position witnesses.
   [Command contract](docs/cli.md#check-a-single-turn-antigravity-stream)
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.11.md)
 
 ## v0.2.0-preview.10
 
