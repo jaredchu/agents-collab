@@ -104,12 +104,25 @@ paired with the new engine.
   The child exited after stdin was closed in both cases.
 - Only validated tier and included quota evidence enter the report. Purchased
   credits, account metadata and billing history stay outside the output.
-  An omitted quota stays unknown. The shared pool is account-wide when
-  the provider identifies it as unified.
+  The shared pool is account-wide when the provider identifies it as unified.
 
 [Grok Build ACP](https://docs.x.ai/build/cli/headless-scripting#acp) ·
 [Provider billing extension source](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/extensions/billing.rs) ·
 [Grok usage and limits](https://docs.x.ai/grok/faq#usage--limits)
+
+#### Omitted Grok usage percentage
+
+On 7 December 2026, Grok Build 1.0.104 returned an active weekly period
+without `creditUsagePercent` while its `/usage` screen showed 0% used. One
+Grok turn completed, and the percentage remained absent in the checks through
+45 seconds after the turn. The source CLI uses zero for an omitted percentage
+when a successful billing response contains a recognized, active period with
+valid start and end timestamps. It reports the period's reset alongside the
+remaining percentage. A synthetic response verified the fallback in status
+and watch on the installed build. A later live status check on 1.0.104
+verified that the build used the explicit percentage when Grok supplied one.
+Recheck a zero-usage account on supported Grok builds and retire the fallback
+when those responses supply the percentage explicitly.
 
 ### Cursor CLI
 

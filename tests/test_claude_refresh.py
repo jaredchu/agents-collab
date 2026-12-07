@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -180,7 +181,14 @@ else:
         other.wait_for(lambda frame: b"next check in 30m" in frame)
         self.assertEqual(len(self.model_calls()), 1)
         (self.root / "release").touch()
-        active.wait_for(lambda frame: b"snapshot updated; next check in 5m" in frame)
+        combined = rb"Snapshot observed \d+s ago \| next check in 5m"
+        frame = active.wait_for(lambda frame: re.search(combined, frame) and b"88% remaining" in frame)
+        self.assertEqual(frame.count(b"Snapshot observed"), 1)
+        self.assertLess(frame.index(b"Snapshot observed"), frame.index(b"5-hour"))
+        active.size(100, 25)
+        compact = rb"\d+s ago \| next 5m"
+        active.wait_for(lambda frame: re.search(compact, frame))
+        self.assertTrue(any(re.search(compact, row) for row in active.rows()))
         self.assertEqual(self.model_calls()[0][5:7], ["--model", "claude-sonnet-5-5"])
         self.assertEqual(set(self.read()), {"five_hour", "seven_day"})
         active.stop()
@@ -193,7 +201,7 @@ else:
     def test_failed_scheduled_attempt_observes_cooldown_after_restart(self):
         self.fixture["windows"] = {}
         watch = self.watch("--refresh-claude", "--claude-refresh-interval", "900")
-        watch.wait_for(lambda frame: b"last attempt failed" in frame)
+        watch.wait_for(lambda frame: b"retry in 30m" in frame and b"failed" in frame)
         watch.stop()
         self.assertFalse(self.snapshot.exists())
         restarted = self.watch("--refresh-claude", "--claude-refresh-interval", "900")
@@ -217,7 +225,7 @@ else:
     def test_watch_pauses_after_claude_reports_usage_credits(self):
         self.fixture["credits"] = True
         watch = self.watch("--refresh-claude")
-        watch.wait_for(lambda frame: b"paused (Claude reported usage credits)" in frame)
+        watch.wait_for(lambda frame: b"ago | paused (Claude reported usage credits)" in frame)
         self.assertEqual(set(self.read()), {"five_hour", "seven_day"})
         watch.stop()
 

@@ -440,7 +440,9 @@ configured Claude CLI reviewer.
 - [ ] Finish the [Grok Build migration](plans/grok-build-migration.md).
   A synthetic review imported under a verified independent macOS sandbox.
   The dashboard and default status report show Grok Build sign-in, plan and
-  remaining quota. Version 1 JSON remains available explicitly.
+  remaining quota. The source CLI reports 100% remaining for an omitted
+  percentage in a [validated active Grok period](subscription-status-sources.md#omitted-grok-usage-percentage).
+  Version 1 JSON remains available explicitly.
   A [project review retry](plans/grok-build-migration.md#project-review-retry)
   passed on the four-file JSON contract and imported under a verified macOS
   host sandbox. The executable checks now share banner fixtures and controlled
