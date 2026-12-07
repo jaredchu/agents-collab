@@ -294,6 +294,8 @@ agents-collab subscription watch --refresh-interval 30
 ```
 
 The first checks start immediately. Results appear as each provider finishes.
+Each provider card shows sign-in and plan together on one line beside or below
+the provider name.
 The refresh interval is a positive whole number of seconds measured from
 the last check to finish. It defaults to 60 seconds. `--interval` remains an
 alias. The dashboard keeps prior observations visible while it checks again. If a
@@ -302,14 +304,16 @@ age. Grok Build retains prior values after a version timeout, spawn failure,
 or nonzero exit. A missing executable, unrecognized version, sign-out, or
 change of credential mode clears its prior plan and quota. Quota labels,
 bars, and colors show remaining capacity. Reset countdowns update between
-provider refreshes. The optional Claude snapshot below supplies quota during
-normal Claude Code use. The dashboard points to
+provider refreshes and align to the right in a fixed-width slot. Countdown
+values that include days show days and hours. The optional Claude snapshot
+below supplies quota during normal Claude Code use. The dashboard points to
 [Claude Code's interactive `/usage` command](https://code.claude.com/docs/en/costs#using-the-usage-command)
 when a snapshot is unsupported. If Grok Build quota is missing or unavailable,
 the card points to [Grok Build's interactive `/usage`](https://docs.x.ai/build/modes-and-commands).
 Failed checks show the check name and any exit code in the provider card.
 
-Cards appear in two columns on wide terminals and stack on narrow screens.
+Cards share borders and appear in two columns from 80 terminal columns.
+They stack on narrower screens.
 Use the arrow keys to scroll and `q` or Ctrl+C to quit. Set `NO_COLOR=1`
 for a monochrome dashboard.
 Use `subscription status --json` for structured output.

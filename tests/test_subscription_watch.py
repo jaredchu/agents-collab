@@ -160,20 +160,22 @@ IFS= read -r unexpected && exit 99
 exit 7
 ''')
         terminal = Terminal(self, self.watch("--refresh-interval", "1"), self.env)
-        terminal.wait_for(lambda f: re.search(rb"Claude +Checked", f) and re.search(rb"Grok Build +Checking", f))
+        first = terminal.wait_for(lambda f: re.search(rb"Claude +Signed in \| Max", f)
+                                  and re.search(rb"Grok Build +Checking", f))
+        self.assertNotIn(b"Checked", first)
         time.sleep(1.2)
         self.assertEqual((self.root / "claude-checks").read_text().strip(), "1")
         (self.root / "release-grok").touch()
 
         signed_in = terminal.wait_for(lambda f: b"75% remaining" in f)
-        self.assertIn(b"SuperGrok", signed_in)
-        stale = terminal.wait_for(lambda f: b"Stale (" in f and b"Max" in f)
-        self.assertIn(b"Unavailable (exit nonzero)", stale)
+        self.assertIn(b"Signed in | SuperGrok", signed_in)
+        stale = terminal.wait_for(lambda f: b"Account stale (" in f and b"Signed in | Max" in f)
         self.assertIn(b"claude.auth_status (exit 7)", stale)
         self.assertIn(b"Manual: Claude Code /usage", stale)
         self.assertIn(b"Grok Build", stale)
         self.assertNotIn(b"Cursor CLI", stale)
-        recovered = terminal.wait_for(lambda f: f.count(b"Signed out") == 2 and b"Stale (" not in f
+        recovered = terminal.wait_for(lambda f: b"Signed out | Plan unknown" in f and b"Signed out | Plan n/a" in f
+                                      and b"Account stale (" not in f and b"Stale (" not in f
                                       and b"grok.billing (exit nonzero)" in f)
         self.assertNotIn(b"Max", recovered)
         self.assertNotIn(b"SuperGrok", recovered)
@@ -213,9 +215,8 @@ JSON
 esac
 ''')
         terminal = Terminal(self, self.watch(), self.env)
-        terminal.wait_for(lambda f: b"Last refresh" in f and b"83% remaining" in f)
-        self.assertIn(b"Google AI Pro", terminal.frame())
-        self.assertIn(b"Signed in", terminal.frame())
+        frame = terminal.wait_for(lambda f: b"Last refresh" in f and b"83% remaining" in f)
+        self.assertIn(b"Signed in | Google AI Pro", frame)
         self.assertNotIn(b"private-agy@example.invalid", terminal.output)
         self.assertTrue(any(b"Codex" in row and b"Antigravity" in row for row in terminal.rows()))
         for value, color in ((83, 114), (22, 221), (4, 210)):
@@ -223,10 +224,32 @@ esac
             self.assertIn(meter, terminal.frame())
         self.assertIn(b"Claude + GPT models", terminal.frame())
 
+        agy_rows = [row.decode().split("│")[2].strip()
+                    for row in terminal.rows() if row.count("│".encode()) == 3]
+        quota_lines = [i for i, row in enumerate(agy_rows) if "% remaining" in row]
+        self.assertEqual(len(quota_lines), 3)
+        self.assertEqual(agy_rows[quota_lines[0] - 1], "")
+        for current, following in zip(quota_lines, quota_lines[1:]):
+            self.assertIn("━", agy_rows[current + 1])
+            meter_lines = agy_rows[current + 1:following - 1]
+            self.assertTrue(all(meter_lines))
+            self.assertIn("Reset ", " ".join(meter_lines))
+            self.assertEqual(agy_rows[following - 1], "")
+
+        terminal.size(36, 80)
+        terminal.wait_for(lambda f: "┬".encode() in f and "┼".encode() in f and b"83% remaining" in f)
+        title = next(row.decode() for row in terminal.rows() if b"Codex" in row and b"Antigravity" in row)
+        self.assertRegex(title, r"^│ Codex.* │ Antigravity.* │$")
+
         terminal.size(36, 70)
-        terminal.wait_for(lambda f: f.count("╭".encode()) == 4 and b"83% remaining" in f
-                          and all(row.count("╭".encode()) <= 1 for row in terminal.rows()))
+        terminal.wait_for(lambda f: f.count("├".encode()) == 3 and "┬".encode() not in f
+                          and b"83% remaining" in f)
         self.assertFalse(any(b"Codex" in row and b"Antigravity" in row for row in terminal.rows()))
+        terminal.size(80, 30)
+        terminal.wait_for(lambda f: any(b"Signed in | Google AI Pro" in row and b"Antigravity" not in row
+                                        for row in terminal.rows()))
+        sign_in = next(row.decode() for row in terminal.rows() if b"Signed in | Google AI Pro" in row)
+        self.assertEqual(sign_in, "│ Signed in | Google AI Pro │")
         os.write(terminal.master, b"q")
         self.assert_restored(terminal)
 
@@ -471,7 +494,7 @@ esac
         terminal.wait_for(lambda f: b"66% remaining" in f and b"83% remaining" in f
                           and b"Last refresh" in f)
         self.set_claude_account("second@example.invalid", "first-workspace", "pro")
-        frame = terminal.wait_for(lambda f: re.search(rb"Plan\s+Pro\b", f) and b"Last refresh" in f)
+        frame = terminal.wait_for(lambda f: b"Signed in | Pro" in f and b"Last refresh" in f)
         self.assertIn(b"Not applicable", frame)
         self.assertNotIn(b"66% remaining", frame)
         self.assertNotIn(b"83% remaining", frame)

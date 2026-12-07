@@ -740,7 +740,8 @@ impl Report {
                         .as_deref()
                         .map_or(String::new(), |w| format!(" ({w})"));
                     let reset = display_evidence(&row.reset_at, |value| {
-                        reset::countdown(value, now).unwrap_or_else(|| "unknown".into())
+                        reset::countdown(value, now, reset::CountdownFormat::Full)
+                            .unwrap_or_else(|| "unknown".into())
                     });
                     let exhausted = display_evidence(&row.exhausted, ToString::to_string);
                     let snapshot = row.observed_at_unix.map_or(String::new(), |at| {

@@ -19,7 +19,7 @@ const ERROR: Color = Color::AnsiValue(210);
 pub(super) struct ProviderView {
     provider: Provider,
     checked_at: Option<Instant>,
-    summary: (&'static str, Ink),
+    summary: Option<(&'static str, Ink)>,
     authentication: Field<Authentication>,
     plan: Field<String>,
     quota: Field<Vec<QuotaRow>>,
@@ -32,7 +32,7 @@ impl ProviderView {
         Self {
             provider,
             checked_at: None,
-            summary: ("Checking", Ink::Accent(WARNING)),
+            summary: Some(("Checking", Ink::Accent(WARNING))),
             authentication: Field::new(),
             plan: Field::new(),
             quota: Field::new(),
@@ -60,7 +60,7 @@ impl ProviderView {
         self.checked_at = Some(now);
         self.issues.clear();
         let Some(report) = report else {
-            self.summary = ("Check failed", Ink::Accent(ERROR));
+            self.summary = Some(("Check failed", Ink::Accent(ERROR)));
             self.authentication.update(None, now, true);
             self.plan.update(None, now, true);
             self.quota
@@ -76,17 +76,17 @@ impl ProviderView {
         let installed = matches!(fields.executable, Evidence::Observed { value: true, .. });
         let paused = self.agy_usage_paused();
         self.summary = if paused {
-            ("Paused", Ink::Accent(ERROR))
+            Some(("Paused", Ink::Accent(ERROR)))
         } else if installed {
             match report.outcome {
-                Coverage::Complete => ("Checked", Ink::Accent(HEALTHY)),
-                Coverage::Partial => ("Partial", Ink::Accent(WARNING)),
-                Coverage::Unavailable => ("Unavailable", Ink::Accent(ERROR)),
+                Coverage::Complete => None,
+                Coverage::Partial => Some(("Partial", Ink::Accent(WARNING))),
+                Coverage::Unavailable => Some(("Unavailable", Ink::Accent(ERROR))),
             }
         } else if matches!(fields.executable, Evidence::Observed { value: false, .. }) {
-            ("CLI missing", Ink::Muted)
+            Some(("CLI missing", Ink::Muted))
         } else {
-            ("Unavailable", Ink::Accent(ERROR))
+            Some(("Unavailable", Ink::Accent(ERROR)))
         };
 
         // A transient version failure leaves the last verified Grok account
@@ -132,11 +132,35 @@ impl ProviderView {
             Provider::Antigravity => Color::AnsiValue(183),
         };
         let title = vec![Span::new(self.provider.name(), Ink::Accent(accent))];
-        let mut badge = vec![Span::new(self.summary.0, self.summary.1)];
-        if let Some(at) = self.checked_at {
-            badge.push(Span::new(format!("  {}s ago", age(now, at)), Ink::Muted));
+        let show_account = self.checked_at.is_some()
+            && !self
+                .summary
+                .is_some_and(|(label, _)| label == "CLI missing");
+        let (account, stale_at) = if show_account {
+            self.account_row(width)
+        } else {
+            (Vec::new(), None)
+        };
+        let mut rows = if let Some((label, ink)) = self.summary {
+            let mut badge = vec![Span::new(label, ink)];
+            if let Some(at) = self.checked_at {
+                badge.push(Span::new(format!(" {}s ago", age(now, at)), Ink::Muted));
+            }
+            let mut rows = align(width, title, badge);
+            if show_account {
+                rows.push(account);
+            }
+            rows
+        } else {
+            align(width, title, account)
+        };
+        if let Some(at) = stale_at {
+            let stale = format!("Account stale ({}s old)", age(now, at));
+            rows.push(vec![Span::new(
+                frame::truncate(&stale, width),
+                Ink::Accent(WARNING),
+            )]);
         }
-        let mut rows = align(width, title, badge);
         let as_of = if self.provider == Provider::Claude {
             i64::try_from(wall_now).ok().and_then(utc_timestamp)
         } else {
@@ -158,27 +182,9 @@ impl ProviderView {
         {
             rows.push(vec![Span::new(status, Ink::Muted)]);
         }
-        if self.checked_at.is_none() || self.summary.0 == "CLI missing" {
+        if !show_account {
             return rows;
         }
-        rows.push(Vec::new());
-        self.authentication
-            .append(&mut rows, width, "Sign-in", now, |auth, ink| {
-                let (text, status_ink) = match auth.status {
-                    AuthenticationStatus::SignedIn => ("Signed in", Ink::Accent(HEALTHY)),
-                    AuthenticationStatus::SignedOut => ("Signed out", Ink::Accent(WARNING)),
-                    AuthenticationStatus::NotRequired => ("Not required", Ink::Plain),
-                };
-                field(width, "Sign-in", text, ink.unwrap_or(status_ink))
-            });
-        self.plan
-            .append(&mut rows, width, "Plan", now, |plan, ink| {
-                let mut title = plan.replace('_', " ");
-                if let Some(first) = title.get_mut(..1) {
-                    first.make_ascii_uppercase();
-                }
-                field(width, "Plan", &title, ink.unwrap_or(Ink::Plain))
-            });
         let manual_usage = match self.provider {
             Provider::Claude => Some("Manual: Claude Code /usage"),
             Provider::GrokBuild => Some("Manual: Grok Build /usage"),
@@ -188,18 +194,21 @@ impl ProviderView {
             && matches!(self.quota.latest, Some(Evidence::Unsupported { .. }));
         if !show_manual_instead {
             self.quota
-                .append(&mut rows, width, "Quota", now, |quota, ink| {
-                    let rows: Vec<_> = quota
-                        .iter()
-                        .filter(visible)
-                        .flat_map(|window| quota_rows(window, width, ink, wall_now))
-                        .collect();
+                .append(&mut rows, width, "Quota", now, |quota, stale| {
+                    let mut rows = Vec::new();
+                    for window in quota.iter().filter(visible) {
+                        // Keep the stale age with its first window.
+                        if stale.is_none() || !rows.is_empty() {
+                            rows.push(Vec::new());
+                        }
+                        rows.extend(quota_rows(window, width, stale, wall_now));
+                    }
                     if rows.is_empty() {
                         field(
                             width,
                             "Quota",
                             "No windows reported",
-                            ink.unwrap_or(Ink::Muted),
+                            stale.unwrap_or(Ink::Muted),
                         )
                     } else {
                         rows
@@ -227,25 +236,51 @@ impl ProviderView {
                 Ink::Muted,
             ));
         }
-        if !self.issues.is_empty() {
-            rows.push(Vec::new());
-            for probe in &self.issues {
-                let mut outcome = probe.reason.map_or_else(
-                    || label(probe.outcome),
-                    |reason| label(reason).replace('_', " "),
-                );
-                if let Some(code) = probe.exit_code {
-                    if probe.reason == Some(Reason::ExitNonzero) {
-                        outcome = format!("exit {code}");
-                    } else {
-                        outcome.push_str(&format!(", exit {code}"));
-                    }
+        for probe in &self.issues {
+            let mut outcome = probe.reason.map_or_else(
+                || label(probe.outcome),
+                |reason| label(reason).replace('_', " "),
+            );
+            if let Some(code) = probe.exit_code {
+                if probe.reason == Some(Reason::ExitNonzero) {
+                    outcome = format!("exit {code}");
+                } else {
+                    outcome.push_str(&format!(", exit {code}"));
                 }
-                let details = format!("{} ({outcome})", label(probe.surface));
-                rows.extend(field(width, "Check", &details, Ink::Accent(WARNING)));
             }
+            let details = format!("{} ({outcome})", label(probe.surface));
+            rows.extend(field(width, "Check", &details, Ink::Accent(WARNING)));
         }
         rows
+    }
+
+    fn account_row(&self, width: usize) -> (Row, Option<Instant>) {
+        let (sign_in, sign_in_ink, auth_stale_at) =
+            self.authentication.account_value("Sign-in", |auth| {
+                let (text, ink) = match auth.status {
+                    AuthenticationStatus::SignedIn => ("Signed in", Ink::Accent(HEALTHY)),
+                    AuthenticationStatus::SignedOut => ("Signed out", Ink::Accent(WARNING)),
+                    AuthenticationStatus::NotRequired => ("Not required", Ink::Plain),
+                };
+                (text.into(), ink)
+            });
+        let (plan, plan_ink, plan_stale_at) = self.plan.account_value("Plan", |plan| {
+            let mut title = plan.replace('_', " ");
+            if let Some(first) = title.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            (title, Ink::Plain)
+        });
+        let separator = " | ";
+        let available = width.saturating_sub(separator.len());
+        let plan_share = plan.len().min(available / 2);
+        let sign_in_width = sign_in.len().min(available - plan_share);
+        let row = vec![
+            Span::new(frame::truncate(&sign_in, sign_in_width), sign_in_ink),
+            Span::new(separator, Ink::Muted),
+            Span::new(frame::truncate(&plan, available - sign_in_width), plan_ink),
+        ];
+        (row, auth_stale_at.into_iter().chain(plan_stale_at).min())
     }
 }
 
@@ -294,12 +329,7 @@ fn claude_status(
         }
         (None, None) => return None,
     };
-    let mut line = frame::clean(&line);
-    if line.len() > width {
-        line.truncate(width.saturating_sub(3));
-        line.push_str(&"..."[..width.min(3)]);
-    }
-    Some(line)
+    Some(frame::truncate(&line, width))
 }
 
 struct Field<T> {
@@ -322,6 +352,30 @@ impl<T: Clone> Field<T> {
             _ => self.last = None,
         }
         self.latest = evidence;
+    }
+
+    fn account_value(
+        &self,
+        name: &str,
+        render: impl FnOnce(&T) -> (String, Ink),
+    ) -> (String, Ink, Option<Instant>) {
+        if let Some(Evidence::Observed { value, .. }) = &self.latest {
+            let (text, ink) = render(value);
+            return (text, ink, None);
+        }
+        let warning = Ink::Accent(WARNING);
+        if let Some((value, at)) = &self.last {
+            return (render(value).0, warning, Some(*at));
+        }
+        let (status, ink) = match &self.latest {
+            Some(Evidence::Unknown {
+                reason: Reason::NotApplicable,
+                ..
+            }) => ("n/a", Ink::Muted),
+            Some(Evidence::Unavailable { .. }) | None => ("unavailable", warning),
+            _ => ("unknown", Ink::Muted),
+        };
+        (format!("{name} {status}"), ink, None)
     }
 
     fn append(
@@ -370,14 +424,14 @@ impl<T: Clone> Field<T> {
 }
 
 fn field(width: usize, name: &str, value: &str, ink: Ink) -> Vec<Row> {
-    const LABEL_WIDTH: usize = 9;
-    wrap(value, width.saturating_sub(LABEL_WIDTH).max(1))
+    let label_width = name.len() + usize::from(!name.is_empty());
+    wrap(value, width.saturating_sub(label_width).max(1))
         .into_iter()
         .enumerate()
         .map(|(index, text)| {
             let label = if index == 0 { name } else { "" };
             vec![
-                Span::new(format!("{label:<LABEL_WIDTH$}"), Ink::Muted),
+                Span::new(format!("{label:<label_width$}"), Ink::Muted),
                 Span::new(text, ink),
             ]
         })
@@ -415,24 +469,34 @@ fn quota_rows(row: &QuotaRow, width: usize, stale: Option<Ink>, wall_now: u64) -
     if exhausted {
         quantity.push_str(" (exhausted)");
     }
-    let mut rows = vec![Vec::new()];
-    rows.extend(align(
+    let mut rows = align(
         width,
         vec![Span::new(frame::clean(&scope), Ink::Plain)],
         vec![Span::new(quantity, ink)],
-    ));
+    );
 
     let countdown = match &row.reset_at {
-        Evidence::Observed { value, .. } => reset::countdown(value, wall_now),
+        Evidence::Observed { value, .. } => {
+            reset::countdown(value, wall_now, reset::CountdownFormat::Compact)
+        }
         _ => None,
     };
     let reset = format!("Reset {}", countdown.as_deref().unwrap_or("unknown"));
-    let reset_width = reset.len();
-    let bar_width = if width >= reset_width + 10 {
-        width - reset_width - 2
+    const RESET_WIDTH: usize = "Reset in 99d 23h".len();
+    let inline = width >= RESET_WIDTH + frame::INLINE_GAP + 8;
+    let bar_width = if inline {
+        width - RESET_WIDTH - frame::INLINE_GAP
     } else {
         width
     };
+    // An unusually long countdown gets its own line without shrinking the bar.
+    let reset_width = if inline && reset.len() <= RESET_WIDTH {
+        RESET_WIDTH
+    } else {
+        width
+    };
+    let reset = frame::truncate(&reset, reset_width);
+    let reset = format!("{reset:>reset_width$}");
     let filled = ((remaining * bar_width as f64 / 100.0).round() as usize).min(bar_width);
     let meter = match ink {
         Ink::Accent(fg) => Ink::Meter(fg),
@@ -461,7 +525,7 @@ pub(super) fn dashboard(
 ) -> io::Result<Vec<u8>> {
     let width = usize::from(size.0).saturating_sub(1);
     let height = usize::from(size.1);
-    let body_height = height.saturating_sub(4);
+    let body_height = height.saturating_sub(3);
     let title = frame::banner(width, interval.as_secs());
     let status = if width < 24 || body_height == 0 {
         "Enlarge the terminal to see providers".into()
@@ -473,10 +537,10 @@ pub(super) fn dashboard(
                 .as_secs()
                 .saturating_add(u64::from(left.subsec_nanos() != 0));
             let checked = interval.saturating_sub(left).as_secs();
-            format!("Last refresh {checked}s ago  |  Next in {seconds}s")
+            format!("Last refresh {checked}s ago | Next in {seconds}s")
         })
     };
-    let status = vec![Span::new(format!("  {status}"), Ink::Muted)];
+    let status = vec![Span::new(status, Ink::Muted)];
 
     let body = if width >= 24 && body_height > 0 {
         let [codex, claude, grok, antigravity] = providers;
@@ -495,20 +559,17 @@ pub(super) fn dashboard(
     let max_scroll = body.len().saturating_sub(body_height);
     *scroll = (*scroll).min(max_scroll);
     let help = if max_scroll > 0 {
-        "  Up/Down scroll  |  q or Ctrl+C quit"
+        "Up/Down scroll | q or Ctrl+C quit"
     } else {
-        "  q or Ctrl+C quit"
+        "q or Ctrl+C quit"
     };
     let footer = vec![Span::new(help, Ink::Muted)];
-    let blank = Vec::new();
     let content = body.iter().skip(*scroll).take(body_height);
-    let padding = body_height.saturating_sub(content.len());
     frame::paint(
         width,
-        [&title, &status, &blank]
+        [&title, &status]
             .into_iter()
             .chain(content)
-            .chain(std::iter::repeat_n(&blank, padding))
             .chain([&footer])
             .take(height),
         std::env::var_os("NO_COLOR").is_none(),
@@ -519,6 +580,47 @@ pub(super) fn dashboard(
 mod tests {
     use super::*;
     use crate::subscription::{Percentage, PercentageBasis, ProviderFields, status_probe};
+
+    #[test]
+    fn quota_reset_labels_align_right_without_resizing_the_bar() {
+        let source = Surface::GrokBilling;
+        let mut quota = QuotaRow {
+            scope: "grok_shared".into(),
+            window: Some("weekly".into()),
+            percentage: Percentage::new(PercentageBasis::Remaining, 75.0).unwrap(),
+            reset_at: Evidence::not_reported(source),
+            exhausted: Evidence::not_reported(source),
+            observed_at_unix: None,
+        };
+        for (width, expected_bar_width) in [(20, 20), (45, 28)] {
+            for (timestamp, expected) in [
+                (Some("1970-04-16T23:10:01Z"), "Reset in 105d 23h"),
+                (Some("1970-01-04T04:05:01Z"), "Reset in 3d 4h"),
+                (Some("1970-01-01T02:03:01Z"), "Reset in 2h 3m"),
+                (Some("1970-01-01T00:01:01Z"), "Reset in 1m"),
+                (Some("1970-01-01T00:00:01Z"), "Reset due"),
+                (None, "Reset unknown"),
+            ] {
+                quota.reset_at = timestamp.map_or_else(
+                    || Evidence::not_reported(source),
+                    |value| Evidence::observed(value.into(), source),
+                );
+                let rows = quota_rows(&quota, width, None, 1);
+                let rendered =
+                    String::from_utf8(frame::paint(width, rows.iter(), false).unwrap()).unwrap();
+                let (_, line) = rendered.rsplit_once('H').unwrap();
+                assert!(line.ends_with(expected));
+                assert_eq!(line.chars().count(), width);
+                assert_eq!(
+                    rendered
+                        .chars()
+                        .filter(|ch| matches!(ch, '━' | '─'))
+                        .count(),
+                    expected_bar_width
+                );
+            }
+        }
+    }
 
     #[test]
     fn grok_keeps_stale_values_only_during_transient_version_failures() {

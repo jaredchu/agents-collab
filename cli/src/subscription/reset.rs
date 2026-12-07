@@ -21,7 +21,12 @@ pub(super) fn period_is_active(start: &str, end: &str, now: Duration) -> bool {
         && parse(end).is_some_and(|end| now < (end.unix_seconds, end.nanoseconds))
 }
 
-pub(super) fn countdown(value: &str, now: u64) -> Option<String> {
+pub(super) enum CountdownFormat {
+    Full,
+    Compact,
+}
+
+pub(super) fn countdown(value: &str, now: u64, format: CountdownFormat) -> Option<String> {
     let reset = parse(value)?;
     let now = i64::try_from(now).unwrap_or(i64::MAX);
     let fractional = reset.nanoseconds != 0;
@@ -35,7 +40,10 @@ pub(super) fn countdown(value: &str, now: u64) -> Option<String> {
     let days = hours / 24;
     let minutes = minutes % 60;
     Some(if days > 0 {
-        format!("in {days}d {}h {minutes}m", hours % 24)
+        match format {
+            CountdownFormat::Full => format!("in {days}d {}h {minutes}m", hours % 24),
+            CountdownFormat::Compact => format!("in {days}d {}h", hours % 24),
+        }
     } else if hours > 0 {
         format!("in {hours}h {minutes}m")
     } else {
@@ -131,15 +139,24 @@ mod tests {
             ("1970-01-01T00:00:01Z", "due"),
             ("1969-12-31T23:59:59Z", "due"),
         ] {
-            assert_eq!(countdown(instant, now).as_deref(), Some(expected));
+            assert_eq!(
+                countdown(instant, now, CountdownFormat::Full).as_deref(),
+                Some(expected)
+            );
         }
-        assert_eq!(countdown("2030-02-29T00:00:00Z", now), None);
+        assert_eq!(
+            countdown("2030-02-29T00:00:00Z", now, CountdownFormat::Full),
+            None
+        );
     }
 
     #[test]
     fn countdown_crosses_a_leap_day() {
         let reset = "2032-03-01T00:00:00Z";
         let now = 1_961_539_200; // 2032-02-28T00:00:00Z
-        assert_eq!(countdown(reset, now).as_deref(), Some("in 2d 0h 0m"));
+        assert_eq!(
+            countdown(reset, now, CountdownFormat::Full).as_deref(),
+            Some("in 2d 0h 0m")
+        );
     }
 }
