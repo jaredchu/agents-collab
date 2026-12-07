@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"Agent skill with a scoped explicit-review beta for Codex CLI and Claude CLI on macOS arm64.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/experiments/#page","url":"https://agents-collab.com/experiments/","name":"AI collaboration experiments and results — Agents Collab","description":"Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.","inLanguage":"en","dateModified":"2026-11-09","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/experiments/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/experiments/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Experiments","item":"https://agents-collab.com/experiments/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"Agent skill with a scoped explicit-review beta for Codex CLI and Claude CLI on macOS arm64.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/experiments/#page","url":"https://agents-collab.com/experiments/","name":"AI collaboration experiments and results — Agents Collab","description":"Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.","inLanguage":"en","dateModified":"2026-12-07","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/experiments/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/experiments/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Experiments","item":"https://agents-collab.com/experiments/"}]}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -48,11 +48,36 @@
 
   <main id="main">
     <article class="page">
-      <p class="kicker">Notebook entry · 9 November 2026</p>
+      <p class="kicker">Lab notebook</p>
       <p class="breadcrumb"><a href="../">Home</a> / Experiments</p>
       <h1>Testing collaboration and its tooling</h1>
-      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-11-09">9 November 2026</time></p>
-      <p class="lede">The latest three-case trial compared the same skill with and without its Rust CLI. Both paths produced passing code and recovered a missing reviewer receipt. No added CLI usefulness was demonstrated. Earlier quality and routing studies remain below, with their limits.</p>
+      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-07">7 December 2026</time></p>
+      <p class="lede">Matched Opus trials compared requested reasoning effort on small synthetic reviews and repairs. A separate Antigravity test checked whether the CLI could verify the evidence behind a large review. Earlier CLI, quality and routing studies follow.</p>
+
+      <h2 id="matched-effort"><span class="num">27–28 November 2026 · Matched trials</span>Requested Medium and High effort on one-file tasks</h2>
+      <p>In the larger review trial, two fresh Opus 5.5 sessions reviewed the same frozen packet for each of ten synthetic cases. The order was randomized within each pair, and the lead scored the findings before seeing the effort assignments. Eight one-file cases compared requested Medium and High. The two cross-file cases requested High in both arms.</p>
+      <div class="table-wrap" role="region" aria-labelledby="effort-caption" tabindex="0">
+        <table>
+          <caption id="effort-caption">Opus 5.5 review outcomes and one-file resource use</caption>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Fixed High</th><th scope="col">Medium for one file, High for cross-file</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Seeded defects found, all cases</th><td>11/11</td><td>11/11</td></tr>
+            <tr><th scope="row">Clean controls passed</th><td>2/2</td><td>2/2</td></tr>
+            <tr><th scope="row">Unsupported material findings</th><td>0</td><td>0</td></tr>
+            <tr><th scope="row">Terminal results imported</th><td>10/10</td><td>10/10</td></tr>
+            <tr><th scope="row">One-file summed reviewer time</th><td>186.05 s</td><td>157.28 s</td></tr>
+            <tr><th scope="row">One-file reported output tokens</th><td>15,977</td><td>13,091</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>In the separate writer trial, both arms passed all 24 checks across six synthetic repairs on the first attempt. On four one-file cases, the Medium arm took 46.03 seconds of summed writer time versus 50.81 at High, a 9.4% difference. In the earlier review pilot, only five of eight terminal results imported because three pairs reused finding IDs.</p>
+      <p>The trials used one model and one run per arm per case. The time figures sum individual invocations, some of which ran concurrently. Runtime reasoning effort, whole-workflow latency, cost and production quality were outside these measurements.</p>
+      <p><a href="https://github.com/jaredchu/agents-collab/blob/fcc9bbc472356149c1f2f74f0d450b7c5f224ae2/docs/experiments.md#5-matched-review-effort-pilot">Review pilot, larger review trial and writer trial</a></p>
+
+      <h2 id="neon-import"><span class="num">Experimental transport check · Preview.8</span>A correct review can still fail verified import</h2>
+      <p>Gemini 4 Neon found the planted routing defect in both runs on a synthetic three-file fixture. With Antigravity CLI 1.5.25, the largest tested packet to import successfully contained 2,218,750 UTF-8 source bytes. The smallest observed import failure contained 2,219,531. Antigravity checkpointed during source turn 16, and the final saved generation lacked the earlier turns required to verify the review.</p>
+      <p>Both runs used automatic chunking with 16 source turns and a final review turn. The largest rendered turn was 140,470 bytes in each run. The 170,000-byte guard applies to each turn. The observed import boundary depends on the fixture, tokenization, session context and runtime.</p>
+      <p><a href="https://github.com/jaredchu/agents-collab/blob/28d458ef7f04296c532613543277289986c85777/docs/verification-history.md#observed-neon-import-boundary-on-preview8">Fixture, observed import boundary and limits</a></p>
 
       <h2 id="cli-usefulness"><span class="num">9 November 2026 · Six workflows complete</span>Same skill, with and without the Rust CLI</h2>
       <p>We published the protocol before calls, then ran three authored tasks in disposable copies of public Agents Collab commit <code>94e5723</code>. A used the skill and manual records; B added the source-only CLI. Both used requested Sol 6.1 / High writing and fresh Astra / High reviews. The host still called the models; runtime effort was not independently attested.</p>

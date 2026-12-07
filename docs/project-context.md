@@ -33,6 +33,14 @@ invocation remains the supported fallback.
 
 ## Current status
 
+The [Experiments page](https://agents-collab.com/experiments/#matched-effort)
+summarizes the matched Opus review and writer trials on synthetic fixtures.
+The [Antigravity transport note](https://agents-collab.com/experiments/#neon-import)
+records the preview.8 fixture in which Neon found the planted defect but the
+CLI refused import because the saved session lacked the evidence to verify it.
+[Matched trials](experiments.md#5-matched-review-effort-pilot) ·
+[Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
+
 ### Current overview
 
 Preview.9 is the scoped explicit-review beta for Codex CLI on macOS arm64 with
