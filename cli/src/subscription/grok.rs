@@ -3,12 +3,12 @@
 use super::{
     Authentication, AuthenticationStatus, Evidence, Percentage, PercentageBasis, ProbeOutcome,
     Provider, ProviderFields, ProviderReport, QuotaRow, Reason, Surface,
-    reset::utc_reset,
+    reset::{period_is_active, utc_reset},
     runner::{ProbeRunner, RpcReply, RpcSession, SystemRunner},
     status_probe, version_probe,
 };
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 const VERSION: Surface = Surface::GrokVersion;
 const BILLING: Surface = Surface::GrokBilling;
@@ -163,7 +163,7 @@ impl Billing {
             authentication: authentication(AuthenticationStatus::SignedIn),
             plan,
             quota: if config.is_object() || config.is_null() {
-                quota(config)
+                quota(config, crate::storage::now_since_epoch())
             } else {
                 Evidence::unavailable(Reason::InvalidResponse, BILLING)
             },
@@ -188,16 +188,27 @@ fn plan_label(tier: &str) -> Option<&'static str> {
     }
 }
 
-fn quota(config: &Value) -> Evidence<Vec<QuotaRow>> {
-    let Some(raw) = config
-        .get("creditUsagePercent")
-        .filter(|raw| !raw.is_null())
-    else {
-        return Evidence::not_reported(BILLING);
+fn quota(config: &Value, now: Duration) -> Evidence<Vec<QuotaRow>> {
+    let period = &config["currentPeriod"];
+    let window = match period["type"].as_str() {
+        Some("USAGE_PERIOD_TYPE_WEEKLY") => Some("weekly"),
+        Some("USAGE_PERIOD_TYPE_MONTHLY") => Some("monthly"),
+        _ => None,
     };
-    let Some(percentage) = raw
-        .as_f64()
-        .and_then(|used| Percentage::new(PercentageBasis::Used, used))
+    let used = match config.get("creditUsagePercent") {
+        Some(raw) if !raw.is_null() => raw.as_f64(),
+        // Grok can omit zero usage while still reporting a complete active period.
+        None if window.is_some()
+            && period["start"]
+                .as_str()
+                .zip(period["end"].as_str())
+                .is_some_and(|(start, end)| period_is_active(start, end, now)) =>
+        {
+            Some(0.0)
+        }
+        _ => return Evidence::not_reported(BILLING),
+    };
+    let Some(percentage) = used.and_then(|used| Percentage::new(PercentageBasis::Used, used))
     else {
         return Evidence::unavailable(Reason::InvalidResponse, BILLING);
     };
@@ -205,12 +216,6 @@ fn quota(config: &Value) -> Evidence<Vec<QuotaRow>> {
         Some(true) => "grok_shared",
         Some(false) => "grok_build",
         None => "grok_subscription",
-    };
-    let period = &config["currentPeriod"];
-    let window = match period["type"].as_str() {
-        Some("USAGE_PERIOD_TYPE_WEEKLY") => Some("weekly".into()),
-        Some("USAGE_PERIOD_TYPE_MONTHLY") => Some("monthly".into()),
-        _ => None,
     };
     let reset_at = match period.get("end").filter(|value| !value.is_null()) {
         None => Evidence::not_reported(BILLING),
@@ -225,7 +230,7 @@ fn quota(config: &Value) -> Evidence<Vec<QuotaRow>> {
     Evidence::observed(
         vec![QuotaRow {
             scope: scope.into(),
-            window,
+            window: window.map(str::to_owned),
             percentage,
             reset_at,
             exhausted: Evidence::not_reported(BILLING),
@@ -239,6 +244,73 @@ fn quota(config: &Value) -> Evidence<Vec<QuotaRow>> {
 mod tests {
     use super::*;
     use crate::subscription::runner::CommandOutput;
+
+    #[test]
+    fn missing_usage_defaults_to_zero_only_during_a_known_period() {
+        let start = Duration::from_secs(86_400);
+        let end = Duration::from_secs(8 * 86_400) + Duration::from_millis(123);
+        let mut config = json!({
+            "currentPeriod": {
+                "type": "USAGE_PERIOD_TYPE_WEEKLY",
+                "start": "1970-01-02T00:00:00Z",
+                "end": "1970-01-09T00:00:00.123+00:00"
+            },
+            "isUnifiedBillingUser": true,
+        });
+        for at in [start, end - Duration::from_nanos(1)] {
+            let Evidence::Observed { value, .. } = quota(&config, at) else {
+                panic!("active period should report quota");
+            };
+            assert_eq!(value[0].scope, "grok_shared");
+            assert_eq!(value[0].window.as_deref(), Some("weekly"));
+            assert_eq!(value[0].percentage.remaining(), 100.0);
+            assert_eq!(
+                value[0].reset_at,
+                Evidence::observed("1970-01-09T00:00:00.123Z".into(), BILLING)
+            );
+        }
+        assert_eq!(
+            quota(&config, start - Duration::from_nanos(1)),
+            Evidence::not_reported(BILLING)
+        );
+        assert_eq!(quota(&config, end), Evidence::not_reported(BILLING));
+
+        config["currentPeriod"]["type"] = json!("USAGE_PERIOD_TYPE_MONTHLY");
+        assert!(matches!(quota(&config, start), Evidence::Observed { .. }));
+        config["currentPeriod"]["type"] = json!("unknown");
+        assert_eq!(quota(&config, start), Evidence::not_reported(BILLING));
+        config["currentPeriod"]["type"] = json!("USAGE_PERIOD_TYPE_WEEKLY");
+        config["currentPeriod"]["start"] = Value::Null;
+        assert_eq!(quota(&config, start), Evidence::not_reported(BILLING));
+        config["currentPeriod"]["start"] = json!("1970-01-02T00:00:00Z");
+        config["currentPeriod"]["end"] = json!("1970-02-30T00:00:00Z");
+        assert_eq!(quota(&config, start), Evidence::not_reported(BILLING));
+    }
+
+    #[test]
+    fn active_period_preserves_explicit_usage_and_null() {
+        let mut config = json!({
+            "currentPeriod": {
+                "type": "USAGE_PERIOD_TYPE_WEEKLY",
+                "start": "1970-01-02T00:00:00Z",
+                "end": "1970-01-09T00:00:00Z"
+            },
+            "creditUsagePercent": 25.0,
+        });
+        let now = Duration::from_secs(2 * 86_400);
+        let Evidence::Observed { value, .. } = quota(&config, now) else {
+            panic!("explicit percentage should be reported");
+        };
+        assert_eq!(value[0].percentage.remaining(), 75.0);
+
+        config["creditUsagePercent"] = Value::Null;
+        assert_eq!(quota(&config, now), Evidence::not_reported(BILLING));
+        config["creditUsagePercent"] = json!("0");
+        assert_eq!(
+            quota(&config, now),
+            Evidence::unavailable(Reason::InvalidResponse, BILLING)
+        );
+    }
 
     #[test]
     fn recognizes_the_same_build_banners_as_the_reviewer() {

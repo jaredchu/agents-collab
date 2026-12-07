@@ -9,6 +9,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(super) struct ScheduleStatus {
+    pub(super) detail: String,
+    pub(super) compact: String,
+}
+
 pub(super) struct ClaudeSchedule {
     path: PathBuf,
     model: String,
@@ -82,7 +87,7 @@ impl ClaudeSchedule {
             }
             Ok(RefreshOutcome::Updated { delay, .. }) => {
                 self.failures = 0;
-                self.note = "snapshot updated".into();
+                self.note.clear();
                 self.interval.max(delay)
             }
             Err(RefreshError::Pause(error)) => {
@@ -114,25 +119,32 @@ impl ClaudeSchedule {
         self.note = format!("paused ({reason})");
     }
 
-    pub(super) fn status(&self, now: Instant) -> String {
-        let label = "Scheduled Claude refresh";
+    pub(super) fn status(&self, now: Instant) -> ScheduleStatus {
         if self.job.is_some() {
-            return format!(
-                "{label}: checking {model} (uses allowance or credits)",
-                model = self.model
-            );
+            return ScheduleStatus {
+                detail: format!("checking {} (uses allowance or credits)", self.model),
+                compact: "checking".into(),
+            };
         }
         let Some(next) = self.next else {
-            return format!("{label}: {}", self.note);
+            return ScheduleStatus {
+                detail: self.note.clone(),
+                compact: "paused".into(),
+            };
         };
         let seconds = next.saturating_duration_since(now).as_secs();
         let minutes = seconds.div_ceil(60);
-        let note = if self.note.is_empty() {
-            String::new()
+        if self.note.is_empty() {
+            ScheduleStatus {
+                detail: format!("next check in {minutes}m"),
+                compact: format!("next {minutes}m"),
+            }
         } else {
-            format!("{}; ", self.note)
-        };
-        format!("{label}: {note}next check in {minutes}m")
+            ScheduleStatus {
+                detail: format!("{} | retry in {minutes}m", self.note),
+                compact: format!("failed, retry in {minutes}m"),
+            }
+        }
     }
 }
 
@@ -177,6 +189,6 @@ mod tests {
             completed,
         );
         assert!(schedule.next.is_none());
-        assert!(schedule.status(completed).contains("paused"));
+        assert!(schedule.status(completed).detail.contains("paused"));
     }
 }

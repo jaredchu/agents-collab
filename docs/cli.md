@@ -347,9 +347,10 @@ The delay doubles from the configured interval up to four hours for intervals
 shorter than four hours. A known exhausted window delays refresh until its
 reset. Account, model, or configuration failures pause the schedule. If Claude
 reports usage credits, watch pauses this schedule and records a cooldown of at
-least four hours for restarts. The Claude card shows the schedule state and
-still reports the age of the saved quota windows. Closing watch stops scheduled
-attempts.
+least four hours for restarts. The Claude card shows the available snapshot age
+and schedule state on one line below its heading, with shorter wording on
+narrow terminals. The age is shown as a range when the visible quota windows
+were observed at different times. Closing watch stops scheduled attempts.
 
 ### Claude quota snapshots
 

@@ -105,7 +105,11 @@ non-unified Build balance, or `grok_subscription` if the CLI omits that
 distinction. The row has a `weekly` or `monthly` window when the period is
 recognized and a reset when its UTC timestamp is valid. The adapter uses
 the included quota percentage, with no inference from extra credits,
-session token counts, or legacy currency balances.
+session token counts, or legacy currency balances. If the percentage field
+is omitted and the current weekly or monthly period has valid UTC boundaries
+that contain the check time, the adapter reports 100% remaining. An explicit
+null remains unknown, as does an omitted percentage without a valid active
+period.
 
 Claude snapshot rows require a matching eligible account. They have scope
 `claude_subscription` and windows `five_hour` or `seven_day`, with

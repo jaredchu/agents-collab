@@ -4,6 +4,7 @@ use super::super::{
     Authentication, AuthenticationStatus, Coverage, Evidence, Probe, ProbeOutcome, Provider,
     ProviderReport, QuotaRow, Reason, Surface, codex::utc_timestamp, label, reset,
 };
+use super::claude_schedule::ScheduleStatus;
 use crossterm::style::Color;
 use frame::{Ink, Row, Span, align, wrap};
 use std::{
@@ -23,7 +24,7 @@ pub(super) struct ProviderView {
     plan: Field<String>,
     quota: Field<Vec<QuotaRow>>,
     issues: Vec<Probe>,
-    claude_schedule: Option<String>,
+    claude_schedule: Option<ScheduleStatus>,
 }
 
 impl ProviderView {
@@ -40,7 +41,7 @@ impl ProviderView {
         }
     }
 
-    pub(super) fn set_claude_schedule(&mut self, status: String) {
+    pub(super) fn set_claude_schedule(&mut self, status: ScheduleStatus) {
         self.claude_schedule = Some(status);
     }
 
@@ -136,12 +137,26 @@ impl ProviderView {
             badge.push(Span::new(format!("  {}s ago", age(now, at)), Ink::Muted));
         }
         let mut rows = align(width, title, badge);
-        if let Some(status) = &self.claude_schedule {
-            rows.extend(
-                wrap(status, width.max(1))
-                    .into_iter()
-                    .map(|line| vec![Span::new(line, Ink::Muted)]),
-            );
+        let as_of = if self.provider == Provider::Claude {
+            i64::try_from(wall_now).ok().and_then(utc_timestamp)
+        } else {
+            None
+        };
+        let visible = |row: &&QuotaRow| as_of.as_deref().is_none_or(|at| !row.reset_passed(at));
+        let snapshot = match &self.quota.latest {
+            Some(Evidence::Observed { value, .. }) => {
+                let times = value
+                    .iter()
+                    .filter(visible)
+                    .filter_map(|row| row.observed_at_unix);
+                snapshot_age(times, wall_now)
+            }
+            _ => None,
+        };
+        if let Some(status) =
+            claude_status(width, snapshot.as_deref(), self.claude_schedule.as_ref())
+        {
+            rows.push(vec![Span::new(status, Ink::Muted)]);
         }
         if self.checked_at.is_none() || self.summary.0 == "CLI missing" {
             return rows;
@@ -172,16 +187,11 @@ impl ProviderView {
         let show_manual_instead = manual_usage.is_some()
             && matches!(self.quota.latest, Some(Evidence::Unsupported { .. }));
         if !show_manual_instead {
-            let as_of = if self.provider == Provider::Claude {
-                i64::try_from(wall_now).ok().and_then(utc_timestamp)
-            } else {
-                None
-            };
             self.quota
                 .append(&mut rows, width, "Quota", now, |quota, ink| {
                     let rows: Vec<_> = quota
                         .iter()
-                        .filter(|window| as_of.as_deref().is_none_or(|at| !window.reset_passed(at)))
+                        .filter(visible)
                         .flat_map(|window| quota_rows(window, width, ink, wall_now))
                         .collect();
                     if rows.is_empty() {
@@ -237,6 +247,59 @@ impl ProviderView {
         }
         rows
     }
+}
+
+fn snapshot_age(times: impl Iterator<Item = u64>, wall_now: u64) -> Option<String> {
+    let mut ages = times.map(|at| wall_now.saturating_sub(at));
+    let first = ages.next()?;
+    let (youngest, oldest) = ages.fold((first, first), |(min, max), age| {
+        (min.min(age), max.max(age))
+    });
+    Some(if youngest == oldest {
+        format!("{youngest}s")
+    } else {
+        format!("{youngest}-{oldest}s")
+    })
+}
+
+fn claude_status(
+    width: usize,
+    age: Option<&str>,
+    schedule: Option<&ScheduleStatus>,
+) -> Option<String> {
+    let line = match (age, schedule) {
+        (Some(age), Some(schedule)) => {
+            let full = format!("Snapshot observed {age} ago | {}", schedule.detail);
+            let shorter = format!("{age} ago | {}", schedule.detail);
+            let compact = format!("{age} ago | {}", schedule.compact);
+            [full, shorter, compact]
+                .into_iter()
+                .find(|line| line.len() <= width)
+                .unwrap_or_else(|| schedule.compact.clone())
+        }
+        (Some(age), None) => {
+            let short = format!("{age} ago");
+            let full = format!("Snapshot observed {short}");
+            if full.len() <= width { full } else { short }
+        }
+        (None, Some(schedule)) => {
+            let full = format!("Scheduled Claude refresh: {}", schedule.detail);
+            if full.len() <= width {
+                full
+            } else if schedule.detail.len() <= width {
+                schedule.detail.clone()
+            } else {
+                schedule.compact.clone()
+            }
+        }
+        (None, None) => return None,
+    };
+    let mut line = frame::clean(&line);
+    if line.len() > width {
+        line.truncate(width.saturating_sub(3));
+        line.push_str(&"..."[..width.min(3)]);
+    }
+    Some(line)
 }
 
 struct Field<T> {
@@ -380,13 +443,6 @@ fn quota_rows(row: &QuotaRow, width: usize, stale: Option<Ink>, wall_now: u64) -
         Span::new("─".repeat(bar_width - filled), Ink::Track),
     ];
     rows.extend(align(width, bar, vec![Span::new(reset, Ink::Muted)]));
-    if let Some(observed) = row.observed_at_unix {
-        let age = wall_now.saturating_sub(observed);
-        rows.push(vec![Span::new(
-            format!("Snapshot observed {age}s ago"),
-            Ink::Muted,
-        )]);
-    }
     rows
 }
 
@@ -561,19 +617,22 @@ mod tests {
     fn cached_claude_windows_expire_independently_between_refreshes() {
         let now = Instant::now();
         let source = Surface::ClaudeDelegateStream;
-        let row = |window: &str, used, reset| QuotaRow {
+        let row = |window: &str, used, reset, observed| QuotaRow {
             scope: "claude_subscription".into(),
             window: Some(window.into()),
             percentage: Percentage::new(PercentageBasis::Used, used).unwrap(),
             reset_at: Evidence::observed(utc_timestamp(reset).unwrap(), source),
             exhausted: Evidence::not_reported(source),
-            observed_at_unix: Some(990),
+            observed_at_unix: Some(observed),
         };
         let mut view = ProviderView::new(Provider::Claude);
         view.checked_at = Some(now);
         view.quota.update(
             Some(Evidence::observed(
-                vec![row("five_hour", 35.0, 1001), row("seven_day", 17.0, 1063)],
+                vec![
+                    row("five_hour", 35.0, 1001, 990),
+                    row("seven_day", 17.0, 1063, 980),
+                ],
                 source,
             )),
             now,
@@ -586,12 +645,16 @@ mod tests {
         let first = render(1000);
         assert!(first.contains("65% remaining"));
         assert!(first.contains("Reset in 2m"));
+        assert!(first.contains("Snapshot observed 10-20s ago"));
         let at_reset = render(1001);
         assert!(!at_reset.contains("65% remaining"));
         assert!(at_reset.contains("83% remaining"));
+        assert!(at_reset.contains("Snapshot observed 21s ago"));
         let one_minute = render(1003);
         assert!(one_minute.contains("Reset in 1m"));
         assert!(!one_minute.contains("Reset in 2m"));
-        assert!(render(1063).contains("No windows reported"));
+        let expired = render(1063);
+        assert!(expired.contains("No windows reported"));
+        assert!(!expired.contains("Snapshot observed"));
     }
 }

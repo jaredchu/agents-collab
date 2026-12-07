@@ -1,24 +1,36 @@
 //! Validate provider reset times and format a countdown for the terminal.
 
+use std::time::Duration;
+
 struct Reset<'a> {
     timestamp: &'a str,
     unix_seconds: i64,
-    fractional: bool,
+    nanoseconds: u32,
 }
 
 pub(super) fn utc_reset(value: &str) -> Option<String> {
     Some(format!("{}Z", parse(value)?.timestamp))
 }
 
+pub(super) fn period_is_active(start: &str, end: &str, now: Duration) -> bool {
+    let Ok(seconds) = i64::try_from(now.as_secs()) else {
+        return false;
+    };
+    let now = (seconds, now.subsec_nanos());
+    parse(start).is_some_and(|start| (start.unix_seconds, start.nanoseconds) <= now)
+        && parse(end).is_some_and(|end| now < (end.unix_seconds, end.nanoseconds))
+}
+
 pub(super) fn countdown(value: &str, now: u64) -> Option<String> {
     let reset = parse(value)?;
     let now = i64::try_from(now).unwrap_or(i64::MAX);
-    if reset.unix_seconds < now || (reset.unix_seconds == now && !reset.fractional) {
+    let fractional = reset.nanoseconds != 0;
+    if reset.unix_seconds < now || (reset.unix_seconds == now && !fractional) {
         return Some("due".into());
     }
 
     let seconds = u64::try_from(reset.unix_seconds - now).ok()?;
-    let minutes = (seconds + u64::from(reset.fractional)).div_ceil(60);
+    let minutes = (seconds + u64::from(fractional)).div_ceil(60);
     let hours = minutes / 60;
     let days = hours / 24;
     let minutes = minutes % 60;
@@ -78,15 +90,15 @@ fn parse(value: &str) -> Option<Reset<'_>> {
     let days = days_before_year(year) - days_before_year(1970)
         + i64::from(month_days[..month].iter().sum::<u32>() + day - 1);
     let unix_seconds = days * 86_400 + i64::from(hour * 3600 + minute * 60 + second);
-    let fractional = fraction.bytes().any(|digit| digit != b'0');
+    let nanoseconds = digits(fraction.as_bytes())? * 10_u32.pow(9 - fraction.len() as u32);
     // The bare Unix epoch is a provider sentinel for a missing reset.
-    if unix_seconds == 0 && !fractional {
+    if unix_seconds == 0 && nanoseconds == 0 {
         return None;
     }
     Some(Reset {
         timestamp,
         unix_seconds,
-        fractional,
+        nanoseconds,
     })
 }
 
