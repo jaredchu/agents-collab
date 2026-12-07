@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.0-preview.10
+
+- Pass user-supplied normalized absolute paths directly to the backend
+  selector and collaboration profile. Keep the guard against traversal
+  components and explain how to retry with the intended path.
+- Keep the scoped explicit-review beta and reuse optional CLI v0.1.7 for
+  macOS arm64.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.10.md)
+
 ## v0.2.0-preview.9
 
 - Keep the routine solo exit for small, non-consequential work without

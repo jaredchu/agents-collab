@@ -37,7 +37,8 @@ invocation remains the supported fallback.
 
 Preview.9 is the scoped explicit-review beta for Codex CLI on macOS arm64 with
 manual records and a configured Claude CLI reviewer. The same GitHub prerelease
-serves the preview.9 package. [Qualification](#preview9-explicit-review-beta-qualification)
+serves the preview.9 package. [Publication](#preview9-publication) ·
+[Qualification](#preview9-explicit-review-beta-qualification)
 
 The local website checks require the install command wrappers on the homepage
 and Guide before deployment and check other public HTML for stray wrapper
@@ -272,7 +273,26 @@ defect. This establishes receipt handling for that Claude CLI path. The
 Codex routing checks used explicit invocation.
 
 The candidate pairs the 17-file skill ZIP with the existing CLI 0.1.7
-archive for macOS arm64. Publication is pending.
+archive for macOS arm64.
+
+### Preview.9 publication
+
+GitHub published the 17-file skill ZIP, the existing macOS arm64 CLI v0.1.7
+archive and `SHA256SUMS` from `d377020`. The three public files matched the
+prepared assets and GitHub asset digests. Both archive checksums passed. The
+ZIP matched the tested skill files. The CLI installed from the downloaded
+archive in an isolated fixture and reported `agents-collab 0.1.7`. The
+installed binary matched the archive manifest digest.
+
+Cloudflare Pages deployed the same commit from `main`. All 21 production
+responses matched the build, including the two install commands and a real
+404. The site ZIP matched the GitHub ZIP, and the site manifest verified the
+ZIP and example profile. The Guide's release assets and tagged backend
+instructions resolved. A clean project-scoped install with Skills CLI 1.10.1
+resolved the published tag at `d377020` and matched all 17 ZIP files.
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9) ·
+[Production deployment](https://github.com/jaredchu/agents-collab/actions/runs/47618491867) ·
+[Live setup guide](https://agents-collab.com/guide/#install)
 
 ### Preview.9 explicit-review beta qualification
 
@@ -298,9 +318,16 @@ selector.
 
 The fixture transport invoked the real Claude CLI and controlled the
 interruption. These checks qualify explicit, review-only use with manual
-records on the tested host and transport. The maintainer promoted this scope to beta on the existing
-[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9).
-The [live guide](https://agents-collab.com/guide/#beta-workflow) reflects that scope.
+records on the tested host and transport.
+
+The maintainer promoted this scope to beta on 6 December 2026 under the
+existing `v0.2.0-preview.9` GitHub prerelease. The tag and all three assets
+match the original publication. Cloudflare Pages deployed the beta wording
+from `8c72001` and verified all 21 production responses, including the
+pinned install paths and the released skill ZIP.
+[GitHub prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.9) ·
+[Live beta guide](https://agents-collab.com/guide/#beta-workflow) ·
+[Site deployment](https://github.com/jaredchu/agents-collab/actions/runs/47620455635)
 
 ### Selector-path setup follow-up
 
@@ -313,6 +340,16 @@ A fresh Codex CLI session loaded the rebuilt skill, passed both supplied paths
 on its first status call, selected manual records, and validated the profile.
 This check covered read-only preflight in an isolated fixture.
 [Selector arguments and path errors](../skills/agents-collab/references/backend.md#identities-and-arguments)
+
+### Preview.10 candidate
+
+The preview.10 candidate packages the selector fix and reuses the
+published CLI v0.1.7 archive. A fresh Codex CLI preflight using the
+candidate ZIP passed on the first selector call. Both asset checksums,
+the website build, and all 309 Python tests passed. The tested beta
+scope stays limited to explicit review with manual records and one
+configured Claude CLI reviewer.
+[Candidate notes](releases/v0.2.0-preview.10.md)
 
 ## Evidence and limits
 
