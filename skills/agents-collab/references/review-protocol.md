@@ -268,6 +268,35 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    conversation or result evidence. Treat a quota or access failure as an
    unfinished assignment. A settings acknowledgement does not attest
    runtime reasoning or establish filesystem isolation.
+
+   When the enabled record CLI's `backend capabilities --json` lists
+   `"agy_single_turn_check": true`, use it after the process exits. It
+   matches the nested Antigravity CLI 1.5.24 and 1.5.25 event format, with a
+   live one-turn check on 1.5.25. Save stdout unchanged in a private `host/`
+   file. Write a private request with the observed process exit code.
+   `invocation` is `null` or the expected conversation UUID. `effort` may be
+   `null`.
+
+   ```json
+   {"events": "/absolute/task/host/agy-stdout.ndjson", "model": "MODEL",
+    "effort": "high", "exit_code": 0, "invocation": null}
+   ```
+
+   Run the record CLI binary named in `backend.json`, here `$AGENTS_COLLAB`:
+
+   ```sh
+   "$AGENTS_COLLAB" review agy-single-turn --input REQUEST --json
+   ```
+
+   The events path must be absolute, without symlink components, and at most
+   8 MiB. The command launches nothing and writes nothing. On `ok: true`,
+   record completion with the returned `invocation`. Save the decoded
+   `data.response` string as the terminal original. Decoding keeps its exact
+   UTF-8 bytes, and `response_sha256` confirms them. On failure, keep the
+   stream and treat the assignment as unfinished. Released CLI v0.1.7 lacks
+   this command. With that build, apply the checks above to the nested `init`
+   and `result` records yourself.
+
    The renderer places position witnesses in the frozen context. Numbered
    `Agents-Collab-Checkpoint` lines follow the sealed packet and each source
    file except the last. Inside the sealed packet and each source file,

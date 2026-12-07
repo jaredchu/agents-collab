@@ -164,6 +164,20 @@ The observed import boundary is specific to the tested fixture and runtime.
 [2,400,000-byte midpoint](verification-history.md#2400000-byte-neon-midpoint-review-on-preview8) ·
 [3,200,000-byte follow-up](verification-history.md#3200000-byte-neon-review-on-preview8)
 
+The current source CLI adds `review agy-single-turn`, an offline check that
+a host runs after an ordinary one-turn `agy` process exits. The host supplies
+the captured stream, observed exit code, and requested model and effort. The
+command reuses the chunked import's checks of the nested init, step, and result
+records. It returns the validated conversation ID and the exact response
+string. The command launches no provider and writes nothing. It also does not
+attest runtime effort, isolation, or delivery. Released CLI v0.1.7 lacks the
+command. The ordinary import still checks position witnesses, and the chunked
+import still checks its full turn plan. Synthetic fixtures cover failure cases.
+On 2026-12-07 a live Antigravity CLI 1.5.25 one-turn stream passed the source
+command, and the returned UTF-8 response matched the captured terminal result.
+[Command contract](cli.md#check-a-single-turn-antigravity-stream) ·
+[Antigravity procedure](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review)
+
 CLI v0.1.4 restores Antigravity quota for 1.5.22 in one-shot status
 and watch. The standalone JSON usage command is checked through help output.
 Version reporting runs afterward. Watch pauses polling after an unexpected
