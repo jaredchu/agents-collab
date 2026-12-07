@@ -401,13 +401,17 @@ class Website(unittest.TestCase):
             REPO_URL + "/blob/v0.2.0-preview.10/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",
             REPO_URL + "/blob/v0.2.0-preview.10/docs/cli.md#subscription-status",
             REPO_URL + "/blob/v0.2.0-preview.10/docs/cli.md#optional-backend-installation",
+            REPO_URL + "/blob/fcc9bbc472356149c1f2f74f0d450b7c5f224ae2"
+            "/docs/experiments.md#5-matched-review-effort-pilot",
+            REPO_URL + "/blob/28d458ef7f04296c532613543277289986c85777"
+            "/docs/verification-history.md#observed-neon-import-boundary-on-preview8",
         }
         for rel in PAGES:
             with self.subTest(page=rel):
                 text = self.read(rel)
                 # Every page links the selected repository and its LICENSE, and
-                # no unrelated repository location for this project. Frozen
-                # public study references stay under this repository’s evals/.
+                # no unrelated repository location for this project. Study
+                # links point to checked report locations or approved docs.
                 self.assertIn(f'href="{REPO_URL}"', text)
                 self.assertIn(f'href="{LICENSE_URL}"', text)
                 for ref in re.findall(r'href="(https?://github\.com/[^"]*agents-collab[^"]*)"', text):
