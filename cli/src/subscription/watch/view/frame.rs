@@ -6,7 +6,9 @@ use crossterm::{
 };
 use std::io;
 
-pub(super) const TWO_COLUMN_WIDTH: usize = 86;
+// Two 38-column card interiors (including padding) plus three borders.
+pub(super) const TWO_COLUMN_WIDTH: usize = 79;
+pub(super) const INLINE_GAP: usize = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Ink {
@@ -56,6 +58,15 @@ pub(super) fn clean(text: &str) -> String {
         .collect()
 }
 
+pub(super) fn truncate(text: &str, space: usize) -> String {
+    let mut text = clean(text);
+    if text.len() > space {
+        text.truncate(space.saturating_sub(3));
+        text.push_str(&"..."[..space.min(3)]);
+    }
+    text
+}
+
 pub(super) fn wrap(text: &str, space: usize) -> Vec<String> {
     let text = clean(text);
     let mut remaining = text.as_str();
@@ -81,7 +92,7 @@ fn pad(row: &mut Row, size: usize, ink: Ink) {
 }
 
 pub(super) fn align(size: usize, mut left: Row, mut right: Row) -> Vec<Row> {
-    if width(&left) + width(&right) + 2 <= size {
+    if width(&left) + width(&right) + INLINE_GAP <= size {
         pad(&mut left, size - width(&right), Ink::Plain);
         left.append(&mut right);
         vec![left]
@@ -108,9 +119,9 @@ fn fit(row: Row, size: usize) -> Vec<Row> {
 }
 
 pub(super) fn banner(size: usize, delay: u64) -> Row {
-    let mut banner = vec![Span::new("  Subscription status", Ink::Title)];
-    let delay = Span::new(format!("Refresh delay {delay}s  "), Ink::Banner);
-    if width(&banner) + delay.width() + 2 <= size {
+    let mut banner = vec![Span::new("Subscription status", Ink::Title)];
+    let delay = Span::new(format!("Refresh delay {delay}s"), Ink::Banner);
+    if width(&banner) + delay.width() + INLINE_GAP <= size {
         pad(&mut banner, size - delay.width(), Ink::Banner);
         banner.push(delay);
     } else {
@@ -124,58 +135,63 @@ pub(super) fn grid<T>(
     size: usize,
     contents: impl Fn(&T, usize) -> Vec<Row>,
 ) -> Vec<Row> {
-    const GUTTER: usize = 2;
-    let columns = if size >= TWO_COLUMN_WIDTH { 2 } else { 1 };
-    let left = if columns == 2 {
-        (size - GUTTER) / 2
-    } else {
-        size
+    let two_columns = size >= TWO_COLUMN_WIDTH;
+    let columns = if two_columns { 2 } else { 1 };
+    let interior = size - columns - 1;
+    let left_width = interior / columns;
+    let right_width = interior - left_width;
+    let border = |left, joint, right| {
+        let mut text = format!("{left}{}", "─".repeat(left_width));
+        if two_columns {
+            text.push(joint);
+            text.push_str(&"─".repeat(right_width));
+        }
+        text.push(right);
+        vec![Span::new(text, Ink::Muted)]
     };
-    let right = size - left - if columns == 2 { GUTTER } else { 0 };
+    let append_cell = |row: &mut Row, mut cell: Row, cell_width| {
+        row.push(Span::new(" ", Ink::Plain));
+        pad(&mut cell, cell_width, Ink::Plain);
+        row.append(&mut cell);
+        row.push(Span::new(" │", Ink::Muted));
+    };
+    let left_content_width = left_width - 2;
+    let right_content_width = right_width.saturating_sub(2);
     let mut grid = Vec::new();
 
     for pair in panels.chunks(columns) {
-        if !grid.is_empty() {
-            grid.push(Vec::new());
-        }
-        let first = contents(&pair[0], left - 4);
-        if let Some(second) = pair.get(1) {
-            let second = contents(second, right - 4);
-            let height = first.len().max(second.len());
-            let first = card(first, left, height);
-            let second = card(second, right, height);
-            grid.extend(first.into_iter().zip(second).map(|(mut a, mut b)| {
-                a.push(Span::new(" ".repeat(GUTTER), Ink::Plain));
-                a.append(&mut b);
-                a
-            }));
+        grid.push(if grid.is_empty() {
+            border('╭', '┬', '╮')
         } else {
-            let height = first.len();
-            grid.extend(card(first, left, height));
+            border('├', '┼', '┤')
+        });
+        let mut left = contents(&pair[0], left_content_width).into_iter();
+        let mut right = pair
+            .get(1)
+            .map_or_else(Vec::new, |panel| contents(panel, right_content_width))
+            .into_iter();
+        let height = left.len().max(right.len());
+        for _ in 0..height {
+            let mut row = vec![Span::new("│", Ink::Muted)];
+            append_cell(
+                &mut row,
+                left.next().unwrap_or_default(),
+                left_content_width,
+            );
+            if two_columns {
+                append_cell(
+                    &mut row,
+                    right.next().unwrap_or_default(),
+                    right_content_width,
+                );
+            }
+            grid.push(row);
         }
+    }
+    if !grid.is_empty() {
+        grid.push(border('╰', '┴', '╯'));
     }
     grid
-}
-
-fn card(body: Vec<Row>, size: usize, height: usize) -> Vec<Row> {
-    let border = |a, b| {
-        vec![Span::new(
-            format!("{a}{}{b}", "─".repeat(size - 2)),
-            Ink::Muted,
-        )]
-    };
-    let missing = height - body.len();
-    let contents = body.into_iter().chain((0..missing).map(|_| Vec::new()));
-    let mut rows = vec![border('╭', '╮')];
-    for mut inside in contents {
-        pad(&mut inside, size - 4, Ink::Plain);
-        let mut row = vec![Span::new("│ ", Ink::Muted)];
-        row.append(&mut inside);
-        row.push(Span::new(" │", Ink::Muted));
-        rows.push(row);
-    }
-    rows.push(border('╰', '╯'));
-    rows
 }
 
 const BACKGROUND: Color = Color::AnsiValue(235);
