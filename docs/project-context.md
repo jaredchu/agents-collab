@@ -341,6 +341,14 @@ on its first status call, selected manual records, and validated the profile.
 This check covered read-only preflight in an isolated fixture.
 [Selector arguments and path errors](../skills/agents-collab/references/backend.md#identities-and-arguments)
 
+**Retirement check.** After a relevant Codex CLI or model update, replay the
+same setup in fresh sessions on the affected configurations. Compare the
+shipped skill with a temporary copy that omits only the verbatim-path
+reminder. Remove the reminder when the first status call in the test copy
+passes both supplied paths exactly, selects the expected backend, and
+validates the profile. Keep the selector guard and verify separately
+that traversal paths are rejected.
+
 ### Preview.10 candidate
 
 The preview.10 candidate packages the selector fix and reuses the
