@@ -2,6 +2,16 @@
 
 Read `README.md` and `docs/project-context.md` before changes.
 
+## Design and development philosophy
+
+Give AI agents real engineering work with clear acceptance checks. Build workflows that adapt as models improve, and test them with the models you use today.
+
+Keep workflows as simple as their acceptance checks allow. Test behavior
+changes with a representative task on the affected models and clients in current
+use. For each workaround, record the affected setup, the observed failure, and
+a removal check. Recheck as models and clients improve, and retire the
+workaround when the affected setups pass without it.
+
 ## Scope and evidence
 
 - Keep the reusable skill in `skills/agents-collab/` generic and configured through external profiles. Project documentation has no personal model or reasoning defaults.
