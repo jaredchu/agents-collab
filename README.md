@@ -1,7 +1,7 @@
 # Agents Collab
 
-Agents Collab is an agent skill for developers who use Codex to coordinate
-AI coding agents and independent code review. Configure who writes
+Agents Collab is a Codex skill for delegating coding work and getting
+independent reviews across providers. Configure who writes
 the change and who reviews it, then give each reviewer the same frozen version
 of the change. Claude Code can write or review. Gemini through Antigravity and
 Grok through Grok Build can review.
