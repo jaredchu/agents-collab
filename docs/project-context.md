@@ -2,9 +2,14 @@
 
 ## Purpose
 
-Agents Collab is a skill for configured model collaboration and independent
-review. The [public journal](https://agents-collab.com) describes
-the design and experiments. [Source repository](https://github.com/jaredchu/agents-collab) · [Project history](history.md)
+Agents Collab is a Codex skill for delegating coding work and getting
+independent reviews across providers. The public journal describes the design
+and experiments. [Public journal](https://agents-collab.com) ·
+[Source repository](https://github.com/jaredchu/agents-collab) · [Project history](history.md)
+
+The owner approved this description on 2026-12-08 after two independent
+wording reviews. The beta homepage leads with the qualified workflow for
+requesting a Claude review from Codex. [README](../README.md) · [Homepage source](../website/index.html)
 
 The owner-confirmed product target is dependable implicit activation for
 appropriate teamwork. The [public routing gate](../evals/automatic-routing/2026-11-09/report.md)

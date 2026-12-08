@@ -1,6 +1,6 @@
 # Agents Collab
 
-> Agents Collab has a scoped explicit-review beta for Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. Personal preferences and execution records stay outside shared project files.
+> Agents Collab is a Codex skill for delegating coding work and getting independent reviews across providers. It has a scoped explicit-review beta for Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. Personal preferences and execution records stay outside shared project files.
 
 Project by Jared Chu: https://cv.jaredchu.com/
 Source and MIT license: https://github.com/jaredchu/agents-collab
