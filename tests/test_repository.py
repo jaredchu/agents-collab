@@ -405,6 +405,8 @@ class Website(unittest.TestCase):
             "/docs/experiments.md#5-matched-review-effort-pilot",
             REPO_URL + "/blob/28d458ef7f04296c532613543277289986c85777"
             "/docs/verification-history.md#observed-neon-import-boundary-on-preview8",
+            REPO_URL + "/blob/d150c16f5c2da9bbae368d42ada0a1105010147a"
+            "/docs/experiments.md#8-freehand-reviewer-transport-pilot",
         }
         for rel in PAGES:
             with self.subTest(page=rel):
