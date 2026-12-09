@@ -352,7 +352,14 @@ class NativeDispatchEngineTests(unittest.TestCase):
         self.assertEqual(dispatch["artifact"], context["artifact"])
         self.assertIn("immutable original source", dispatch["message"])
         self.assertNotIn(dispatch["message"], dispatch["argv"])
-        self.assertEqual(dispatch["argv"][:5], [
+        argv = dispatch["argv"]
+        if sys.platform == "darwin":
+            self.assertEqual(argv[:2], ["/usr/bin/sandbox-exec", "-p"])
+            self.assertIn("deny file-read*", argv[2])
+            self.assertIn(str(Path.home() / ".agents"), argv[2])
+            self.assertIn(str(Path.home() / ".gemini/config"), argv[2])
+            argv = argv[3:]
+        self.assertEqual(argv[:5], [
             "agy", "--input-format", "stream-json", "--output-format", "stream-json",
         ])
         self.assertEqual(dispatch["argv"][-2:], ["--effort", "medium"])
@@ -1000,6 +1007,14 @@ printf 'grok 1.0.96 (d7d7ffad0170) [stable]\\n'
                 code, out, err = self.invoke(*args)
                 self.assertEqual(code, 0, err)
                 ordinary = json.loads(out)
+                if role == "reviewer":
+                    argv = ordinary["argv"]
+                    self.assertIn("--safe-mode", argv)
+                    self.assertIn("--disable-slash-commands", argv)
+                    self.assertIn("--strict-mcp-config", argv)
+                    self.assertEqual(argv[-2:], ["--mcp-config", '{"mcpServers":{}}'])
+                else:
+                    self.assertNotIn("argv", ordinary)
                 self.config.write_text(json.dumps(dict(
                     selector, claude_quota_snapshot=str(private / 'quota.json')
                 )))

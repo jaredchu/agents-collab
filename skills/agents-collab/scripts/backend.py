@@ -809,6 +809,7 @@ def check_replacement_output(backend, args, state):
 AGY_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 AGY_PACKET_SETTINGS = {
     "toolPermission": "strict",
+    "useG1Credits": False,
     "permissions": {
         # command(*) covers shell execution inside and outside the sandbox.
         "deny": ["read_file(*)", "write_file(*)", "command(*)",
@@ -1037,6 +1038,40 @@ def agy_launch_arguments(requested, effort):
     if suffix in AGY_LEVELS and suffix != level:
         raise ValueError("agy model slug effort conflicts with the assignment's resolved effort")
     return argv + ["--effort", level]
+
+
+def agy_reviewer_argv(argv):
+    """Keep macOS packet reviewers from reading user customization roots."""
+    sandbox = Path("/usr/bin/sandbox-exec")
+    if sys.platform != "darwin" or not sandbox.is_file():
+        return argv
+    # Slash expansion affects the prompt, not startup discovery. Keep access to
+    # the client's OAuth store and deny both the named paths and symlink targets.
+    home_directory = Path.home()
+    roots = [home_directory / name for name in (
+        ".agents", ".agent", "_agents", "_agent", ".claude", ".claude.json",
+        ".gemini/skills", ".gemini/settings.json", ".gemini/config/skills",
+        ".gemini/config/plugins", ".gemini/config/mcp_config.json",
+        ".gemini/antigravity/skills", ".gemini/antigravity/mcp_config.json",
+        ".gemini/antigravity-cli/skills", ".gemini/antigravity-cli/plugins",
+        ".gemini/antigravity-cli/mcp_config.json",
+    )]
+    paths = sorted({str(path) for root in roots for path in (root, root.resolve())})
+    rules = " ".join(f"(subpath {json.dumps(path, ensure_ascii=False)})" for path in paths)
+    policy = f"(version 1) (allow default) (deny file-read* {rules})"
+    return [str(sandbox), "-p", policy, *argv]
+
+
+def claude_reviewer_argv(requested, effort):
+    """Render clean startup controls without changing the writer entry point."""
+    argv = ["claude", "-p", "--verbose", "--output-format", "stream-json",
+            "--safe-mode", "--disable-slash-commands", "--strict-mcp-config",
+            "--model", requested["model"]]
+    level = effort["resolved"] if effort else requested["reasoning"]
+    if level != validator.INTERFACE_DEFAULT:
+        argv.extend(["--effort", level])
+    # This variadic option must be last when the host supplies the prompt on stdin.
+    return argv + ["--mcp-config", '{"mcpServers":{}}']
 
 
 VERSION_PROBE_TIMEOUT = 5
@@ -1391,10 +1426,8 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
         if version not in {supported.encode() for supported in agy_chunks.SUPPORTED_VERSIONS}:
             supported = " or ".join(agy_chunks.SUPPORTED_VERSIONS)
             raise ValueError(f"Antigravity chunked dispatch requires agy {supported}")
-        argv[argv.index("--settings") + 1] = json.dumps({**AGY_PACKET_SETTINGS, "useG1Credits": False},
-                                                        separators=(",", ":"))
         return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, "role": role,
-                "mode": "agy-chunks-v1", "agy_version": version.decode("ascii"), "argv": argv,
+                "mode": "agy-chunks-v1", "agy_version": version.decode("ascii"), "argv": agy_reviewer_argv(argv),
                 "turns": agy_chunk_plan(backend, assignment, packet_id, artifact_id),
                 "final_output": {"contract": contract, "template": template}, "requested": requested,
                 **({"effort_resolution": effort} if effort is not None else {}),
@@ -1411,7 +1444,7 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     elif agy:
         title = AGY_DISPATCH_TITLE
         transport_header = ""
-        transport_fields = {"argv": agy_launch_arguments(requested, effort)}
+        transport_fields = {"argv": agy_reviewer_argv(agy_launch_arguments(requested, effort))}
         launch = ("Pass the exact message as the content of one agy stream-json user event on stdin, "
                   "close stdin, and retain the terminal result response from a fresh process. "
                   "import-review refuses a result unless its verification entries echo every position "
@@ -1438,7 +1471,7 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     else:
         title = "Agents Collab Claude CLI dispatch v1"
         transport_header = ""
-        transport_fields = {}
+        transport_fields = {"argv": claude_reviewer_argv(requested, effort)} if role == "reviewer" else {}
         launch = ("Pass message verbatim as UTF-8 on standard input to a fresh Claude CLI process "
                   "with the requested controls. Retain the CLI-reported terminal message exactly.")
     backend.output_path(assignment["spec"]["output_destination"], registered=True)
