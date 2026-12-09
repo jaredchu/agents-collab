@@ -308,7 +308,7 @@ We reran FreeHand on the same patch with a JSON example and a field check
 in the prompt. That response passed the offline contract with the Boolean
 field present on all six findings.
 
-The final transport test reviewed the same real patch with the Agents Collab
+The first transport check reviewed the same real patch with the Agents Collab
 dispatch and import flow. One fresh FreeHand process ran in an OrbStack
 container on macOS arm64 with existing ChatGPT authorization and a host
 command-denial hook. The source CLI imported the byte-exact terminal review
@@ -316,6 +316,12 @@ and retained the original event stream. The importer matched the fresh
 session, reported model, terminal response, packet identity and zero tool
 calls. The imported verdict was `changes_required`. The record therefore
 retained the findings for the patch.
+
+An independent implementation review found that a rejected or blocked
+stream could prevent import from a later, reconciled session. We scoped
+the one-stream rule to the invocation. Synthetic tests covered both retry
+cases, and a second live run on the same patch imported successfully
+through the repaired build.
 
 | Real-patch run | Reported input tokens | Process wall time | Result |
 | --- | ---: | ---: | --- |
@@ -326,8 +332,7 @@ retained the findings for the patch.
 
 Codex reported 7,296 cached input tokens in the real-patch comparison.
 The transport run used its own dispatch envelope. Wall time includes process
-startup. These single observations establish one workflow result on the stated
-setup. Reliable review quality, typical latency and subscription cost still
+startup. These observations establish two successful imports on the stated setup. Reliable review quality, typical latency and subscription cost still
 need repeated measurements. Raw packets and execution evidence are private.
 
 [FreeHand headless mode](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/usage.md#headless-runs)
