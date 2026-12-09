@@ -291,3 +291,43 @@ scope and their collaboration records passed integrity checks. The trial used
 one model, one run per arm and small synthetic repairs. The results support
 local opt-in dogfooding on similar work. Runtime reasoning and quality or
 savings on broader production work remain unverified.
+
+## 8. FreeHand reviewer transport pilot
+
+On 10 December 2026, we compared Microsoft FreeHand 0.1.5 and Codex CLI
+0.174.0-alpha.17 on two synthetic review packets and one four-file Agents
+Collab patch. Each runtime reviewed each packet once. Both received identical
+packet bytes with GPT-6.2 Astra and High effort requested. The processes ran
+at different times, with fresh sessions and zero tool calls. Runtime effort
+remains unverified.
+
+Both caught the seeded regression and passed the clean control. On the real
+patch, both recommended changes. Codex returned valid review JSON. FreeHand
+omitted the required Boolean `material` field from all five findings.
+We reran FreeHand on the same patch with a JSON example and a field check
+in the prompt. That response passed the offline contract with the Boolean
+field present on all six findings.
+
+The final transport test reviewed the same real patch with the Agents Collab
+dispatch and import flow. One fresh FreeHand process ran in an OrbStack
+container on macOS arm64 with existing ChatGPT authorization and a host
+command-denial hook. The source CLI imported the byte-exact terminal review
+and retained the original event stream. The importer matched the fresh
+session, reported model, terminal response, packet identity and zero tool
+calls. The imported verdict was `changes_required`. The record therefore
+retained the findings for the patch.
+
+| Real-patch run | Reported input tokens | Process wall time | Result |
+| --- | ---: | ---: | --- |
+| Codex comparison | 32,503 | 69.2 s | Valid review JSON |
+| FreeHand comparison | 11,753 | 43.9 s | Missing `material` on five findings |
+| FreeHand prompt rerun | 11,916 | 99.4 s | Valid review JSON |
+| FreeHand transport run | 14,285 | 37.6 s | Verified terminal import |
+
+Codex reported 7,296 cached input tokens in the real-patch comparison.
+The transport run used its own dispatch envelope. Wall time includes process
+startup. These single observations establish one workflow result on the stated
+setup. Reliable review quality, typical latency and subscription cost still
+need repeated measurements. Raw packets and execution evidence are private.
+
+[FreeHand headless mode](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/usage.md#headless-runs)
