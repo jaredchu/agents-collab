@@ -810,6 +810,18 @@ deferred findings require declared authority and must remain compatible with
 acceptance. No declaration can silently change criteria. Every earlier decision
 input remains in the append-only operation evidence.
 
+### Import a FreeHand review with its event stream
+
+Use the skill's `freehand-dispatch` helper to render a recorded reviewer
+assignment, then launch it with host containment. Save the returned terminal
+summary at the registered result path and retain the original stdout NDJSON.
+The skill's `import-review --freehand-events STREAM` selects the engine's
+`review import-freehand` evidence path. The engine checks the completed
+invocation, fresh session, selected model and exact terminal bytes. It rejects
+observed tool events and requires a reported tool count of zero. Retain the original stream and
+observe the actual exit code. Records created for a FreeHand reviewer use
+format 8 and require a backend that supports that format. See the [experimental FreeHand procedure](../skills/agents-collab/references/review-protocol.md#fresh-freehand-cli-review).
+
 ### Check a single-turn Antigravity stream
 
 CLI v0.1.8 adds `review agy-single-turn`, an offline check that a
@@ -1009,8 +1021,8 @@ binding separately from original artifacts. Later handoffs and review amendments
 preserve the highest format. An explicit opt-in review task uses format 6.
 Sealing an explicit chunked Antigravity packet or recording automatic chunking
 at launch upgrades the record to format 7. An existing prototype record upgrades
-on its next successful mutation with this engine. This engine reads formats
-1–4, 6, and 7. Other formats require an explicit supported migration. Preserve
+on its next successful mutation with this engine. Tasks with a FreeHand
+reviewer use format 8. This engine reads formats 1–4 and 6–8. Other formats require an explicit supported migration. Preserve
 the original record. Upgrades preserve the saved profile and highest record
 format. JSON response envelopes remain schema 1. SQLite stores
 the complete typed state in one row with revision and operation-key

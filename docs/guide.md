@@ -335,6 +335,25 @@ Select the reviewer explicitly for a bounded packet. The
 [Grok Build review procedure](../skills/agents-collab/references/review-protocol.md#fresh-grok-build-cli-review)
 covers the sandbox check, prompt file and terminal-stream import.
 
+### Add an experimental FreeHand reviewer
+
+Use the source backend that advertises `freehand-cli` in
+`backend capabilities --json`. Add an agent entry to a private profile and
+choose a model available through the already authorized FreeHand connection.
+
+```json
+{
+  "model": "<exact-model-id>",
+  "transport": "freehand-cli",
+  "reasoning": "auto"
+}
+```
+
+Select the agent explicitly as a reviewer. Prepare a fresh, host-contained
+FreeHand process and use the existing sign-in. The
+[FreeHand review procedure](../skills/agents-collab/references/review-protocol.md#fresh-freehand-cli-review)
+covers dispatch, evidence capture and import.
+
 ### Add a Cursor reviewer
 
 This section applies to legacy `cursor-cli` profiles.

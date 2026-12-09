@@ -54,6 +54,14 @@ beta scope with the optional experimental CLI v0.1.8.
 [Preview.11 notes](releases/v0.2.0-preview.11.md) ·
 [Beta qualification](#preview9-explicit-review-beta-qualification)
 
+The source backend offers an opt-in FreeHand reviewer transport. On 10
+December 2026, a fresh FreeHand 0.1.5 process in OrbStack on macOS arm64
+reviewed an existing four-file commit and imported its exact terminal
+response with verified stream evidence. The review returned
+`changes_required`. The test covers one host setup and one live import.
+[Experimental setup](guide.md#add-an-experimental-freehand-reviewer) ·
+[Experiment](https://agents-collab.com/experiments/#freehand-import)
+
 The local website checks require the install command wrappers on the homepage
 and Guide before deployment and check other public HTML for stray wrapper
 comments. Offline cases exercise the same comparison used by the Pages
