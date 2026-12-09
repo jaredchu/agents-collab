@@ -148,7 +148,10 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    dispatch; do not run it silently.
 3. For an ordinary CLI-backed reviewer, after recorded launch intent run
    `backend.py claude-dispatch --record RECORD --assignment ID`. Start one new
-   process per reviewer with the configured model and effort. For `auto` or
+   process per reviewer using the returned `argv` and existing login. It
+   selects safe mode, disables slash commands and uses an explicitly empty
+   MCP configuration. In manual mode, use the same controls on the fresh
+   Claude process. For `auto` or
    `inherit`, use `effort_resolution.resolved` from `assignment` or the dispatcher.
    Omit the effort option for `interface-default`. Pass the returned `message` verbatim as
    UTF-8 on stdin. Confirm that the interface accepts the complete message
@@ -160,8 +163,9 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    Never use continue/resume options or a shared session ID.
 4. Working directory: use a dedicated empty subdirectory of the private
    `host/` directory for packet-only review. Use the frozen snapshot or project when
-   repository inspection is required. Either way, user-level memory and
-   settings may still load; report that. Do not add permission-bypass or
+   repository inspection is required. Check the system initialization event
+   for empty `skills` and `mcp_servers` arrays before accepting the result.
+   Built-in plugins can still appear. Do not add permission-bypass or
    "skip permissions" options. Use only the tool and permission options the
    task permits. If a required tool is denied, report it rather than widening
    access. A working directory alone does not restrict filesystem access.
@@ -236,9 +240,15 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    1.5.20 warned that `--mode plan` has no effect with slash commands
    disabled. The per-run strict policy and denials are the controls intended
    to keep a user's auto or accept-edits default from widening the review.
-   Check their support and effective settings, and treat a warning that a
-   setting was ignored as a blocker. This is a tool policy, not filesystem
-   isolation. Use an empty private working directory. Do not use resume, remote, permission
+   On macOS with `sandbox-exec`, the returned argv also denies reads from
+   the known personal skill, plugin and MCP discovery roots. Use the full
+   argv including its wrapper and an empty private working directory.
+   Check the effective controls and treat a warning that a setting was
+   ignored as a blocker. On hosts without this wrapper, the CLI tool policy
+   alone does not establish clean discovery. Recheck discovery after a
+   client upgrade by comparing the ordinary and restricted skill inventories
+   and confirming an authenticated review. Retire the wrapper when a native
+   option passes both checks. Do not use resume, remote, permission
    bypass or automatic model selection.
 
    `assignment` and `observe --state launching` check the full rendered message
