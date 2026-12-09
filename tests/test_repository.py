@@ -405,7 +405,7 @@ class Website(unittest.TestCase):
             "/docs/experiments.md#5-matched-review-effort-pilot",
             REPO_URL + "/blob/28d458ef7f04296c532613543277289986c85777"
             "/docs/verification-history.md#observed-neon-import-boundary-on-preview8",
-            REPO_URL + "/blob/d150c16f5c2da9bbae368d42ada0a1105010147a"
+            REPO_URL + "/blob/1e7ca3fdbb4d155c610402839bf3ef94035721c3"
             "/docs/experiments.md#8-freehand-reviewer-transport-pilot",
         }
         for rel in PAGES:
