@@ -1,5 +1,6 @@
 #![cfg(unix)]
 mod agy_review;
+mod freehand_review;
 mod profile;
 mod snapshot;
 mod storage;
@@ -495,7 +496,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
                 "task missing or unsupported schema; preserve originals for explicit migration",
             )?;
         ensure!(
-            matches!(version, 1..=4 | 6 | 7),
+            matches!(version, 1..=4 | 6..=8),
             "unsupported schema; explicit migration required"
         );
     }
@@ -505,7 +506,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
     c.pragma_update(None, "journal_mode", "DELETE")?;
     c.pragma_update(None, "synchronous", "FULL")?;
     if create {
-        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
+        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
     }
     Ok(c)
 }
@@ -518,12 +519,12 @@ fn load(c: &Connection) -> Result<State> {
         )
         .context("task missing or unsupported schema; explicit migration required")?;
     ensure!(
-        matches!(version, 1..=4 | 6 | 7),
+        matches!(version, 1..=4 | 6..=8),
         "unsupported schema; explicit migration required"
     );
     let s: State = parse(body.as_bytes())?;
     ensure!(
-        matches!(s.schema_version, 1..=4 | 6 | 7) && s.schema_version == version as u64,
+        matches!(s.schema_version, 1..=4 | 6..=8) && s.schema_version == version as u64,
         "unsupported state schema"
     );
     Ok(s)
@@ -869,6 +870,7 @@ fn next_permitted_operations(state: &str, review_required: bool) -> Vec<&'static
         "assignment observe",
         "review import",
         "review import-chunked",
+        "review import-freehand",
         "finding resolve",
         "task extend-review",
         "task accept-commit",
@@ -1743,7 +1745,11 @@ fn mutate(
             observe(s, receipt, id)?;
             Ok(json!({"recorded":true}))
         }
-        "review import" | "review import-chunked" => {
+        "review import" | "review import-chunked" | "review import-freehand" => {
+            // Transport evidence reported with every outcome, or only with a valid review.
+            let mut always = serde_json::Map::new();
+            let mut on_valid = serde_json::Map::new();
+            let mut owner: Option<String> = None;
             let checked = if command == "review import-chunked" {
                 let paths: agy_review::Import = decode(input)?;
                 let terminal = agy_review::private_read(root, &paths.result)?;
@@ -1767,7 +1773,68 @@ fn mutate(
                     agy_review::verify(root, &paths, &terminal, assignment, packet, &review)?;
                 let evidence_id = put(root, &encoded(&evidence)?)?;
                 register(s, evidence_id.clone(), "review/agy-chunk-evidence");
-                Some((terminal, evidence, evidence_id))
+                on_valid.insert("agy_chunk_evidence".into(), evidence);
+                on_valid.insert("agy_evidence_object".into(), json!(evidence_id));
+                Some(terminal)
+            } else if command == "review import-freehand" {
+                let paths: freehand_review::Import = decode(input)?;
+                let terminal = freehand_review::private_read(root, &paths.result)?;
+                let events = freehand_review::private_read(root, &paths.events)?;
+                let mut owners = s
+                    .assignments
+                    .iter()
+                    .filter(|a| Path::new(&a.spec.output_destination) == paths.result);
+                let assignment = owners
+                    .next()
+                    .context("FreeHand import requires a registered output destination")?;
+                ensure!(
+                    owners.next().is_none(),
+                    "FreeHand result matches more than one registered output destination"
+                );
+                ensure!(
+                    freehand_review::selected(assignment),
+                    "review import-freehand requires a FreeHand reviewer assignment"
+                );
+                ensure!(
+                    !s.reviews
+                        .iter()
+                        .any(|r| r.spec.assignment == assignment.spec.id),
+                    "assignment already has valid review"
+                );
+                let packet = s
+                    .packets
+                    .iter()
+                    .find(|p| p.id == assignment.spec.packet)
+                    .context("unknown packet")?;
+                ensure!(
+                    packet.spec.purpose == "review"
+                        && s.current_artifact.as_deref() == Some(&packet.spec.artifact),
+                    "stale/mismatched artifact review refused"
+                );
+                let mut evidence = freehand_review::verify(&paths, assignment, &terminal, &events)?;
+                // A retained terminal result fixes the stream for this invocation.
+                // A reconciled retry can produce a result from a new session.
+                for (id, kind) in &s.objects {
+                    if kind == "review/freehand-evidence" {
+                        let prior: Value = parse(&object(root, id)?)?;
+                        ensure!(
+                            prior["assignment"] != assignment.spec.id.as_str()
+                                || prior["invocation"] != evidence["invocation"]
+                                || prior["events_sha256"] == evidence["events_sha256"],
+                            "FreeHand invocation already retained a different terminal stream"
+                        );
+                    }
+                }
+                owner = Some(assignment.spec.id.clone());
+                // Keep the exact accepted stream beside the original review bytes.
+                let events_id = put(root, &events)?;
+                register(s, events_id.clone(), "review/freehand-events");
+                evidence["events_object"] = json!(events_id);
+                let evidence_id = put(root, &encoded(&evidence)?)?;
+                register(s, evidence_id.clone(), "review/freehand-evidence");
+                always.insert("freehand_evidence".into(), evidence);
+                always.insert("freehand_evidence_object".into(), json!(evidence_id));
+                Some(terminal)
             } else {
                 if let Some(assignment) = s
                     .assignments
@@ -1783,15 +1850,23 @@ fn mutate(
                         !agy_review::required(assignment, packet),
                         "Antigravity chunked review requires review import-chunked with complete transport evidence"
                     );
+                    ensure!(
+                        !freehand_review::selected(assignment),
+                        "FreeHand review requires review import-freehand with the exact terminal stream"
+                    );
                 }
                 None
             };
-            let raw = checked
-                .as_ref()
-                .map_or(raw, |(terminal, _, _)| terminal.as_slice());
+            let raw = checked.as_deref().unwrap_or(raw);
             let id = put(root, raw)?;
             register(s, id.clone(), "review/raw-original");
             let result = parse::<ReviewSpec>(raw).and_then(|r| {
+                if let Some(owner) = &owner {
+                    ensure!(
+                        &r.assignment == owner,
+                        "review assignment does not match the registered FreeHand output destination"
+                    );
+                }
                 review_validate(s, &r)?;
                 Ok(r)
             });
@@ -1809,7 +1884,10 @@ fn mutate(
                         .find(|a| a.spec.id == spec.assignment)
                         .unwrap()
                         .state = "blocked".into();
-                    Ok(json!({"validation":"incomplete","original":id,"reason":error}))
+                    let mut result =
+                        json!({"validation":"incomplete","original":id,"reason":error});
+                    result.as_object_mut().unwrap().extend(always);
+                    Ok(result)
                 }
                 Ok(spec) => {
                     for f in &spec.findings {
@@ -1827,17 +1905,18 @@ fn mutate(
                         spec,
                     });
                     let mut result = json!({"validation":"valid_structure_only","review":id,"truth_and_authority":"not_attested"});
-                    if let Some((_, evidence, evidence_id)) = checked {
-                        result["agy_chunk_evidence"] = evidence;
-                        result["agy_evidence_object"] = json!(evidence_id);
-                    }
+                    let fields = result.as_object_mut().unwrap();
+                    fields.extend(on_valid);
+                    fields.extend(always);
                     Ok(result)
                 }
                 Err(e) => {
-                    let assignment = input
-                        .get("assignment")
-                        .and_then(Value::as_str)
-                        .map(String::from);
+                    let assignment = owner.or_else(|| {
+                        input
+                            .get("assignment")
+                            .and_then(Value::as_str)
+                            .map(String::from)
+                    });
                     let error = e.to_string();
                     s.invalid_results.push(Attempt {
                         object: id.clone(),
@@ -1845,7 +1924,9 @@ fn mutate(
                         at: now(),
                         error: error.clone(),
                     });
-                    Ok(json!({"validation":"rejected","original":id,"reason":error}))
+                    let mut result = json!({"validation":"rejected","original":id,"reason":error});
+                    result.as_object_mut().unwrap().extend(always);
+                    Ok(result)
                 }
             }
         }
@@ -1975,6 +2056,14 @@ fn mutate(
         _ => bail!("unknown mutation command; see docs/cli.md"),
     }
 }
+fn freehand_task(s: &State) -> bool {
+    s.assignments.iter().any(freehand_review::selected)
+        || s.spec.reviewers.iter().any(|name| {
+            s.profile
+                .agent(name)
+                .is_ok_and(|agent| agent.transport == profile::FREEHAND_TRANSPORT)
+        })
+}
 fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> Result<Value> {
     nonempty(key, "idempotency key")?;
     ensure!(expected == 0, "task create expects revision zero");
@@ -2087,6 +2176,10 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
         opt_in_capture: None,
         writer_preflight_unavailable: vec![],
     };
+    if freehand_task(&s) {
+        // Older engines would accept a plain import for this reviewer.
+        s.schema_version = s.schema_version.max(freehand_review::RECORD_FORMAT);
+    }
     let id = put(&root, &profile_raw)?;
     register(&mut s, id, "profile/private-resolved-preferences");
     let id = put(&root, raw)?;
@@ -2289,6 +2382,9 @@ pub fn run(req: Request) -> Result<Value> {
     {
         s.schema_version = s.schema_version.max(agy_review::RECORD_FORMAT);
     }
+    if freehand_task(&s) {
+        s.schema_version = s.schema_version.max(freehand_review::RECORD_FORMAT);
+    }
     let id = put(root, &raw)?;
     register(&mut s, id, "operation/input-original");
     s.revision += 1;
@@ -2315,7 +2411,7 @@ pub fn run(req: Request) -> Result<Value> {
         // Rebuild historical CHECK constraints transactionally. Keep the old
         // row intact until the final update; rollback preserves its marker/body.
         tx.execute_batch("ALTER TABLE state RENAME TO state_previous_format;
-            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7)), revision INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8)), revision INTEGER NOT NULL, body TEXT NOT NULL);
             INSERT INTO state SELECT * FROM state_previous_format;
             DROP TABLE state_previous_format;")?;
     }

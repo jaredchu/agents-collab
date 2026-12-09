@@ -674,7 +674,7 @@ class ManualAntigravityBlockTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         status = json.loads(out)
         self.assertEqual(status['mode'], 'manual')
-        self.assertEqual(status['blocked_transports'], ['antigravity-cli', 'grok-build-cli'])
+        self.assertEqual(status['blocked_transports'], ['antigravity-cli', 'grok-build-cli', 'freehand-cli'])
         self.assertIn('settings are absent', status['next_action'])
         self.assertIn('antigravity-cli', status['next_action'])
         self.assertIn('before writing its packet or invoking agy', status['next_action'])

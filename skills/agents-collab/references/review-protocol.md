@@ -103,7 +103,7 @@ owner's global settings as a workaround.
 
 Use this route after a successful backend status of `mode: manual`. Check its
 `blocked_transports` before preparing a packet or starting a worker.
-Antigravity and Grok Build require CLI records for their witness checks.
+Antigravity, Grok Build and FreeHand require CLI records for their evidence checks.
 Report the affected transport as blocked and keep the requested reviewer slot.
 
 For supported transports, retain
@@ -503,6 +503,41 @@ inside the verified host sandbox. Retain the exact arguments, hashes of the
 policy and prompt, canary results, and the observed session ID in private
 host evidence. Record which sandbox was effective in the invocation receipt
 and apply the same terminal stream and import checks.
+
+### Fresh FreeHand CLI review
+
+This experimental transport uses an explicitly configured `freehand-cli`
+reviewer and a backend that advertises the transport.
+
+1. Verify the FreeHand version, exact model, effort support and existing
+   authorized sign-in. The tested setup uses FreeHand 0.1.5 with ChatGPT
+   sign-in. Apply a host sandbox or container because FreeHand's shell uses the
+   permissions of its process. Use a fresh state directory with the existing
+   authorized credentials exposed read-only. Mount only the files needed for
+   this review. Use a packet-only configuration with a `pre_bash` hook that
+   refuses commands and an empty working directory. Do not mount the project
+   checkout or personal home. See the [upstream security model](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/security.md)
+   and [container setup](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/container.md).
+2. After recording launch intent, render `freehand-dispatch`. Invoke the
+   returned arguments inside the approved environment and pass the exact
+   message bytes on stdin. Use a fresh process and keep the original stdout
+   NDJSON under the task's private `host/`. Record the ID from its initial
+   `session` event and the observed exit status. A failed or limited run stays
+   unfinished.
+3. On a normal exit, save the final `result.summary` as exact UTF-8 bytes at
+   the assignment's registered output path. Observe completion, then call
+   `import-review` with `--input` and `--freehand-events`. Keep the exported
+   evidence and report the controls the host actually established. Treat a
+   malformed result or mismatched stream as a failed import and preserve the
+   original response. For an authorized reconciled retry, reuse the saved
+   dispatch and original deadline in a fresh process. A previous session's
+   terminal stream remains fixed in the record.
+
+FreeHand 0.1.5 with GPT-6.2 Astra omitted the Boolean `material` on all
+findings in its first real-patch review. The FreeHand renderer supplies an
+explicit finding example. To retire that instruction, repeat the same
+packet without the example after a client or model upgrade and verify that
+its exact terminal response passes import without changing the fields.
 
 ### Fresh Cursor CLI review
 

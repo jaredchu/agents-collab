@@ -490,7 +490,7 @@ The first amendment upgrades SQL marker and state body to **format 3** in the
 same transaction, so older CLIs refuse it before interpreting the new allowance.
 A record already at format 4 (after a low-level `task accept-commit`) stays at
 format 4. Later quota handoffs and amendments never downgrade the format. This
-procedure applies to ordinary records in formats 1–4. No saved profile or
+procedure applies to ordinary records. No saved profile or
 backend selector is written.
 
 ## Quota-aware continuation
@@ -678,9 +678,9 @@ The first handoff explicitly upgrades the task's SQL and enclosing state format
 to **2** in the same transaction; a record already at format 3 (review amendment)
 or format 4 (low-level `task accept-commit`, which explicitly binds approved
 staged work to its later commit) keeps its higher format. Ordinary records remain
-format 1. This procedure applies to ordinary records in formats 1–4. The CLI
-reads format 6 for the opt-in route and refuses unsupported formats before
-interpreting them. Keep using a compatible
+format 1 unless a transport or operation requires a higher format. This
+procedure applies to ordinary records. The CLI reads format 6 for the opt-in
+route and refuses unsupported formats before interpreting them. Keep using a compatible
 binary; no downgrade or automatic backend switch is supported. No quota API,
 dispatcher, GUI prompt, absence detection or authority attestation is provided.
 
@@ -716,6 +716,7 @@ registered assignment, packet and artifact identities.
 | `antigravity-cli` | [Antigravity dispatch](#antigravity-dispatch) |
 | `grok-build-cli` | [Grok Build preparation and dispatch](#grok-build-dispatch) |
 | `cursor-cli` | [Cursor dispatch](#cursor-dispatch) |
+| `freehand-cli` | [FreeHand dispatch](#freehand-dispatch) |
 
 A quota continuation uses the
 [replacement procedure](#dispatch-the-quota-replacement). After launch,
@@ -829,6 +830,30 @@ preparation receipt and the frozen prompt, then verifies the original stream
 and exact result bytes. If the stream is inside attempt storage,
 the workflow records a private copy outside that storage so cleanup preserves
 the evidence. See the [Grok Build review procedure](review-protocol.md#fresh-grok-build-cli-review).
+
+#### FreeHand dispatch
+
+For an experimental `freehand-cli` reviewer, run
+`freehand-dispatch --record RECORD --assignment ID` after launch intent commits.
+It returns headless arguments, the exact stdin message and its hash. The host
+starts a fresh process with the authorized sign-in and separate containment,
+then records the invocation ID from the first `session` event. Capture the
+original NDJSON on stdout and the observed process exit code.
+
+After observing completion, import the exact terminal `result.summary` bytes
+using the helper:
+
+```sh
+python3 <skill-dir>/scripts/backend.py import-review --record RECORD \
+  --input RESULT --freehand-events STREAM
+```
+
+The engine checks the registered output, completed invocation, fresh session,
+selected model and terminal bytes. It rejects observed tool events and
+requires a reported tool count of zero. The result remains subject to the
+packet and review schema checks.
+Retain the evidence and apply the [FreeHand review procedure](review-protocol.md#fresh-freehand-cli-review).
+The renderer and evidence checker provide no filesystem containment.
 
 ### Observe the invocation
 
