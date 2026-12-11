@@ -1,6 +1,6 @@
 ---
 name: agents-collab
-description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity, Grok Build and legacy Cursor CLIs can review under a Codex lead. Use the commit attribution reference for requested AI commit credit.
+description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity, Grok Build, and legacy Cursor CLIs can review under a Codex lead. FreeHand can write or review experimentally with CLI records. Use the commit attribution reference for requested AI commit credit.
 ---
 
 # Agents Collab

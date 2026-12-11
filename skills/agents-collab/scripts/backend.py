@@ -304,7 +304,15 @@ def read_capabilities(binary):
     return {}
 
 
-def require_transports(binary, required, *, writer_recipes=False):
+def require_freehand_writer(binary, data=None):
+    data = read_capabilities(binary) if data is None else data
+    if data.get("freehand_writer") is not True:
+        raise ValueError("configured backend does not report FreeHand writer support. Build and enable a CLI "
+                         "with the freehand_writer capability before routing, dispatching or completing a "
+                         "freehand-cli writer")
+
+
+def require_transports(binary, required, *, writer_recipes=False, freehand_writer=False):
     """Establish required capabilities before creating task records or host traces."""
     data = read_capabilities(binary)
     missing = sorted(set(required) - set(data.get("transports", [])))
@@ -317,6 +325,8 @@ def require_transports(binary, required, *, writer_recipes=False):
     if writer_recipes and data.get("writer_recipes") is not True:
         raise ValueError("configured backend does not report writer recipe support. "
                          "Build and enable a compatible CLI before using this profile. Nothing was created")
+    if freehand_writer:
+        require_freehand_writer(binary, data)
 
 
 def writer_plan(profile, args):
@@ -388,10 +398,28 @@ def start(backend, args):
     if not spec["authority_boundaries"] or not requirements:
         raise ValueError("at least one explicit boundary and requirement/criterion are required")
     external_reviewers = {agent["transport"] for agent in profile["agents"].values()
-                          if agent["transport"] in validator.REVIEW_ONLY_TRANSPORTS}
+                          if agent["transport"] in validator.CLI_ONLY_TRANSPORTS}
     writer_recipes = "writer_recipes" in profile["routing"]
-    if external_reviewers or writer_recipes:
-        require_transports(backend.binary, external_reviewers, writer_recipes=writer_recipes)
+    # Writers that could still become active: the registered writer or the remaining recipe candidates.
+    # Recipe fallback skips a fixed independent reviewer, so it is never a candidate here.
+    candidates = ([row for row in recipe["candidates"][len(recipe["run"]["unavailable"]):]
+                   if row["agent"] not in args.reviewer] if recipe
+                  else [{"transport": writer_transport}])
+    freehand_writer = any(row["transport"] == validator.FREEHAND_TRANSPORT for row in candidates)
+    if (freehand_writer and recipe and recipe["run"]["effort"] is not None
+            and recipe["run"]["effort"] not in validator.FREEHAND_EFFORTS):
+        raise ValueError("writer recipe effort must be one of " + ", ".join(validator.FREEHAND_EFFORTS) +
+                         " when a freehand-cli writer can be selected; nothing was created")
+    routing = profile["routing"]
+    saved_writers = {routing["small_writer"], routing["substantial_writer"]}
+    for members in routing.get("writer_recipes", {}).values():
+        saved_writers.update(members)
+    profile_requires_freehand_writer = freehand_writer or any(
+        profile["agents"].get(name, {}).get("transport") == validator.FREEHAND_TRANSPORT
+        for name in saved_writers)
+    if external_reviewers or writer_recipes or profile_requires_freehand_writer:
+        require_transports(backend.binary, external_reviewers, writer_recipes=writer_recipes,
+                           freehand_writer=profile_requires_freehand_writer)
     backend.record, backend.host = storage_paths(profile, args.project, args.task, repo)
     if backend.record.exists():
         raise ValueError("task record already exists; inspect it rather than restarting")
@@ -646,7 +674,40 @@ REVIEWER_CONTRACT = "agents-collab-reviewer-final-json-v1"
 WRITER_CONTRACT = "agents-collab-writer-report-v1"
 
 
-def output_contract(role, assignment, packet, artifact):
+def freehand_finding_namespace(assignment):
+    """Finding ID prefix for one FreeHand reviewer; IDs stay within the 40-character limit."""
+    return assignment if len(assignment) <= 34 else "fh-" + safe.digest(assignment.encode("utf-8"))[:12]
+
+
+def freehand_finding_contract(assignment):
+    namespace = freehand_finding_namespace(assignment)
+    example = {"id": namespace + "-F1", "location": "REPLACE: file path and line, or requirement ID",
+               "scenario": "REPLACE: concrete input or condition that fails",
+               "evidence": "REPLACE: reasoning from the frozen source",
+               "uncertainty": "REPLACE: what remains unverified", "material": True,
+               "recommendation": "REPLACE: smallest change that resolves it"}
+    return (
+        "\nFreeHand finding format. Each findings entry is one JSON object shaped like this example:\n"
+        + json.dumps(example, ensure_ascii=False, indent=2) + "\n"
+        "material is mandatory in every finding and must be the JSON boolean true or false: never a string, "
+        "null or omitted. Use true only when the finding must be resolved before the work is accepted. "
+        f"Namespace every finding id as {namespace}-F<number> ({namespace}-F1, {namespace}-F2, ...) so it "
+        "cannot collide with another reviewer's findings. Use an empty findings array when there are none.")
+
+
+def freehand_writer_contract(assignment, packet, artifact, scope):
+    """Terminal format the engine checks for a FreeHand writer, plus its scope and check duties."""
+    return (
+        "\nFreeHand writer terminal format. Your final message is plain terminal text: no JSON, Markdown fence "
+        "or other text before it. Begin it with exactly these three separate lines, copied byte for byte:\n"
+        f"Assignment: {assignment}\nPacket-SHA256: {packet}\nArtifact-SHA256: {artifact}\n"
+        "Then write the nonempty writer report described above. Modify only these assigned editable paths: "
+        + ", ".join(scope) + ". Leave every other file unchanged. Run the checks stated in the host "
+        "instructions and frozen context and report each result; report a check you could not run as blocked "
+        "or skipped, never as passing.")
+
+
+def output_contract(role, assignment, packet, artifact, transport=None):
     """Role-specific final-output instructions placed after the identity header."""
     if role == "writer":
         return WRITER_CONTRACT, None, (
@@ -672,7 +733,8 @@ def output_contract(role, assignment, packet, artifact):
         "The host retains your final message for the output destination. If you also write that file, it "
         "must contain this same JSON object; a written file, preview, progress note or wait summary never "
         "replaces the final message.\n"
-        + json.dumps(template, ensure_ascii=False, indent=2))
+        + json.dumps(template, ensure_ascii=False, indent=2)
+        + (freehand_finding_contract(assignment) if transport == validator.FREEHAND_TRANSPORT else ""))
 
 
 def context_sections(backend, packet_id, artifact):
@@ -740,7 +802,7 @@ LEAD_EFFORT_PREFIX = "Host supplied the lead's effort for this assignment: "
 def resolve_assignment_effort(backend, state, requested, role, packet_id, *,
                               lead_effort=None, new_intent=False):
     delegates = requested.get("transport") in {"codex-native", "claude-cli", validator.AGY_TRANSPORT,
-                                                validator.GROK_TRANSPORT}
+                                                validator.GROK_TRANSPORT, validator.FREEHAND_TRANSPORT}
     if requested.get("reasoning") == validator.INHERIT and delegates:
         if lead_effort is None:
             if new_intent:
@@ -788,14 +850,68 @@ def assignment_effort(backend, state, assignment, *, lead_effort=None, new_inten
                                      new_intent=new_intent)
 
 
+FREEHAND_WRITER_DISPATCH_FORMAT = 9
+FREEHAND_DIGEST_DIGITS = frozenset("0123456789abcdef")
+# Field and value that the current record CLI adds to task check only after its
+# committed history and assignment lifecycle checks pass. Older binaries omit it.
+COMMITTED_STATUS_SIGNAL = ("committed_status", "verified")
+DISPATCH_UPGRADE_MESSAGE = (
+    "Dispatch requires a record CLI whose task check verifies committed task status and reports the record "
+    "digest. This CLI binary does not provide that proof. Install the record CLI built from this skill's "
+    "source, run check, then dispatch again. Records in older formats stay readable and dispatchable "
+    "through the updated CLI.")
+
+
+def valid_record_digest(value):
+    return isinstance(value, str) and len(value) == 64 and set(value) <= FREEHAND_DIGEST_DIGITS
+
+
+def require_freehand_writer_record(state, digest):
+    """Refuse a FreeHand writer prompt unless the snapshot is fenced and digest-bound."""
+    # Require the writer-specific format even when an older record has a digest.
+    version = state.get("schema_version")
+    if (type(version) is not int or version != FREEHAND_WRITER_DISPATCH_FORMAT or
+            not isinstance(digest, str) or len(digest) != 64 or
+            not set(digest) <= FREEHAND_DIGEST_DIGITS or digest != state.get("record_sha256")):
+        raise ValueError("FreeHand writer dispatch requires a format 9 record with a matching record digest; "
+                         "reload and run check before dispatch")
+
+
+def same_record_snapshot(observed, state):
+    """Bind a later read to the revision, task status and digest that selected the assignment."""
+    # verify_dispatch_snapshot first requires the current CLI's committed
+    # status signal and a valid digest, so this equality binds the exact body.
+    revision = state.get("revision")
+    status = observed.get("state")
+    return (type(revision) is int and type(observed.get("revision")) is int and
+            observed["revision"] == revision and isinstance(status, str) and bool(status) and
+            status == state.get("state") and observed.get("record_sha256") == state.get("record_sha256"))
+
+
+def verify_dispatch_snapshot(backend, state, *, freehand_writer=False):
+    """Require the current CLI's committed status check of the exact snapshot before any dispatch."""
+    checked = backend.call("task", "check")
+    if checked.get("integrity") != "verified":
+        raise ValueError("record integrity is not verified")
+    # The CLI binary decides this, not the record format. An older binary can
+    # report verified integrity from a cached active status that its committed
+    # history blocks, even when both of its reads agree.
+    field, value = COMMITTED_STATUS_SIGNAL
+    if checked.get(field) != value or not valid_record_digest(checked.get("record_sha256")):
+        raise ValueError(DISPATCH_UPGRADE_MESSAGE)
+    if not same_record_snapshot(checked, state):
+        raise ValueError("record changed during dispatch rendering; reload and reconcile the assignment before dispatch")
+    if freehand_writer:
+        require_freehand_writer_record(state, checked.get("record_sha256"))
+
+
 def check_replacement_output(backend, args, state):
     """Revalidate the immutable destination of a pending quota replacement."""
     assignment = launching_assignment(state, args.assignment, "replacement output check")
     if not assignment.get("continuation"):
         raise ValueError("replacement output check requires a recorded quota replacement")
     packet_id, packet = dispatch_packet(state, assignment)
-    if backend.call("task", "check").get("integrity") != "verified":
-        raise ValueError("record integrity is not verified")
+    verify_dispatch_snapshot(backend, state)
     destination = backend.output_path(assignment["spec"]["output_destination"], registered=True)
     result = {"assignment": args.assignment, "packet": packet_id, "artifact": packet["artifact"],
             "output_destination": str(destination), "writes": False, "dispatch": "none",
@@ -809,6 +925,7 @@ def check_replacement_output(backend, args, state):
 AGY_LEVELS = {"low", "medium", "high", "xhigh", "max"}
 AGY_PACKET_SETTINGS = {
     "toolPermission": "strict",
+    "useG1Credits": False,
     "permissions": {
         # command(*) covers shell execution inside and outside the sandbox.
         "deny": ["read_file(*)", "write_file(*)", "command(*)",
@@ -1039,6 +1156,40 @@ def agy_launch_arguments(requested, effort):
     return argv + ["--effort", level]
 
 
+def agy_reviewer_argv(argv):
+    """Keep macOS packet reviewers from reading user customization roots."""
+    sandbox = Path("/usr/bin/sandbox-exec")
+    if sys.platform != "darwin" or not sandbox.is_file():
+        return argv
+    # Slash expansion affects the prompt, not startup discovery. Keep access to
+    # the client's OAuth store and deny both the named paths and symlink targets.
+    home_directory = Path.home()
+    roots = [home_directory / name for name in (
+        ".agents", ".agent", "_agents", "_agent", ".claude", ".claude.json",
+        ".gemini/skills", ".gemini/settings.json", ".gemini/config/skills",
+        ".gemini/config/plugins", ".gemini/config/mcp_config.json",
+        ".gemini/antigravity/skills", ".gemini/antigravity/mcp_config.json",
+        ".gemini/antigravity-cli/skills", ".gemini/antigravity-cli/plugins",
+        ".gemini/antigravity-cli/mcp_config.json",
+    )]
+    paths = sorted({str(path) for root in roots for path in (root, root.resolve())})
+    rules = " ".join(f"(subpath {json.dumps(path, ensure_ascii=False)})" for path in paths)
+    policy = f"(version 1) (allow default) (deny file-read* {rules})"
+    return [str(sandbox), "-p", policy, *argv]
+
+
+def claude_reviewer_argv(requested, effort):
+    """Render clean startup controls without changing the writer entry point."""
+    argv = ["claude", "-p", "--verbose", "--output-format", "stream-json",
+            "--safe-mode", "--disable-slash-commands", "--strict-mcp-config",
+            "--model", requested["model"]]
+    level = effort["resolved"] if effort else requested["reasoning"]
+    if level != validator.INTERFACE_DEFAULT:
+        argv.extend(["--effort", level])
+    # This variadic option must be last when the host supplies the prompt on stdin.
+    return argv + ["--mcp-config", '{"mcpServers":{}}']
+
+
 VERSION_PROBE_TIMEOUT = 5
 VERSION_PROBE_LIMIT = 1024
 
@@ -1144,6 +1295,25 @@ def grok_launch_arguments(requested, effort, *, environment=None):
 
 
 GROK_DISPATCH_TITLE = "Agents Collab Grok Build CLI dispatch v1"
+FREEHAND_DISPATCH_TITLE = "Agents Collab FreeHand CLI dispatch v1"
+FREEHAND_VERSION = "0.1.5"
+
+
+def freehand_launch_arguments(requested, effort):
+    """Fresh headless FreeHand argv; the message goes on stdin. Nothing is resolved or run."""
+    level = effort["resolved"] if effort else requested["reasoning"]
+    if level == validator.INHERIT:
+        raise ValueError("FreeHand requires a concrete lead effort recorded at launch intent")
+    model = requested["model"]
+    if model == "auto" or not validator.MODEL_RE.fullmatch(model):
+        raise ValueError("FreeHand requires an exact model identifier, not auto")
+    argv = ["freehand", "--model", model]
+    if level != validator.INTERFACE_DEFAULT:
+        if level not in validator.FREEHAND_EFFORTS:
+            raise ValueError("FreeHand effort must resolve to one of " + ", ".join(validator.FREEHAND_EFFORTS) +
+                             ", or interface-default to omit --effort")
+        argv += ["--effort", level]
+    return argv + ["--json", "-p", "-"]
 
 
 def validate_grok_initialization(event, expected_model, invocation):
@@ -1261,6 +1431,67 @@ def check_review_import(backend, state, events_path, input_path, raw, *, agy_inp
     backend.workflow_data["grok_event_stream"] = {"path": str(stream_path), "sha256": safe.digest(stream)}
 
 
+def freehand_import_paths(backend, state, input_path, raw, events_path, *, other_streams=False):
+    """Route a FreeHand reviewer result to the engine's stream-checked import, or return None."""
+    owner = registered_review_input(backend, state, input_path)
+    assignment = owner
+    if assignment is None:
+        try:
+            review = safe.strict_json(raw)
+        except (ValueError, UnicodeError, RecursionError):
+            review = None
+        ident = review.get("assignment") if isinstance(review, dict) else None
+        assignment = next((a for a in state["assignments"] if a["spec"]["id"] == ident), None)
+    freehand = ((assignment or {}).get("requested") or {}).get("transport") == validator.FREEHAND_TRANSPORT
+    if events_path is None:
+        if freehand:
+            raise ValueError("FreeHand import requires the registered output destination and the original "
+                             "--freehand-events stream")
+        return None
+    if other_streams:
+        raise ValueError("--freehand-events cannot be combined with Grok Build or Antigravity streams")
+    if not freehand or owner is None:
+        raise ValueError("--freehand-events requires the registered output destination of a FreeHand reviewer")
+    spec = owner["spec"]
+    stream_path = safe.safe_path(events_path)
+    if (spec["role"] != "reviewer" or str(input_path) != spec["output_destination"]
+            or backend.host not in input_path.parents or backend.host not in stream_path.parents):
+        raise ValueError("FreeHand import requires the registered result and a private stream file in task host/")
+    receipt = (owner.get("observations") or [{}])[-1].get("receipt", {})
+    if owner["state"] != "completed" or receipt.get("exit_code") != 0 or not receipt.get("invocation"):
+        raise ValueError("completed FreeHand reviewer with observed exit code 0 and session ID required")
+    return {"result": str(input_path), "events": str(stream_path)}
+
+
+def freehand_writer_completion(backend, args, assignment):
+    """Route a FreeHand writer completion to the engine's atomic stream-checked command, or return None."""
+    events = getattr(args, "freehand_events", None)
+    spec = (assignment or {}).get("spec") or {}
+    writer = (spec.get("role") == "writer"
+              and ((assignment or {}).get("requested") or {}).get("transport") == validator.FREEHAND_TRANSPORT)
+    if not writer:
+        if events is not None:
+            raise ValueError("--freehand-events requires a FreeHand writer assignment; import FreeHand reviews "
+                             "with import-review --freehand-events")
+        return None
+    if args.state != "completed":
+        if events is not None:
+            raise ValueError("--freehand-events records only a FreeHand writer completion")
+        return None
+    if events is None:
+        raise ValueError("FreeHand writer completion requires --freehand-events with the original stdout stream; "
+                         "write the exact terminal summary to the registered output destination first")
+    if args.exit_code != 0 or not args.invocation:
+        raise ValueError("FreeHand writer completion requires --invocation SESSION and --exit-code 0")
+    require_freehand_writer(backend.binary)
+    result = Path(spec["output_destination"])
+    stream = safe.safe_path(events)
+    if backend.host not in result.parents or backend.host not in stream.parents:
+        raise ValueError("FreeHand writer completion requires the registered result and a private stream "
+                         "file in task host/")
+    return {"result": str(result), "events": str(stream)}
+
+
 def is_chunked_agy(state, assignment):
     if ((assignment or {}).get("requested") or {}).get("transport") != validator.AGY_TRANSPORT:
         return False
@@ -1356,9 +1587,11 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     agy = transport == validator.AGY_TRANSPORT
     cursor = transport == validator.CURSOR_TRANSPORT
     grok = transport == validator.GROK_TRANSPORT
+    freehand = transport == validator.FREEHAND_TRANSPORT
     label = {validator.AGY_TRANSPORT: "Antigravity CLI dispatch",
              validator.CURSOR_TRANSPORT: "Cursor CLI dispatch",
              validator.GROK_TRANSPORT: "Grok Build CLI dispatch",
+             validator.FREEHAND_TRANSPORT: "FreeHand CLI dispatch",
              "codex-native": "native dispatch", "claude-cli": "Claude CLI dispatch"}[transport]
     assignment = prepared_assignment if prepared_assignment is not None else launching_assignment(state, args.assignment, label)
     if assignment.get("continuation"):
@@ -1369,14 +1602,21 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     role = assignment["spec"]["role"]
     if (agy or cursor or grok) and role != "reviewer":
         raise ValueError(f"{label} renderer supports only reviewer assignments")
+    freehand_writer_role = freehand and role == "writer"
+    if freehand_writer_role:
+        require_freehand_writer(backend.binary)
+        require_freehand_writer_record(state, state.get("record_sha256"))
     packet_id, packet = dispatch_packet(state, assignment)
     artifact_id = packet["artifact"]
-    if backend.call("task", "check").get("integrity") != "verified":
-        raise ValueError("record integrity is not verified")
+    verify_dispatch_snapshot(backend, state, freehand_writer=freehand_writer_role)
     sealed = safe.strict_json(backend.frozen(packet_id))
     if sealed["packet"] != packet:
         raise ValueError("registered packet differs from immutable packet object")
-    contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id)
+    contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id,
+                                                       transport=transport)
+    if freehand and role == "writer":
+        instructions += freehand_writer_contract(args.assignment, packet_id, artifact_id,
+                                                 assignment["spec"]["editable_scope"])
     effort = assignment_effort(backend, state, assignment)
     if agy and is_chunked_agy(state, assignment):
         if read_capabilities(backend.binary).get("agy_chunk_import") is not True:
@@ -1391,10 +1631,8 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
         if version not in {supported.encode() for supported in agy_chunks.SUPPORTED_VERSIONS}:
             supported = " or ".join(agy_chunks.SUPPORTED_VERSIONS)
             raise ValueError(f"Antigravity chunked dispatch requires agy {supported}")
-        argv[argv.index("--settings") + 1] = json.dumps({**AGY_PACKET_SETTINGS, "useG1Credits": False},
-                                                        separators=(",", ":"))
         return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, "role": role,
-                "mode": "agy-chunks-v1", "agy_version": version.decode("ascii"), "argv": argv,
+                "mode": "agy-chunks-v1", "agy_version": version.decode("ascii"), "argv": agy_reviewer_argv(argv),
                 "turns": agy_chunk_plan(backend, assignment, packet_id, artifact_id),
                 "final_output": {"contract": contract, "template": template}, "requested": requested,
                 **({"effort_resolution": effort} if effort is not None else {}),
@@ -1411,7 +1649,7 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     elif agy:
         title = AGY_DISPATCH_TITLE
         transport_header = ""
-        transport_fields = {"argv": agy_launch_arguments(requested, effort)}
+        transport_fields = {"argv": agy_reviewer_argv(agy_launch_arguments(requested, effort))}
         launch = ("Pass the exact message as the content of one agy stream-json user event on stdin, "
                   "close stdin, and retain the terminal result response from a fresh process. "
                   "import-review refuses a result unless its verification entries echo every position "
@@ -1435,10 +1673,34 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
                   "grok-prepare --record RECORD --assignment ID to allocate the session and write its receipt. "
                   "Verify the sandbox and read-only OAuth access, then use the prepared argv, cwd, and environment "
                   "as described in the Grok review procedure.")
+    elif freehand:
+        title = FREEHAND_DISPATCH_TITLE
+        transport_header = ""
+        transport_fields = {"argv": freehand_launch_arguments(requested, effort), "stdin": "message",
+                            "freehand_version": FREEHAND_VERSION}
+        launch = ("The host supplies one fresh, isolated FreeHand " + FREEHAND_VERSION + " process with its "
+                  "existing authentication; this helper launches nothing, manages no sandbox, changes no "
+                  "provider setting and reads no credentials. Run argv, pass the exact message as UTF-8 on "
+                  "stdin and close stdin. Never resume a session. Retain the complete stdout NDJSON inside "
+                  "task host/ and write the terminal result summary byte for byte to the output destination. ")
+        if role == "writer":
+            launch += ("The host controls the writer's tools and isolated checkout. Wait for the process to exit "
+                       "and capture its actual exit code. Only after an observed zero exit with a completed result, "
+                       "record completion with observe --state completed --invocation SESSION --exit-code 0 "
+                       "--freehand-events STREAM, using the session event id. For a nonzero exit, record an "
+                       "interrupted observation with the actual code and preserve the stream. "
+                       "The engine accepts only one unresumed session for the "
+                       "exact model whose tool_start and tool_end events match the reported tool calls and "
+                       "whose report begins with the exact identity lines. Verify source changes and checks "
+                       "separately; the report and stream do not show them.")
+        else:
+            launch += ("Record the session event id as the invocation with the observed exit code, and import "
+                       "the result with import-review --freehand-events STREAM. The importer accepts only one "
+                       "unresumed session for the exact model with no tool activity.")
     else:
         title = "Agents Collab Claude CLI dispatch v1"
         transport_header = ""
-        transport_fields = {}
+        transport_fields = {"argv": claude_reviewer_argv(requested, effort)} if role == "reviewer" else {}
         launch = ("Pass message verbatim as UTF-8 on standard input to a fresh Claude CLI process "
                   "with the requested controls. Retain the CLI-reported terminal message exactly.")
     backend.output_path(assignment["spec"]["output_destination"], registered=True)
@@ -1587,11 +1849,14 @@ def grok_prepare(backend, args, state):
     else:
         nonempty(args.retry_reason)
     dispatch_packet(state, assignment)
+    # A retry records running and launches from this preparation, so prove the
+    # committed status with the current CLI before creating any attempt state.
+    verify_dispatch_snapshot(backend, state)
     root = grok_attempt_root(backend, args.assignment)
     with open_attempt_lock(root):
         # Re-read under the local lock before creating a single private attempt.
         current = backend.call("task", "show")["record"]
-        if current["revision"] != state["revision"]:
+        if not same_record_snapshot(current, state):
             raise ValueError("assignment changed during Grok attempt preparation; inspect show/check")
         for attempt in root.iterdir():
             if attempt.name != "lock" and safe.safe_path(attempt / "runtime").exists():
@@ -1703,6 +1968,8 @@ def check_observation(args):
         return
     if getattr(args, "lead_effort", None) is not None:
         raise ValueError("--lead-effort can be supplied only when recording launch intent")
+    if getattr(args, "freehand_events", None) is not None and args.state != "completed":
+        raise ValueError("--freehand-events records only a FreeHand writer completion")
     if absent and not reconciled:
         raise ValueError("--absence-established requires --reconciled")
     if (reconciled or absent) and not (args.reason and args.reason.strip()):
@@ -1778,6 +2045,10 @@ def run_bound(backend, args, state, plan=None):
                  "output_destination": str(backend.output_path(args.output_destination))}
         chunked = (requested.get("transport") == validator.AGY_TRANSPORT
                    and check_agy_launch(backend, state, {"spec": value}, requested, effort))
+        if requested.get("transport") == validator.FREEHAND_TRANSPORT:
+            if args.role == "writer":
+                require_freehand_writer(backend.binary)
+            freehand_launch_arguments(requested, effort)
         if effort is not None:
             backend.workflow_data["effort_resolution"] = effort
         prepared = backend.mutation("assignment", "prepare", value)
@@ -1809,14 +2080,36 @@ def run_bound(backend, args, state, plan=None):
             requested = assignment.get("requested") or {}
             if args.state == "launching" and requested.get("transport") == validator.AGY_TRANSPORT:
                 chunked = check_agy_launch(backend, state, assignment, requested, effort)
+            if args.state == "launching" and requested.get("transport") == validator.FREEHAND_TRANSPORT:
+                freehand_launch_arguments(requested, effort)
             if effort is not None:
                 if args.state != "launching" and args.interface_effort != effort["resolved"]:
                     raise ValueError(f"{effort['requested']} reasoning resolved to {effort['resolved']}; record the accepted level with --interface-effort or reconcile the invocation")
                 backend.workflow_data["effort_resolution"] = effort
+        completion = freehand_writer_completion(backend, args, assignment)
+        if completion is not None:
+            completion["receipt"] = receipt(args, state, effort=effort)
+            result = backend.mutation("writer", "complete-freehand", completion,
+                                      expected_revision=state["revision"])
+            backend.workflow_data["freehand_writer_evidence"] = result["result"]["freehand_writer_evidence"]
+            return {**result, "limits": "The FreeHand stream check is host-supplied transport evidence, not "
+                                        "filesystem isolation, provider attestation, a source diff or check results. "
+                                        "Verify the writer's actual changes and checks separately"}
         return backend.mutation("assignment", "observe", receipt(args, state, effort=effort, agy_chunks=chunked))
     if args.command == "import-review":
         input_path = safe.safe_path(args.input)
         raw = safe.read_regular(input_path, MAX_INPUT)
+        freehand = freehand_import_paths(
+            backend, state, input_path, raw, getattr(args, "freehand_events", None),
+            other_streams=any(getattr(args, name, None) is not None
+                              for name in ("grok_events", "agy_input", "agy_events")))
+        if freehand is not None:
+            result = backend.mutation("review", "import-freehand", freehand, expected_revision=state["revision"])
+            if "freehand_evidence" in result["result"]:
+                backend.workflow_data["freehand_evidence"] = result["result"]["freehand_evidence"]
+            return {"result": result, "valid_review": result["result"].get("validation") == "valid_structure_only",
+                    "limits": "Command success alone is not a valid review or truth attestation. The FreeHand "
+                              "stream check is host-supplied evidence, not filesystem isolation or provider attestation"}
         chunked = check_review_import(backend, state, getattr(args, "grok_events", None), input_path, raw,
                                       agy_input=getattr(args, "agy_input", None),
                                       agy_events=getattr(args, "agy_events", None))
@@ -1893,6 +2186,8 @@ HELP = {
     "agy-dispatch": "read-only identity-bound message and argv for a launching antigravity-cli reviewer; does not dispatch",
     "cursor-dispatch": "read-only identity-bound message and argv for a launching cursor-cli reviewer; does not dispatch",
     "grok-dispatch": "preview the Grok Build message and arguments; use grok-prepare before launch",
+    "freehand-dispatch": ("read-only identity-bound stdin message and argv for a launching freehand-cli reviewer "
+                          "or writer; does not dispatch"),
     "grok-prepare": "allocate a private Grok home and exact prompt for one host-run attempt",
     "grok-check-init": "validate the first Grok Build event for a running prepared reviewer; read-only",
     "grok-cleanup": "remove a prepared Grok runtime after the host established process absence",
@@ -1968,7 +2263,7 @@ def parser():
             ("approval", "NAME", "required real approval; helper cannot complete such tasks"),
         ):
             task_parser.add_argument("--" + flag, action="append", default=[], metavar=metavar, help=description)
-    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "grok-prepare", "grok-check-init", "grok-cleanup", "check-replacement-output",
+    for name in ("context", "assignment", "writer-next", "native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "freehand-dispatch", "grok-prepare", "grok-check-init", "grok-cleanup", "check-replacement-output",
                  "extend-review", "handoff", "observe", "import-review", "evidence", "complete",
                  "show", "check", "packet", "command"):
         p = commands.add_parser(name, help=HELP[name])
@@ -1996,7 +2291,8 @@ def parser():
             p.add_argument("--output-destination", required=True, metavar="FILE", help="new file inside task host/")
             p.add_argument("--role", choices=("writer", "reviewer"), required=True)
             p.add_argument("--lead-effort", metavar="LEVEL", help="active lead effort for a delegate using inherit")
-        elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch", "check-replacement-output"):
+        elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "cursor-dispatch", "grok-dispatch",
+                      "freehand-dispatch", "check-replacement-output"):
             p.add_argument("--assignment", required=True, metavar="ID")
         elif name == "grok-check-init":
             p.add_argument("--assignment", required=True, metavar="ID")
@@ -2024,6 +2320,9 @@ def parser():
                            help="host asserts it checked this assignment's actual state (default false)")
             p.add_argument("--absence-established", action="store_true",
                            help="host asserts the previous invocation is actually absent; needs --reconciled and --reason; not proof (default false)")
+            p.add_argument("--freehand-events", metavar="FILE",
+                           help="original FreeHand writer stdout NDJSON inside task host/; required to record a "
+                                "FreeHand writer as completed")
         elif name in ("import-review", "evidence", "command", "handoff", "extend-review"):
             kind = {"extend-review": "explicit review allowance JSON contract (see backend reference)", "handoff": "explicit handoff JSON contract (see backend reference)", "import-review": "review result JSON file", "evidence": "UTF-8 text file with actual output",
                     "command": "low-level JSON input file"}[name]
@@ -2032,6 +2331,8 @@ def parser():
                 p.add_argument("--grok-events", metavar="FILE", help="original Grok Build reviewer stream inside task host/")
                 p.add_argument("--agy-input", metavar="FILE", help="sent Antigravity chunked stdin stream inside task host/")
                 p.add_argument("--agy-events", metavar="FILE", help="original Antigravity chunked stdout stream inside task host/")
+                p.add_argument("--freehand-events", metavar="FILE",
+                               help="original FreeHand reviewer stdout NDJSON inside task host/")
             if name == "evidence":
                 p.epilog = ("The text is stored as the reason of a task reconcile mutation. Reconcile also moves "
                             "incomplete files from the record's staging/ to quarantine/ and would mark unattached "
@@ -2055,11 +2356,13 @@ def parser():
 
 # Reviewer transports that only the CLI renderer and importer can check. Manual mode has
 # neither, so an assignment on one of these transports is blocked before any packet or launch.
-MANUAL_BLOCKED_TRANSPORTS = (validator.AGY_TRANSPORT, validator.GROK_TRANSPORT)
+MANUAL_BLOCKED_TRANSPORTS = (validator.AGY_TRANSPORT, validator.GROK_TRANSPORT, validator.FREEHAND_TRANSPORT)
 MANUAL_NEXT_ACTION = (
     "Use the skill manual procedure; settings are absent at this selected path. "
     "Block every antigravity-cli assignment before writing its packet or invoking agy: its position "
     "witnesses need the CLI agy-dispatch renderer and import-review gate. Grok Build also requires CLI records. "
+    "FreeHand (freehand-cli) is blocked as well: its review import and writer completion require an observed "
+    "CLI record. "
     "Other manual reviews stay available.")
 
 
@@ -2121,6 +2424,8 @@ def main(argv=None):
                     value = render_dispatch(backend, args, state, validator.CURSOR_TRANSPORT)
                 elif args.command == "grok-dispatch":
                     value = render_dispatch(backend, args, state, validator.GROK_TRANSPORT)
+                elif args.command == "freehand-dispatch":
+                    value = render_dispatch(backend, args, state, validator.FREEHAND_TRANSPORT)
                 elif args.command == "grok-prepare":
                     value = grok_prepare(backend, args, state)
                 elif args.command == "grok-check-init":

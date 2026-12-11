@@ -103,7 +103,7 @@ owner's global settings as a workaround.
 
 Use this route after a successful backend status of `mode: manual`. Check its
 `blocked_transports` before preparing a packet or starting a worker.
-Antigravity and Grok Build require CLI records for their witness checks.
+Antigravity, Grok Build and FreeHand require CLI records for their evidence checks.
 Report the affected transport as blocked and keep the requested reviewer slot.
 
 For supported transports, retain
@@ -148,7 +148,10 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    dispatch; do not run it silently.
 3. For an ordinary CLI-backed reviewer, after recorded launch intent run
    `backend.py claude-dispatch --record RECORD --assignment ID`. Start one new
-   process per reviewer with the configured model and effort. For `auto` or
+   process per reviewer using the returned `argv` and existing login. It
+   selects safe mode, disables slash commands and uses an explicitly empty
+   MCP configuration. In manual mode, use the same controls on the fresh
+   Claude process. For `auto` or
    `inherit`, use `effort_resolution.resolved` from `assignment` or the dispatcher.
    Omit the effort option for `interface-default`. Pass the returned `message` verbatim as
    UTF-8 on stdin. Confirm that the interface accepts the complete message
@@ -160,8 +163,9 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    Never use continue/resume options or a shared session ID.
 4. Working directory: use a dedicated empty subdirectory of the private
    `host/` directory for packet-only review. Use the frozen snapshot or project when
-   repository inspection is required. Either way, user-level memory and
-   settings may still load; report that. Do not add permission-bypass or
+   repository inspection is required. Check the system initialization event
+   for empty `skills` and `mcp_servers` arrays before accepting the result.
+   Built-in plugins can still appear. Do not add permission-bypass or
    "skip permissions" options. Use only the tool and permission options the
    task permits. If a required tool is denied, report it rather than widening
    access. A working directory alone does not restrict filesystem access.
@@ -236,9 +240,15 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    1.5.20 warned that `--mode plan` has no effect with slash commands
    disabled. The per-run strict policy and denials are the controls intended
    to keep a user's auto or accept-edits default from widening the review.
-   Check their support and effective settings, and treat a warning that a
-   setting was ignored as a blocker. This is a tool policy, not filesystem
-   isolation. Use an empty private working directory. Do not use resume, remote, permission
+   On macOS with `sandbox-exec`, the returned argv also denies reads from
+   the known personal skill, plugin and MCP discovery roots. Use the full
+   argv including its wrapper and an empty private working directory.
+   Check the effective controls and treat a warning that a setting was
+   ignored as a blocker. On hosts without this wrapper, the CLI tool policy
+   alone does not establish clean discovery. Recheck discovery after a
+   client upgrade by comparing the ordinary and restricted skill inventories
+   and confirming an authenticated review. Retire the wrapper when a native
+   option passes both checks. Do not use resume, remote, permission
    bypass or automatic model selection.
 
    `assignment` and `observe --state launching` check the full rendered message
@@ -504,6 +514,41 @@ policy and prompt, canary results, and the observed session ID in private
 host evidence. Record which sandbox was effective in the invocation receipt
 and apply the same terminal stream and import checks.
 
+### Fresh FreeHand CLI review
+
+This experimental transport uses an explicitly configured `freehand-cli`
+reviewer and a backend that advertises the transport.
+
+1. Verify the FreeHand version, exact model, effort support and existing
+   authorized sign-in. The tested setup uses FreeHand 0.1.5 with ChatGPT
+   sign-in. Apply a host sandbox or container because FreeHand's shell uses the
+   permissions of its process. Use a fresh state directory with the existing
+   authorized credentials exposed read-only. Mount only the files needed for
+   this review. Use a packet-only configuration with a `pre_bash` hook that
+   refuses commands and an empty working directory. Do not mount the project
+   checkout or personal home. See the [upstream security model](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/security.md)
+   and [container setup](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/container.md).
+2. After recording launch intent, render `freehand-dispatch`. Invoke the
+   returned arguments inside the approved environment and pass the exact
+   message bytes on stdin. Use a fresh process and keep the original stdout
+   NDJSON under the task's private `host/`. Record the ID from its initial
+   `session` event and the observed exit status. A failed or limited run stays
+   unfinished.
+3. On a normal exit, save the final `result.summary` as exact UTF-8 bytes at
+   the assignment's registered output path. Observe completion, then call
+   `import-review` with `--input` and `--freehand-events`. Keep the exported
+   evidence and report the controls the host actually established. Treat a
+   malformed result or mismatched stream as a failed import and preserve the
+   original response. For an authorized reconciled retry, reuse the saved
+   dispatch and original deadline in a fresh process. A previous session's
+   terminal stream remains fixed in the record.
+
+FreeHand 0.1.5 with GPT-6.2 Astra omitted the Boolean `material` on all
+findings in its first real-patch review. The FreeHand renderer supplies an
+explicit finding example. To retire that instruction, repeat the same
+packet without the example after a client or model upgrade and verify that
+its exact terminal response passes import without changing the fields.
+
 ### Fresh Cursor CLI review
 
 1. Resolve and verify Cursor before using its commands. With CLI records,
@@ -553,6 +598,33 @@ In manual mode use a fresh private directory and equivalent permissions.
 Launch the same verified absolute executable there and use the manual packet
 and result contract. See the [Cursor CLI output format](https://cursor.com/docs/cli/reference/output-format)
 and [permissions](https://cursor.com/docs/cli/reference/permissions).
+
+## FreeHand CLI writer
+
+This experimental path requires CLI records and the `freehand_writer`
+capability. Check the FreeHand version, configured exact model, effort and
+authorized sign-in as for [review](#fresh-freehand-cli-review).
+
+1. Set the assignment's editable scope, fixed acceptance checks and time
+   bound. Prepare a disposable checkout and fresh runtime state. Give the
+   worker access only to the project material it needs. Restrict its tool
+   subprocesses to the intended workspace and keep credentials out of their
+   reach. Use host-enforced permissions and establish the boundaries before
+   launch. See the [upstream security model](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/security.md).
+2. Record the launch intent and render `freehand-dispatch`. Pass the returned
+   arguments and exact stdin bytes to one fresh headless process. Preserve
+   its initial session ID, observed exit code and original stdout NDJSON in
+   the private `host/` directory.
+3. Save the exact terminal `result.summary` bytes at the registered output
+   path. The writer report begins with the assignment ID and the packet and
+   artifact SHA-256 lines specified in the prompt. Record completion with
+   [`observe --freehand-events`](backend.md#freehand-dispatch). A failed
+   process or rejected witness leaves the assignment unfinished.
+4. After the process stops, check the actual patch and untracked files
+   against the authorized scope. Run the acceptance checks independently,
+   then freeze the finished artifact for review. Tool events record calls
+   reported by the CLI. They do not establish that a command succeeded,
+   that changes passed acceptance, or that the host contained the tools.
 
 ## Claude CLI writer
 

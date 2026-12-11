@@ -49,8 +49,13 @@ BOUNDS_KEYS = (
 AGY_TRANSPORT = "antigravity-cli"
 CURSOR_TRANSPORT = "cursor-cli"
 GROK_TRANSPORT = "grok-build-cli"
+FREEHAND_TRANSPORT = "freehand-cli"
 REVIEW_ONLY_TRANSPORTS = (AGY_TRANSPORT, CURSOR_TRANSPORT, GROK_TRANSPORT)
-TRANSPORTS = ("host", "codex-native", "claude-cli", *REVIEW_ONLY_TRANSPORTS)
+# Transports that only a CLI backend advertising them can record.
+CLI_ONLY_TRANSPORTS = (*REVIEW_ONLY_TRANSPORTS, FREEHAND_TRANSPORT)
+# Effort names FreeHand accepts with --effort; interface-default omits the flag.
+FREEHAND_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+TRANSPORTS = ("host", "codex-native", "claude-cli", *CLI_ONLY_TRANSPORTS)
 REVIEW_MODES = ("single", "none")
 EFFORT_CHECKS = ("supported-control", "runtime-attestation")
 ACCESS_MODES = ("existing-subscriptions", "existing-authorized-access")
@@ -316,6 +321,8 @@ def _check_agents(data: Dict[str, Any], issues: List[Issue]) -> Dict[str, Option
                 issues.append(Issue(path + ".reasoning", "'auto' applies to delegated agents; use 'inherit' to keep the lead session's setting"))
             elif transport == CURSOR_TRANSPORT and reasoning != INTERFACE_DEFAULT:
                 issues.append(Issue(path + ".reasoning", "cursor-cli requires interface-default; select effort in the exact model identifier"))
+            elif transport == FREEHAND_TRANSPORT and reasoning not in (INHERIT, "auto", INTERFACE_DEFAULT, *FREEHAND_EFFORTS):
+                issues.append(Issue(path + ".reasoning", "freehand-cli reasoning must be inherit, auto, interface-default or one of: " + ", ".join(FREEHAND_EFFORTS)))
             elif reasoning != INHERIT and not LEVEL_RE.match(reasoning):
                 issues.append(Issue(path + ".reasoning", f"must be '{INHERIT}' or a lowercase named level such as the interface documents it"))
 
@@ -323,7 +330,7 @@ def _check_agents(data: Dict[str, Any], issues: List[Issue]) -> Dict[str, Option
             issues.append(Issue(path + ".model", "transport 'host' is the existing lead session and cannot switch models; use 'current' and state any required lead model in task/project instructions"))
         if model == CURRENT_MODEL and transport is not None and transport != "host":
             issues.append(Issue(path + ".model", "'current' is defined only with transport 'host'; a delegated agent needs an exact model identifier"))
-        if transport in (CURSOR_TRANSPORT, GROK_TRANSPORT) and model == "auto":
+        if transport in (CURSOR_TRANSPORT, GROK_TRANSPORT, FREEHAND_TRANSPORT) and model == "auto":
             issues.append(Issue(path + ".model", f"{transport} requires an exact model identifier, not auto"))
         configured[name] = transport
 
