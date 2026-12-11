@@ -4,7 +4,9 @@ Agents Collab is a Codex skill for delegating coding work and getting
 independent reviews across providers. Configure who writes
 the change and who reviews it, then give each reviewer the same frozen version
 of the change. Claude Code can write or review. Gemini through Antigravity and
-Grok through Grok Build can review.
+Grok through Grok Build can review. A source build also supports experimental
+FreeHand [writing](docs/guide.md#add-an-experimental-freehand-writer) and
+[review](docs/guide.md#add-an-experimental-freehand-reviewer).
 
 [Quick start](#quick-start) · [Setup guide](docs/guide.md) ·
 [Experiments](docs/experiments.md) · [Project website](https://agents-collab.com)

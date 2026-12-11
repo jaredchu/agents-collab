@@ -246,16 +246,18 @@ Use the returned `writer` as `--agent` in the ordinary writer assignment. Read
 the actual `requested` selection from the dispatch or record, and obtain the
 host's acceptance of the run effort. Record it using `observe --interface-effort`
 for running and completed receipts when a run effort was set. `claude-dispatch`
-supports a launching Claude writer and returns its report contract. Follow the
-[Claude writer permissions procedure](review-protocol.md#claude-cli-writer).
+supports a launching Claude writer. Use `freehand-dispatch` for a FreeHand
+writer. Follow the corresponding permissions and launch procedure for
+[Claude](review-protocol.md#claude-cli-writer) or
+[FreeHand](review-protocol.md#freehand-cli-writer).
 
 If a Claude writer already started, use the [recorded continuation](#quota-aware-continuation)
 after the host confirms it ended and retains explicit authorization. Supply
 the next configured Codex agent as `agent` with `selection: null`. The engine
 requires that candidate to be next in the frozen recipe and distinct from the
-fixed reviewers. The handoff preserves the run effort, partial work, deadline
-and logical writer slot. If the next candidate cannot use this continuation,
-leave the task interrupted. Later repairs still use the original logical
+fixed reviewers. The handoff preserves the run effort, partial work and logical
+writer slot. The replacement inherits the deadline under the timing rules below.
+If the next candidate cannot use this continuation, leave the task interrupted. Later repairs still use the original logical
 `--agent` slot and the execution model that took over. Always check `requested`
 for the effective model and effort before dispatch.
 
@@ -490,7 +492,7 @@ The first amendment upgrades SQL marker and state body to **format 3** in the
 same transaction, so older CLIs refuse it before interpreting the new allowance.
 A record already at format 4 (after a low-level `task accept-commit`) stays at
 format 4. Later quota handoffs and amendments never downgrade the format. This
-procedure applies to ordinary records in formats 1–4. No saved profile or
+procedure applies to ordinary records. No saved profile or
 backend selector is written.
 
 ## Quota-aware continuation
@@ -669,18 +671,21 @@ Only `interrupted`, incomplete Claude assignments qualify. A completed valid
 stay retained. Replacement fills the same unfinished slot and consumes no new
 review round or repair allowance. `spec.agent` is the original **logical slot**;
 `requested` and `continuation.handoff.agent` identify the actual replacement.
-The only supported timing treatment is explicit `preserve_deadline`: original
-deadline, retry timing and review cap stay unchanged. Required timing still
-blocks because this engine cannot validate a supervisor. An advisory overrun is
-reported and is not a stop condition on its own.
+Use `preserve_deadline` for handoff timing. When the original launch committed
+its deadline, the replacement inherits it exactly. For a first handoff after an
+older launch with no committed deadline, the replacement inherits the earlier
+of the cached deadline and the handoff time. Previously committed handoffs
+retain their deadlines. Retry timing and the review cap stay unchanged. Required
+timing blocks because this engine cannot validate a supervisor. Advisory timing
+reports an overrun and leaves the decision to the host.
 
 The first handoff explicitly upgrades the task's SQL and enclosing state format
 to **2** in the same transaction; a record already at format 3 (review amendment)
 or format 4 (low-level `task accept-commit`, which explicitly binds approved
 staged work to its later commit) keeps its higher format. Ordinary records remain
-format 1. This procedure applies to ordinary records in formats 1–4. The CLI
-reads format 6 for the opt-in route and refuses unsupported formats before
-interpreting them. Keep using a compatible
+format 1 unless a transport or operation requires a higher format. This
+procedure applies to ordinary records. The CLI reads format 6 for the opt-in
+route and refuses unsupported formats before interpreting them. Keep using a compatible
 binary; no downgrade or automatic backend switch is supported. No quota API,
 dispatcher, GUI prompt, absence detection or authority attestation is provided.
 
@@ -716,6 +721,17 @@ registered assignment, packet and artifact identities.
 | `antigravity-cli` | [Antigravity dispatch](#antigravity-dispatch) |
 | `grok-build-cli` | [Grok Build preparation and dispatch](#grok-build-dispatch) |
 | `cursor-cli` | [Cursor dispatch](#cursor-dispatch) |
+| `freehand-cli` | [FreeHand dispatch](#freehand-dispatch) |
+
+Every renderer, Grok Build attempt preparation (including a retry) and
+replacement output check first runs `task check`. It requires
+`"committed_status": "verified"` and an exact 64-hex `record_sha256` that
+matches the snapshot that selected the assignment, with the same revision and
+status. This requirement applies to every supported record format. An
+older CLI binary is refused even when both reads agree, and no attempt state is
+created. Install the record CLI built from this skill's source, run `check` and
+dispatch again. Records in older formats remain readable and dispatchable
+through the updated CLI. Manual mode uses its own dispatch procedure.
 
 A quota continuation uses the
 [replacement procedure](#dispatch-the-quota-replacement). After launch,
@@ -829,6 +845,48 @@ preparation receipt and the frozen prompt, then verifies the original stream
 and exact result bytes. If the stream is inside attempt storage,
 the workflow records a private copy outside that storage so cleanup preserves
 the evidence. See the [Grok Build review procedure](review-protocol.md#fresh-grok-build-cli-review).
+
+#### FreeHand dispatch
+
+For an experimental `freehand-cli` writer or reviewer, run
+`freehand-dispatch --record RECORD --assignment ID` after launch intent commits.
+It returns headless arguments, the exact stdin message and its hash. The host
+starts a fresh process with the authorized sign-in and separate containment,
+then records the invocation ID from the first `session` event. Capture the
+original NDJSON on stdout and the observed process exit code.
+
+For a reviewer, observe completion and then import the exact terminal
+`result.summary` bytes using the helper:
+
+```sh
+python3 <skill-dir>/scripts/backend.py import-review --record RECORD \
+  --input RESULT --freehand-events STREAM
+```
+
+The engine checks the registered output, completed invocation, fresh session,
+selected model and terminal bytes. It rejects observed tool events and
+requires a reported tool count of zero. The result remains subject to the
+packet and review schema checks.
+Retain the evidence and apply the [FreeHand review procedure](review-protocol.md#fresh-freehand-cli-review).
+For a writer, use a backend advertising `freehand_writer`. Save the exact
+`result.summary` bytes at the registered output destination, then supply the
+original stdout stream with the completion observation:
+
+```sh
+$B observe --record "$RECORD" --assignment "$WRITER_ID" --state completed \
+  --invocation "$SESSION" --interface-model "$MODEL" --interface-effort "$EFFORT" \
+  --exit-code 0 --freehand-events "$STREAM" --boundary-observations "$ACTUAL_BOUNDARIES"
+```
+
+Use the completion command only after an observed zero exit with a completed
+result. For a nonzero exit, preserve the stream and record an interrupted
+observation with the actual exit code. Omit `--freehand-events` from that
+observation and omit `--interface-effort` when no effort was accepted explicitly.
+The writer verifier checks the terminal identity lines
+and permits recorded tool calls. Check the resulting workspace and run
+acceptance tests before sealing a review packet. See the
+[FreeHand writer procedure](review-protocol.md#freehand-cli-writer).
+The renderer and evidence checker provide no filesystem containment.
 
 ### Observe the invocation
 

@@ -1434,7 +1434,7 @@ fn recorded_writer_output_gets_initial_review_then_recorded_repair_uses_followup
 }
 
 #[test]
-fn reattached_old_writer_blocks_prepared_replacement_launch_until_reconciled_terminal() {
+fn prepared_replacement_waits_for_reattached_writer() {
     let mut f = Fixture::new();
     f.create();
     f.apply(
@@ -1466,12 +1466,15 @@ fn reattached_old_writer_blocks_prepared_replacement_launch_until_reconciled_ter
         .unwrap()
         .to_string();
     f.apply("assignment prepare",json!({"id":"W2","packet":second_packet,"agent":"writer","role":"writer","editable_scope":["file.txt"],"output_destination":"private-replacement-writer"}));
-    // The old worker is truthfully reattached after replacement preparation.
-    // Preserve that observation instead of pretending the worker stopped.
-    f.apply("assignment observe", f.receipt("W1", "running"));
     let before = f.show();
-    assert_eq!(before["assignments"][0]["state"], "running");
+    assert_eq!(before["assignments"][0]["state"], "interrupted");
     assert_eq!(before["assignments"][1]["state"], "prepared");
+    // W1 may return to flight beside a replacement that is only prepared.
+    f.apply("assignment observe", f.receipt("W1", "running"));
+    let resumed = f.show();
+    assert_eq!(resumed["assignments"][0]["state"], "running");
+    assert_eq!(resumed["assignments"][1]["state"], "prepared");
+    // The replacement cannot launch until W1 stops.
     let revision = f.rev;
     f.reject(
         "assignment observe",
@@ -1480,7 +1483,7 @@ fn reattached_old_writer_blocks_prepared_replacement_launch_until_reconciled_ter
     );
     let refused = f.show();
     assert_eq!(refused["revision"], revision);
-    assert_eq!(refused["assignments"], before["assignments"]);
+    assert_eq!(refused["assignments"], resumed["assignments"]);
     assert!(refused["assignments"][1]["launch_at"].is_null());
     assert!(refused["assignments"][1]["deadline"].is_null());
     assert_eq!(
@@ -1498,14 +1501,8 @@ fn reattached_old_writer_blocks_prepared_replacement_launch_until_reconciled_ter
     );
     f.reject("artifact freeze",json!({"paths":[".gitignore","deleted.txt","file.txt"],"omissions":{},"acknowledged_sensitive":[],"quiescence":"must not capture competing work","atomic_required":false,"base":"HEAD"}),"reconcile active");
     f.reject("task complete",json!({"artifact":input,"criteria":{"C1":[input]},"checks":{"offline":[input]},"approvals":{"owner":[input]},"reason":"unresolved writer activity cannot complete"}),"completion blocked");
-    f.apply("assignment observe", f.receipt("W1", "unknown"));
-    f.reject(
-        "assignment observe",
-        f.receipt("W2", "launching"),
-        "writer launch blocked",
-    );
-    // Only reconciled terminal evidence permits the new intent; W1's original
-    // invocation/deadline survive, and the replacement gets its own first launch.
+    // Once W1 records reconciled terminal evidence, its timing stays intact
+    // and the replacement gets its own first launch.
     f.apply("assignment observe", f.receipt("W1", "completed"));
     f.apply("assignment observe", f.receipt("W2", "launching"));
     let launched = f.show();
@@ -1623,6 +1620,396 @@ fn interrupted_reviewer_handoff_preserves_slot_round_history_and_format() {
         .query_row("SELECT schema_version FROM state", [], |r| r.get(0))
         .unwrap();
     assert_eq!(version, 2);
+}
+#[test]
+fn legacy_reviewer_handoff_binds_cached_specifications_to_retained_history() {
+    let mut f = quota_fixture();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("review-a", "alpha", &p);
+    interrupt_absent(&mut f, "review-a");
+    f.apply(
+        "assignment handoff",
+        handoff_spec("review-a", "review-codex", &p, &a),
+    );
+    assert_eq!(f.show()["schema_version"], 2);
+    let check = |f: &Fixture| execute("task check", &f.record, None, None, None, None, None);
+    // Valid control: the current CLI verifies the handoff and reports its
+    // committed status signal.
+    let checked = good(&check(&f));
+    assert_eq!(checked["integrity"], "verified");
+    assert_eq!(checked["committed_status"], "verified");
+    // No rejection is preserved unconfirmed, so the earlier shape is kept.
+    assert!(checked.get("unconfirmed_legacy_rejections").is_none());
+    let db = rusqlite::Connection::open(f.record.join("state.sqlite3")).unwrap();
+    let cached = || -> String {
+        db.query_row("SELECT body FROM state", [], |r| r.get(0))
+            .unwrap()
+    };
+    let save = |raw: String| {
+        db.execute("UPDATE state SET body=?", [raw]).unwrap();
+    };
+    let intact = cached();
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    // Only the IDs of the interrupted reviewer and its replacement change, so
+    // the cached ID and role set still matches the retained history.
+    let mut transposed = original.clone();
+    transposed["assignments"][0]["spec"]["id"] = json!("review-codex");
+    transposed["assignments"][1]["spec"]["id"] = json!("review-a");
+    // Whole specifications exchanged: each still matches a preparation, but
+    // the continuation now sits on the original slot.
+    let mut exchanged = original.clone();
+    exchanged["assignments"][0]["spec"] = original["assignments"][1]["spec"].clone();
+    exchanged["assignments"][1]["spec"] = original["assignments"][0]["spec"].clone();
+    // The adapter reads this continuation request for dispatch.
+    let mut request = original.clone();
+    request["assignments"][1]["continuation"]["handoff"]["instructions"] =
+        json!("Synthetic altered continuation instructions");
+    for (tampered, error) in [
+        (
+            transposed,
+            "cached assignment identities differ from their retained history",
+        ),
+        (
+            exchanged,
+            "cached continuation differs from its retained handoff",
+        ),
+        (
+            request,
+            "cached continuation differs from its retained handoff",
+        ),
+    ] {
+        let tampered = serde_json::to_string(&tampered).unwrap();
+        save(tampered.clone());
+        let refused = check(&f);
+        assert!(!refused.status.success());
+        assert!(
+            body(&refused)["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(error),
+            "{}",
+            body(&refused)
+        );
+        // A live observe of the cached entry now named review-a is refused
+        // before anything commits.
+        f.reject(
+            "assignment observe",
+            f.receipt("review-a", "launching"),
+            error,
+        );
+        assert_eq!(cached(), tampered);
+    }
+    save(intact.clone());
+    assert_eq!(good(&check(&f))["integrity"], "verified");
+    f.finish_invocation("review-codex");
+    assert_eq!(good(&check(&f))["committed_status"], "verified");
+}
+fn cached_body(f: &Fixture) -> String {
+    rusqlite::Connection::open(f.record.join("state.sqlite3"))
+        .unwrap()
+        .query_row("SELECT body FROM state", [], |r| r.get(0))
+        .unwrap()
+}
+fn save_body(f: &Fixture, raw: &str) {
+    rusqlite::Connection::open(f.record.join("state.sqlite3"))
+        .unwrap()
+        .execute("UPDATE state SET body=?", [raw])
+        .unwrap();
+}
+fn check_record(f: &Fixture) -> Output {
+    execute("task check", &f.record, None, None, None, None, None)
+}
+/// Save a tampered cache, then require `task check` and one mutation to refuse
+/// it with `error` before anything commits. No worker is launched.
+fn refuse_cached(f: &mut Fixture, tampered: &Value, error: &str, command: &str, probe: Value) {
+    let raw = serde_json::to_string(tampered).unwrap();
+    save_body(f, &raw);
+    let refused = check_record(f);
+    assert!(!refused.status.success());
+    assert!(
+        body(&refused)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains(error),
+        "{}",
+        body(&refused)
+    );
+    let revision = f.rev;
+    f.reject(command, probe, error);
+    assert_eq!(cached_body(f), raw);
+    assert_eq!(f.rev, revision);
+}
+#[test]
+fn legacy_selection_task_and_profile_bind_to_their_creation() {
+    let mut f = Fixture::new();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("A", "alpha", &p);
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert!(original["schema_version"].as_u64().unwrap() < 9);
+    assert_eq!(
+        original["assignments"][0]["requested"]["model"],
+        "synthetic-a"
+    );
+    // A cached selection for a different declared agent.
+    let mut selection = original.clone();
+    selection["assignments"][0]["requested"] = original["profile"]["agents"]["beta"].clone();
+    // The cached profile and selection changed together.
+    let mut profile = original.clone();
+    profile["profile"]["agents"]["alpha"]["model"] = json!("synthetic-other");
+    profile["assignments"][0]["requested"]["model"] = json!("synthetic-other");
+    // A cached authorization list wider than the creation list.
+    let mut authorities = original.clone();
+    authorities["spec"]["decision_authorities"] = json!(["owner", "intruder"]);
+    let launch = f.receipt("A", "launching");
+    for (tampered, error) in [
+        (
+            selection,
+            "cached assignment selection differs from its retained creation",
+        ),
+        (profile, "task profile differs from its retained creation"),
+        (
+            authorities,
+            "task specification differs from its retained creation",
+        ),
+    ] {
+        refuse_cached(
+            &mut f,
+            &tampered,
+            error,
+            "assignment observe",
+            launch.clone(),
+        );
+    }
+    // Intact control: the genuine selection launches and verifies.
+    save_body(&f, &intact);
+    f.finish_invocation("A");
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+}
+#[test]
+fn legacy_reviewer_lifecycle_replays_receipts_and_blocked_imports() {
+    let mut f = Fixture::new();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("A", "alpha", &p);
+    f.finish_invocation("A");
+    f.prepare("B", "beta", &p);
+    f.apply("assignment observe", f.receipt("B", "launching"));
+    f.apply("assignment observe", f.receipt("B", "running"));
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert!(original["schema_version"].as_u64().unwrap() < 9);
+    let state_error = "cached assignment state differs from its retained history";
+    // A completed reviewer shown as never launched.
+    let mut completed = original.clone();
+    completed["assignments"][0]["state"] = json!("prepared");
+    completed["assignments"][0]["launch_at"] = Value::Null;
+    completed["assignments"][0]["observations"] = json!([]);
+    // An attached reviewer shown as prepared, which would admit a second launch.
+    let mut attached = original.clone();
+    attached["assignments"][1]["state"] = json!("prepared");
+    attached["assignments"][1]["launch_at"] = Value::Null;
+    // A cached reviewer receipt that names another invocation.
+    let mut receipt = original.clone();
+    receipt["assignments"][1]["observations"][1]["receipt"]["invocation"] =
+        json!("synthetic-stale-invocation");
+    for (tampered, error, probe) in [
+        (completed, state_error, f.receipt("A", "launching")),
+        (attached, state_error, f.receipt("B", "launching")),
+        (
+            receipt,
+            "cached assignment observations differ from their retained receipts",
+            f.receipt("B", "completed"),
+        ),
+    ] {
+        refuse_cached(&mut f, &tampered, error, "assignment observe", probe);
+    }
+    save_body(&f, &intact);
+    // A valid blocked import changes the reviewer without a receipt, and
+    // replay derives that change from the committed import result.
+    let mut blocked = f.review_spec("A", &a, &p);
+    blocked["verdict"] = json!("blocked");
+    assert_eq!(
+        f.apply("review import", blocked)["validation"],
+        "incomplete"
+    );
+    assert_eq!(f.show()["assignments"][0]["state"], "blocked");
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+    let intact = cached_body(&f);
+    let mut stale: Value = serde_json::from_str(&intact).unwrap();
+    stale["assignments"][0]["state"] = json!("completed");
+    let probe = f.receipt("A", "running");
+    refuse_cached(&mut f, &stale, state_error, "assignment observe", probe);
+    save_body(&f, &intact);
+    // Reconciliation after the blocked import still records and verifies.
+    f.apply("assignment observe", f.receipt("A", "running"));
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+    f.apply("assignment observe", f.receipt("A", "completed"));
+    f.apply("assignment observe", f.receipt("B", "completed"));
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+}
+#[test]
+fn legacy_handoff_binds_creation_authority_and_committed_continuation() {
+    let mut f = quota_fixture();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("review-a", "alpha", &p);
+    interrupt_absent(&mut f, "review-a");
+    // A cached authorization list wider than creation cannot authorize a live
+    // handoff; nothing commits.
+    let intact = cached_body(&f);
+    let mut widened: Value = serde_json::from_str(&intact).unwrap();
+    widened["spec"]["decision_authorities"] = json!(["owner", "intruder"]);
+    let widened = serde_json::to_string(&widened).unwrap();
+    save_body(&f, &widened);
+    let mut intruder = handoff_spec("review-a", "review-codex", &p, &a);
+    intruder["authority"] = json!("intruder");
+    let path = f.file(intruder);
+    let refused = Command::new(env!("CARGO_BIN_EXE_agents-collab"))
+        .args([
+            "assignment",
+            "handoff",
+            "--json",
+            "--actor",
+            "intruder",
+            "--key",
+            "intruder-handoff",
+            "--expect",
+            &f.rev.to_string(),
+        ])
+        .arg("--record")
+        .arg(&f.record)
+        .arg("--input")
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(
+        body(&refused)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("task specification differs from its retained creation"),
+        "{}",
+        body(&refused)
+    );
+    assert_eq!(cached_body(&f), widened);
+    save_body(&f, &intact);
+    // Valid control: the creation-authorized owner hands off.
+    let result = f.apply(
+        "assignment handoff",
+        handoff_spec("review-a", "review-codex", &p, &a),
+    );
+    let deadline = result["deadline"].as_u64().unwrap();
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert_eq!(original["assignments"][1]["deadline"], deadline);
+    let handoff_event = original["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|e| e["command"] == "assignment handoff")
+        .unwrap();
+    let mut actor = original.clone();
+    actor["events"][handoff_event]["actor"] = json!("intruder");
+    let mut later = original.clone();
+    later["assignments"][1]["deadline"] = json!(deadline + 60);
+    let mut both = later.clone();
+    both["assignments"][0]["deadline"] = json!(deadline + 60);
+    let mut preserved = original.clone();
+    preserved["assignments"][1]["continuation"]["preserved_work"] = json!(a);
+    let mut requested = original.clone();
+    requested["assignments"][1]["continuation"]["original_requested"]["model"] =
+        json!("synthetic-other");
+    let metadata =
+        "cached continuation deadline or preserved work differs from its committed handoff";
+    let launch = f.receipt("review-codex", "launching");
+    for (tampered, error) in [
+        (
+            actor,
+            "retained handoff authority differs from its creation authorization",
+        ),
+        (later, metadata),
+        (both, metadata),
+        (preserved, metadata),
+        (requested, metadata),
+    ] {
+        refuse_cached(
+            &mut f,
+            &tampered,
+            error,
+            "assignment observe",
+            launch.clone(),
+        );
+    }
+    save_body(&f, &intact);
+    f.finish_invocation("review-codex");
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+}
+#[test]
+fn legacy_writer_handoff_binds_preserved_snapshot_to_committed_result() {
+    let mut f = quota_fixture();
+    f.create();
+    let a = f.freeze();
+    let mut spec = f.packet_spec(&a, 0);
+    spec["purpose"] = json!("writer_context");
+    spec["neutral_initial"] = json!(false);
+    let p = f.apply("packet seal", spec)["packet"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    f.apply("assignment prepare", json!({"id":"write-a","packet":p,"agent":"writer","role":"writer","editable_scope":["file.txt"],"output_destination":"old-result"}));
+    interrupt_absent(&mut f, "write-a");
+    fs::write(f.repo.join("file.txt"), "unfinished partial changes\n").unwrap();
+    let mut h = handoff_spec("write-a", "write-codex", &p, &a);
+    h["partial_work"] = json!({"paths":[".gitignore","deleted.txt","file.txt"],"omissions":{},"acknowledged_sensitive":[],"quiescence":"original absent; source quiescent","atomic_required":false,"base":"HEAD"});
+    let preserved = f.apply("assignment handoff", h)["preserved_work"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert!(original["schema_version"].as_u64().unwrap() < 9);
+    assert_eq!(
+        original["assignments"][1]["continuation"]["preserved_work"],
+        preserved
+    );
+    // Another retained snapshot, a dropped snapshot and a later deadline.
+    let mut other = original.clone();
+    other["assignments"][1]["continuation"]["preserved_work"] = json!(a);
+    let mut dropped = original.clone();
+    dropped["assignments"][1]["continuation"]["preserved_work"] = Value::Null;
+    let mut later = original.clone();
+    later["assignments"][1]["deadline"] =
+        json!(original["assignments"][1]["deadline"].as_u64().unwrap() + 60);
+    let metadata =
+        "cached continuation deadline or preserved work differs from its committed handoff";
+    let launch = f.receipt("write-codex", "launching");
+    for tampered in [other, dropped, later] {
+        refuse_cached(
+            &mut f,
+            &tampered,
+            metadata,
+            "assignment observe",
+            launch.clone(),
+        );
+    }
+    save_body(&f, &intact);
+    f.finish_invocation("write-codex");
+    assert_eq!(good(&check_record(&f))["committed_status"], "verified");
 }
 #[test]
 fn interrupted_writer_handoff_preserves_live_partial_work_and_original_deadline() {
@@ -3055,5 +3442,1410 @@ fn acceptance_rejects_head_tree_mismatch_unstaged_only_evidence_and_filesystem_a
         let before = f.show();
         f.reject("task accept-commit", accept_spec(&f, &a), expected);
         assert_eq!(before, f.show());
+    }
+}
+
+const WRITER_PARTIAL_WORK: &str = r#"{"paths":[".gitignore","deleted.txt","file.txt"],"omissions":{},"acknowledged_sensitive":[],"quiescence":"original absent; source quiescent","atomic_required":false,"base":"HEAD"}"#;
+
+fn ok_check(f: &Fixture) {
+    assert_eq!(good(&check_record(f))["committed_status"], "verified");
+}
+
+fn writer_context_packet(f: &mut Fixture, artifact: &str) -> String {
+    let mut spec = f.packet_spec(artifact, 0);
+    spec["purpose"] = json!("writer_context");
+    spec["neutral_initial"] = json!(false);
+    f.apply("packet seal", spec)["packet"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn original_deadline_binds_to_its_committed_launch_before_first_handoff() {
+    let mut f = quota_fixture();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("review-a", "alpha", &p);
+    // The launch intent commits its authoritative launch time and deadline.
+    let launch = f.apply("assignment observe", f.receipt("review-a", "launching"));
+    let launch_at = launch["launch_at"].as_u64().unwrap();
+    let deadline = launch["deadline"].as_u64().unwrap();
+    // The synthetic profile gives reviewers ten minutes.
+    assert_eq!(deadline, launch_at + 600);
+    let mut receipt = f.receipt("review-a", "interrupted");
+    receipt["absence_established"] = json!(true);
+    f.apply("assignment observe", receipt);
+    ok_check(&f);
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert!(original["schema_version"].as_u64().unwrap() < 9);
+    assert_eq!(original["assignments"][0]["launch_at"], launch_at);
+    assert_eq!(original["assignments"][0]["deadline"], deadline);
+    // Before the first handoff, the cached original deadline drifts later,
+    // alone or together with a matching cached launch time.
+    let error = "cached launch time or deadline differs from its committed launch";
+    let handoff = handoff_spec("review-a", "review-codex", &p, &a);
+    let mut later = original.clone();
+    later["assignments"][0]["deadline"] = json!(deadline + 3600);
+    let mut shifted = later.clone();
+    shifted["assignments"][0]["launch_at"] = json!(launch_at + 3600);
+    for tampered in [later, shifted] {
+        refuse_cached(
+            &mut f,
+            &tampered,
+            error,
+            "assignment handoff",
+            handoff.clone(),
+        );
+    }
+    // Intact control: the replacement inherits the committed deadline.
+    save_body(&f, &intact);
+    let result = f.apply("assignment handoff", handoff);
+    assert_eq!(result["deadline"], deadline);
+    assert_eq!(result["deadline_basis"], "committed-launch");
+    assert!(result.get("handoff_at").is_none());
+    assert_eq!(f.show()["assignments"][1]["deadline"], deadline);
+    ok_check(&f);
+    let relaunch = f.apply("assignment observe", f.receipt("review-codex", "launching"));
+    assert_eq!(relaunch["deadline"], deadline);
+    f.apply("assignment observe", f.receipt("review-codex", "completed"));
+    ok_check(&f);
+}
+
+#[test]
+fn older_launch_without_committed_deadline_caps_the_inherited_deadline() {
+    let mut f = quota_fixture();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("review-a", "alpha", &p);
+    interrupt_absent(&mut f, "review-a");
+    // Rewrite the committed launch response to the shape older binaries
+    // committed, without a launch time or deadline.
+    let state: Value = serde_json::from_str(&cached_body(&f)).unwrap();
+    let raw = state["assignments"][0]["observations"][0]["raw"].clone();
+    let key = state["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["input_hash"] == raw)
+        .unwrap()["operation"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let db = rusqlite::Connection::open(f.record.join("state.sqlite3")).unwrap();
+    let response: String = db
+        .query_row("SELECT response FROM operations WHERE key=?", [&key], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let mut older: Value = serde_json::from_str(&response).unwrap();
+    assert!(older["result"]["launch_at"].is_u64());
+    older["result"] = json!({"recorded": true});
+    db.execute(
+        "UPDATE operations SET response=? WHERE key=?",
+        [serde_json::to_string(&older).unwrap(), key],
+    )
+    .unwrap();
+    // The older record stays readable and verifiable.
+    ok_check(&f);
+    // Its cached deadline has no committed evidence. A later cached value is
+    // not detectable, but it grants the replacement no time past the handoff.
+    let mut cached: Value = serde_json::from_str(&cached_body(&f)).unwrap();
+    let untrusted = cached["assignments"][0]["deadline"].as_u64().unwrap() + 1_000_000;
+    cached["assignments"][0]["deadline"] = json!(untrusted);
+    save_body(&f, &serde_json::to_string(&cached).unwrap());
+    ok_check(&f);
+    let result = f.apply(
+        "assignment handoff",
+        handoff_spec("review-a", "review-codex", &p, &a),
+    );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert_eq!(result["deadline_basis"], "capped-at-handoff");
+    let at = result["handoff_at"].as_u64().unwrap();
+    let inherited = result["deadline"].as_u64().unwrap();
+    assert!(inherited <= at && at <= now);
+    let after = f.show();
+    assert_eq!(after["assignments"][1]["deadline"], inherited);
+    // The superseded original keeps its unverified cached value.
+    assert_eq!(after["assignments"][0]["deadline"], untrusted);
+    ok_check(&f);
+    f.finish_invocation("review-codex");
+    ok_check(&f);
+}
+
+#[test]
+fn accepted_review_membership_binds_cached_reviews_before_handoff() {
+    let mut f = quota_fixture();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("review-a", "alpha", &p);
+    f.finish_invocation("review-a");
+    f.review("review-a", &a, &p);
+    ok_check(&f);
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert!(original["schema_version"].as_u64().unwrap() < 9);
+    let error = "cached reviews differ from their committed imports";
+    let mut interrupted = f.receipt("review-a", "interrupted");
+    interrupted["absence_established"] = json!(true);
+    // A stale snapshot without the accepted review would let the live rules
+    // record a new interruption, and then a handoff, for that reviewer.
+    let mut omitted = original.clone();
+    omitted["reviews"] = json!([]);
+    omitted["findings"] = json!([]);
+    // Membership moved to an assignment that has no accepted import.
+    let mut moved = original.clone();
+    moved["reviews"][0]["spec"]["assignment"] = json!("review-b");
+    for tampered in [omitted, moved] {
+        refuse_cached(
+            &mut f,
+            &tampered,
+            error,
+            "assignment observe",
+            interrupted.clone(),
+        );
+    }
+    // Intact controls: the accepted reviewer cannot be observed again or
+    // handed off, and the remaining reviewer completes the task.
+    save_body(&f, &intact);
+    f.reject(
+        "assignment observe",
+        interrupted,
+        "valid result already imported",
+    );
+    f.reject(
+        "assignment handoff",
+        handoff_spec("review-a", "review-codex", &p, &a),
+        "only an interrupted",
+    );
+    f.prepare("review-b", "beta", &p);
+    f.finish_invocation("review-b");
+    f.review("review-b", &a, &p);
+    ok_check(&f);
+    assert_eq!(f.complete(&a)["state"], "completed");
+    ok_check(&f);
+}
+
+#[test]
+fn two_stage_history_binds_cached_stage_before_handoff() {
+    let mut f = quota_fixture();
+    f.create();
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    let a = f.freeze();
+    let p1 = writer_context_packet(&mut f, &a);
+    f.apply("assignment prepare", json!({"id":"write-a","packet":p1,"agent":"writer","role":"writer","editable_scope":["file.txt"],"output_destination":"write-a-result"}));
+    interrupt_absent(&mut f, "write-a");
+    // A second stage: a new artifact and its review packet.
+    fs::write(f.repo.join("file.txt"), "partial writer output\n").unwrap();
+    let b = f.freeze();
+    let p2 = f.packet(&b, 0);
+    ok_check(&f);
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    assert_eq!(original["packets"].as_array().unwrap().len(), 2);
+    assert_eq!(original["current_artifact"], b);
+    let mut writer_handoff = handoff_spec("write-a", "write-codex", &p1, &a);
+    writer_handoff["partial_work"] = serde_json::from_str(WRITER_PARTIAL_WORK).unwrap();
+    let reversed = Value::Array(vec![
+        original["packets"][1].clone(),
+        original["packets"][0].clone(),
+    ]);
+    // Stale stage data that would let the live rules continue the first stage.
+    let mut stale = original.clone();
+    stale["current_artifact"] = json!(a);
+    stale["packets"] = reversed.clone();
+    refuse_cached(
+        &mut f,
+        &stale,
+        "cached artifact stage differs from its committed freeze results",
+        "assignment handoff",
+        writer_handoff.clone(),
+    );
+    // Seal order alone changed.
+    let mut reordered = original.clone();
+    reordered["packets"] = reversed;
+    refuse_cached(
+        &mut f,
+        &reordered,
+        "cached packet differs from its sealed source or its committed seal order",
+        "assignment handoff",
+        writer_handoff.clone(),
+    );
+    // Intact control: the earlier stage cannot continue, the current one can.
+    save_body(&f, &intact);
+    f.reject(
+        "assignment handoff",
+        writer_handoff,
+        "stale/mismatched handoff packet",
+    );
+    f.prepare("review-a", "alpha", &p2);
+    interrupt_absent(&mut f, "review-a");
+    let result = f.apply(
+        "assignment handoff",
+        handoff_spec("review-a", "review-codex", &p2, &b),
+    );
+    assert_eq!(result["packet"], p2);
+    ok_check(&f);
+}
+
+#[test]
+fn writer_handoff_snapshot_requires_every_registered_reference() {
+    let mut f = quota_fixture();
+    f.create();
+    let a = f.freeze();
+    let p = writer_context_packet(&mut f, &a);
+    f.apply("assignment prepare", json!({"id":"write-a","packet":p,"agent":"writer","role":"writer","editable_scope":["file.txt"],"output_destination":"old-result"}));
+    interrupt_absent(&mut f, "write-a");
+    fs::write(f.repo.join("file.txt"), "unfinished partial changes\n").unwrap();
+    let mut h = handoff_spec("write-a", "write-codex", &p, &a);
+    h["partial_work"] = serde_json::from_str(WRITER_PARTIAL_WORK).unwrap();
+    let preserved = f.apply("assignment handoff", h)["preserved_work"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ok_check(&f);
+    let intact = cached_body(&f);
+    let original: Value = serde_json::from_str(&intact).unwrap();
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(f.record.join("objects").join(&preserved)).unwrap())
+            .unwrap();
+    let entry = |path: &str| {
+        manifest["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["path"] == path)
+            .unwrap()["object"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let partial = entry("file.txt");
+    assert_eq!(original["objects"][&partial], "continuation/partial-source");
+    // Identical bytes first registered by the freeze keep that kind and still
+    // satisfy the preserved snapshot.
+    assert_eq!(original["objects"][entry(".gitignore")], "artifact/source");
+    // Remove one registered content reference; the genuine manifest object
+    // and the committed handoff result stay available.
+    let mut dropped = original.clone();
+    dropped["objects"].as_object_mut().unwrap().remove(&partial);
+    let launch = f.receipt("write-codex", "launching");
+    refuse_cached(
+        &mut f,
+        &dropped,
+        "retained writer continuation lacks a registered preserved snapshot object",
+        "assignment observe",
+        launch,
+    );
+    assert!(f.record.join("objects").join(&preserved).is_file());
+    assert!(f.record.join("objects").join(&partial).is_file());
+    save_body(&f, &intact);
+    f.finish_invocation("write-codex");
+    ok_check(&f);
+}
+
+fn freehand_recipe_fixture() -> Fixture {
+    let f = Fixture::new();
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+    profile["agents"]["fh"] =
+        json!({"model":"synthetic-freehand","transport":"freehand-cli","reasoning":"medium"});
+    profile["routing"]["writer_recipes"] = json!({"chain":["writer","fh"],"skip":["fh","writer"]});
+    fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    f
+}
+
+fn recipe_task(f: &Fixture, name: &str, effort: &str, skipped: Value, reviewers: Value) -> Value {
+    use sha2::Digest;
+    let profile = fs::read(&f.profile).unwrap();
+    let mut task = f.task();
+    task["reviewers"] = reviewers;
+    task["writer_recipe"] = json!({"name":name,"effort":effort,"unavailable":skipped,
+        "profile_hash":hex::encode(sha2::Sha256::digest(&profile))});
+    task
+}
+
+fn create_task(f: &mut Fixture, task: Value) -> Output {
+    let input = f.file(task);
+    execute(
+        "task create",
+        &f.record,
+        Some(&input),
+        Some("create"),
+        Some(0),
+        Some(&f.profile),
+        None,
+    )
+}
+
+#[test]
+fn direct_create_enforces_freehand_recipe_effort_for_reachable_writers() {
+    let error = "writer recipe effort must be one of";
+    // A reachable FreeHand candidate refuses an effort FreeHand cannot take,
+    // before anything is created.
+    let mut f = freehand_recipe_fixture();
+    let task = recipe_task(&f, "chain", "minimal", json!([]), json!(["alpha", "beta"]));
+    let refused = create_task(&mut f, task);
+    assert!(!refused.status.success());
+    assert!(
+        body(&refused)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains(error),
+        "{}",
+        body(&refused)
+    );
+    assert!(!f.record.exists());
+    // Positive control: a FreeHand effort creates the writer-fenced record.
+    let task = recipe_task(&f, "chain", "medium", json!([]), json!(["alpha", "beta"]));
+    good(&create_task(&mut f, task));
+    assert_eq!(f.show()["schema_version"], 9);
+    ok_check(&f);
+
+    // The FreeHand member is a fixed independent reviewer, which fallback
+    // skips, so only the native writer is reachable.
+    let mut f = freehand_recipe_fixture();
+    let task = recipe_task(&f, "chain", "minimal", json!([]), json!(["alpha", "fh"]));
+    good(&create_task(&mut f, task));
+    let record = f.show();
+    assert_eq!(record["schema_version"], 8);
+    assert_eq!(record["spec"]["writer_recipe"]["effort"], "minimal");
+    ok_check(&f);
+
+    // The FreeHand member is in the initial unavailable prefix.
+    let mut f = freehand_recipe_fixture();
+    let skipped = json!([{"agent":"fh","reason":"Synthetic preflight unavailability"}]);
+    let task = recipe_task(&f, "skip", "minimal", skipped, json!(["alpha", "beta"]));
+    good(&create_task(&mut f, task));
+    let record = f.show();
+    assert_eq!(record["schema_version"], 1);
+    assert_eq!(record["spec"]["writer"], "writer");
+    ok_check(&f);
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(bytes))
+}
+
+/// A format 9 record whose current writer candidate and reviewers are native.
+/// A FreeHand member stays reachable later in the recipe, so ordinary commands
+/// exercise the format 9 replay and no worker is launched. `quota` requests
+/// the alpha reviewer through Claude CLI, which a handoff requires.
+fn format9_fixture(quota: bool) -> Fixture {
+    let mut f = freehand_recipe_fixture();
+    if quota {
+        let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+        profile["agents"]["alpha"]["transport"] = json!("claude-cli");
+        fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    }
+    let task = recipe_task(&f, "chain", "medium", json!([]), json!(["alpha", "beta"]));
+    let created = good(&create_task(&mut f, task));
+    f.rev = created["revision"].as_u64().unwrap();
+    assert_eq!(f.show()["schema_version"], 9);
+    f
+}
+
+/// The same active task as a record before format 9 or as a format 9 record.
+fn active_fixture(fenced: bool, quota: bool) -> Fixture {
+    let mut f = if fenced {
+        format9_fixture(quota)
+    } else {
+        let mut f = if quota {
+            quota_fixture()
+        } else {
+            Fixture::new()
+        };
+        f.create();
+        f
+    };
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    assert_eq!(f.show()["schema_version"].as_u64().unwrap() >= 9, fenced);
+    f
+}
+
+fn database(f: &Fixture) -> rusqlite::Connection {
+    rusqlite::Connection::open(f.record.join("state.sqlite3")).unwrap()
+}
+
+/// Key of the operation that the latest `apply` committed.
+fn last_key(f: &Fixture) -> String {
+    format!("op{}", f.seq)
+}
+
+fn committed_response(f: &Fixture, key: &str) -> String {
+    database(f)
+        .query_row("SELECT response FROM operations WHERE key=?", [key], |r| {
+            r.get(0)
+        })
+        .unwrap()
+}
+
+fn save_response(f: &Fixture, key: &str, response: &str) {
+    database(f)
+        .execute(
+            "UPDATE operations SET response=? WHERE key=?",
+            [response, key],
+        )
+        .unwrap();
+}
+
+#[test]
+fn format9_shared_bytes_keep_committed_receipts_and_inputs_readable() {
+    let mut f = active_fixture(true, false);
+    // The fixture source holds the exact bytes that the host later records as
+    // reviewer A's launch receipt. The registry keeps the kind of the first
+    // registration, so the receipt stays registered as frozen source.
+    let launch = f.receipt("A", "launching");
+    let launch_bytes = serde_json::to_vec(&launch).unwrap();
+    fs::write(f.repo.join("file.txt"), &launch_bytes).unwrap();
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    f.prepare("A", "alpha", &p);
+    ok_check(&f);
+    let committed = f.apply("assignment observe", launch);
+    assert!(committed["launch_at"].is_u64());
+    let shared = sha256(&launch_bytes);
+    let record = f.show();
+    assert_eq!(record["assignments"][0]["observations"][0]["raw"], shared);
+    assert_eq!(record["objects"][&shared], "artifact/source");
+    // The committed observation names those bytes as its receipt, so the
+    // check and the following mutation accept the record.
+    ok_check(&f);
+    f.apply("assignment observe", f.receipt("A", "completed"));
+    ok_check(&f);
+    // A mistaken import of reviewer B's preparation input is retained as a
+    // rejected result, which registers those bytes as a review original. The
+    // preparation that follows commits the same bytes as its input.
+    let prepare = json!({"id":"B","packet":p,"agent":"beta","role":"reviewer",
+        "editable_scope":[],"output_destination":"private-result-B"});
+    let prepare_id = sha256(&serde_json::to_vec(&prepare).unwrap());
+    let imported = f.apply("review import", prepare.clone());
+    assert_eq!(imported["validation"], "rejected");
+    f.apply("assignment prepare", prepare);
+    assert_eq!(f.show()["objects"][&prepare_id], "review/raw-original");
+    ok_check(&f);
+    // Control: a receipt with new bytes is registered under its usual kind.
+    let launch_b = f.receipt("B", "launching");
+    let launch_b_id = sha256(&serde_json::to_vec(&launch_b).unwrap());
+    f.apply("assignment observe", launch_b);
+    assert_eq!(f.show()["objects"][&launch_b_id], "invocation-receipt");
+    ok_check(&f);
+    f.apply("assignment observe", f.receipt("B", "completed"));
+    f.review("A", &a, &p);
+    f.review("B", &a, &p);
+    ok_check(&f);
+    assert_eq!(f.complete(&a)["state"], "completed");
+    ok_check(&f);
+}
+
+#[test]
+fn writer_advance_input_first_registered_by_a_rejected_import_stays_readable() {
+    for fenced in [false, true] {
+        let mut f = Fixture::new();
+        let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+        profile["agents"]["fh"] =
+            json!({"model":"synthetic-freehand","transport":"freehand-cli","reasoning":"medium"});
+        // Only the fenced recipe keeps a FreeHand writer reachable.
+        profile["routing"]["writer_recipes"] =
+            json!({"relay":["writer","beta"],"fenced":["writer","beta","fh"]});
+        fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+        let name = if fenced { "fenced" } else { "relay" };
+        let task = recipe_task(&f, name, "medium", json!([]), json!(["alpha"]));
+        let created = good(&create_task(&mut f, task));
+        f.rev = created["revision"].as_u64().unwrap();
+        assert_eq!(f.show()["schema_version"].as_u64().unwrap() >= 9, fenced);
+        f.apply("task activate", json!({"reason":"synthetic authorization"}));
+        // A mistaken import retains the advance request as a rejected result
+        // before the advance commits the same bytes as its input.
+        let unavailable = json!({"agent":"writer","reason":"Synthetic unavailability"});
+        let id = sha256(&serde_json::to_vec(&unavailable).unwrap());
+        let imported = f.apply("review import", unavailable.clone());
+        assert_eq!(imported["validation"], "rejected");
+        let advanced = f.apply("task advance-writer", unavailable);
+        assert_eq!(advanced["execution_agent"], "beta");
+        assert_eq!(f.show()["objects"][&id], "review/raw-original");
+        ok_check(&f);
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+    }
+}
+
+#[test]
+fn accepted_import_disposition_cannot_carry_a_blocked_original() {
+    let error = "verdict";
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, false);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        // Live import records a blocked verdict as incomplete and moves the
+        // reviewer to blocked.
+        let mut blocked = f.review_spec("A", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        let imported = f.apply("review import", blocked.clone());
+        let key = last_key(&f);
+        assert_eq!(imported["validation"], "incomplete");
+        let original = imported["original"].as_str().unwrap().to_string();
+        assert_eq!(f.show()["assignments"][0]["state"], "blocked");
+        ok_check(&f);
+        // Stored history only: the committed result classifies that retained
+        // original as accepted, and the cached reviewer and review list
+        // reflect the same classification. Normal commands cannot commit it.
+        let response = committed_response(&f, &key);
+        let cached = cached_body(&f);
+        let mut accepted: Value = serde_json::from_str(&response).unwrap();
+        let result = json!({"validation":"valid_structure_only","review":original});
+        accepted["result"] = result;
+        save_response(&f, &key, &serde_json::to_string(&accepted).unwrap());
+        let mut state: Value = serde_json::from_str(&cached).unwrap();
+        let at = state["created_at"].clone();
+        let review = json!({"id":original,"at":at,"actor":"owner","spec":blocked});
+        state["assignments"][0]["state"] = json!("completed");
+        state["invalid_results"] = json!([]);
+        state["reviews"] = json!([review]);
+        let probe = f.receipt("A", "running");
+        refuse_cached(&mut f, &state, error, "assignment observe", probe);
+        save_response(&f, &key, &response);
+        save_body(&f, &cached);
+        ok_check(&f);
+        // Controls: the incomplete import still permits reconciliation, and
+        // pass and changes_required originals are accepted.
+        f.apply("assignment observe", f.receipt("A", "running"));
+        f.apply("assignment observe", f.receipt("A", "completed"));
+        ok_check(&f);
+        f.review("A", &a, &p);
+        f.prepare("B", "beta", &p);
+        f.finish_invocation("B");
+        let mut changes = f.review_spec("B", &a, &p);
+        changes["verdict"] = json!("changes_required");
+        let imported = f.apply("review import", changes);
+        assert_eq!(imported["validation"], "valid_structure_only");
+        ok_check(&f);
+        assert_eq!(f.show()["reviews"].as_array().unwrap().len(), 2);
+    }
+}
+
+/// Workflow controls for the eligibility and verdict rules that live import
+/// shares with retained replay. Only normal commands run, and the record must
+/// verify after each committed disposition in both replay branches.
+#[test]
+fn review_dispositions_share_live_eligibility_and_verdict_rules() {
+    let finding = |id: &str, material: bool| {
+        json!({"id":id,"location":"file.txt","scenario":"Synthetic scenario",
+            "evidence":"Synthetic reasoning","uncertainty":"Synthetic fixture",
+            "material":material,"recommendation":"Synthetic recommendation"})
+    };
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, false);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        // A passing verdict cannot carry a material finding: the result is
+        // rejected, adds no review and leaves the reviewer completed.
+        let mut conflicting = f.review_spec("A", &a, &p);
+        conflicting["findings"] = json!([finding("A-F1", true)]);
+        let rejected = f.apply("review import", conflicting);
+        assert_eq!(rejected["validation"], "rejected");
+        assert!(
+            rejected["reason"]
+                .as_str()
+                .unwrap()
+                .contains("pass conflicts with material findings"),
+            "{rejected}"
+        );
+        assert_eq!(f.show()["assignments"][0]["state"], "completed");
+        ok_check(&f);
+        // A legitimate incomplete review moves its eligible reviewer to
+        // blocked, verifies, and permits reconciliation.
+        let mut blocked = f.review_spec("A", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        let incomplete = f.apply("review import", blocked.clone());
+        assert_eq!(incomplete["validation"], "incomplete");
+        assert_eq!(f.show()["assignments"][0]["state"], "blocked");
+        ok_check(&f);
+        f.apply("assignment observe", f.receipt("A", "running"));
+        f.apply("assignment observe", f.receipt("A", "completed"));
+        // A passing verdict may carry a finding that is not material.
+        let mut pass = f.review_spec("A", &a, &p);
+        pass["findings"] = json!([finding("A-F1", false)]);
+        assert_eq!(
+            f.apply("review import", pass)["validation"],
+            "valid_structure_only"
+        );
+        ok_check(&f);
+        // After the accepted review, a blocked result for the same assignment
+        // is rejected rather than incomplete, and its reviewer stays completed.
+        let late = f.apply("review import", blocked);
+        assert_eq!(late["validation"], "rejected");
+        assert!(
+            late["reason"]
+                .as_str()
+                .unwrap()
+                .contains("assignment already has valid review"),
+            "{late}"
+        );
+        assert_eq!(f.show()["assignments"][0]["state"], "completed");
+        ok_check(&f);
+        // A changes-required verdict may carry a material finding.
+        f.prepare("B", "beta", &p);
+        f.finish_invocation("B");
+        let mut changes = f.review_spec("B", &a, &p);
+        changes["verdict"] = json!("changes_required");
+        changes["findings"] = json!([finding("B-F1", true)]);
+        assert_eq!(
+            f.apply("review import", changes)["validation"],
+            "valid_structure_only"
+        );
+        ok_check(&f);
+        let record = f.show();
+        assert_eq!(record["reviews"].as_array().unwrap().len(), 2);
+        assert_eq!(record["reviews"][0]["spec"]["verdict"], "pass");
+        assert_eq!(record["reviews"][1]["spec"]["verdict"], "changes_required");
+        // The mutation that follows replays the same history and commits.
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+    }
+}
+
+/// Workflow controls for the review rules that read the record at one
+/// revision: verification objects must already be registered and finding
+/// identities must be new. Only normal commands run. Each retained rejection
+/// must agree with the record at its own revision, so an object registered
+/// later neither invalidates an earlier rejection nor is needed by it, and the
+/// record verifies after each disposition in both replay branches.
+#[test]
+fn review_evidence_registration_and_finding_ids_follow_their_revision() {
+    let finding = |id: &str| {
+        json!({"id":id,"location":"file.txt","scenario":"Synthetic scenario",
+            "evidence":"Synthetic reasoning","uncertainty":"Synthetic fixture",
+            "material":true,"recommendation":"Synthetic recommendation"})
+    };
+    let reason = |result: &Value, needle: &str| {
+        assert_eq!(result["validation"], "rejected", "{result}");
+        assert!(
+            result["reason"].as_str().unwrap().contains(needle),
+            "{result}"
+        );
+    };
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, false);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        // A review that names bytes no operation has registered yet is
+        // rejected and leaves its reviewer completed.
+        let later = b"Synthetic bytes registered by a later revision";
+        let mut early = f.review_spec("A", &a, &p);
+        early["verdict"] = json!("changes_required");
+        early["findings"] = json!([finding("A-F1")]);
+        early["verification"][0]["object"] = json!(sha256(later));
+        let rejected = f.apply("review import", early.clone());
+        reason(&rejected, "evidence object not frozen");
+        assert_eq!(f.show()["assignments"][0]["state"], "completed");
+        let checked = good(&check_record(&f));
+        assert_eq!(checked["committed_status"], "verified");
+        assert!(checked.get("unconfirmed_legacy_rejections").is_none());
+        // A mistaken import of those bytes registers them as a rejected
+        // original. The legacy registry now contains the bytes but cannot
+        // establish their presence at the earlier validation.
+        assert_eq!(
+            apply_bytes(&mut f, "review import", later)["validation"],
+            "rejected"
+        );
+        let checked = good(&check_record(&f));
+        assert_eq!(checked["committed_status"], "verified");
+        if fenced {
+            assert!(checked.get("unconfirmed_legacy_rejections").is_none());
+        } else {
+            assert_eq!(
+                checked["unconfirmed_legacy_rejections"],
+                json!([rejected["original"]])
+            );
+        }
+        // The same review now names a registered object and is accepted.
+        assert_eq!(
+            f.apply("review import", early)["validation"],
+            "valid_structure_only"
+        );
+        ok_check(&f);
+        // A later review may not repeat the accepted finding identity.
+        f.prepare("B", "beta", &p);
+        f.finish_invocation("B");
+        let mut repeated = f.review_spec("B", &a, &p);
+        repeated["verdict"] = json!("changes_required");
+        repeated["findings"] = json!([finding("A-F1")]);
+        reason(
+            &f.apply("review import", repeated.clone()),
+            "duplicate finding identity",
+        );
+        assert_eq!(f.show()["assignments"][1]["state"], "completed");
+        ok_check(&f);
+        // Control: a distinct identity, with evidence that names the sealed
+        // packet registered by an earlier revision, is accepted.
+        repeated["findings"] = json!([finding("B-F1")]);
+        repeated["verification"][0]["object"] = json!(p);
+        assert_eq!(
+            f.apply("review import", repeated)["validation"],
+            "valid_structure_only"
+        );
+        ok_check(&f);
+        assert_eq!(f.show()["reviews"].as_array().unwrap().len(), 2);
+        // The mutation that follows replays the same history and commits.
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+    }
+}
+
+/// Append one observation to stored history as a commit would retain it: the
+/// receipt object and its registration, the cached assignment, the event and
+/// the operation row with its request fingerprint. Live observe refuses an
+/// observation after an accepted review, so only stored history carries one.
+fn append_stored_observation(f: &mut Fixture, index: usize, receipt: &Value) {
+    let raw = serde_json::to_vec(receipt).unwrap();
+    let id = sha256(&raw);
+    let path = f.record.join("objects").join(&id);
+    fs::write(&path, raw).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let mut state: Value = serde_json::from_str(&cached_body(f)).unwrap();
+    let previous = state["revision"].as_u64().unwrap();
+    let revision = previous + 1;
+    let at = state["created_at"].clone();
+    let status = state["state"].clone();
+    let key = format!("stored-observation-{revision}");
+    let observation = json!({"at":at,"receipt":receipt,"raw":id});
+    let event = json!({"operation":key,"command":"assignment observe","actor":"owner","at":at,
+        "previous_revision":previous,"revision":revision,"input_hash":id});
+    state["objects"][&id] = json!("invocation-receipt");
+    let assignment = &mut state["assignments"][index];
+    assignment["state"] = receipt["state"].clone();
+    assignment["observations"]
+        .as_array_mut()
+        .unwrap()
+        .push(observation);
+    state["events"].as_array_mut().unwrap().push(event);
+    state["revision"] = json!(revision);
+    // The same request fingerprint that the engine commits for this input.
+    let request = json!({"command":"assignment observe","input":id,"actor":"owner",
+        "expected":previous});
+    let fingerprint = sha256(&serde_json::to_vec(&request).unwrap());
+    let response = json!({"revision":revision,"state":status,"result":{"recorded":true}});
+    let body = serde_json::to_string(&state).unwrap();
+    let db = database(f);
+    db.execute(
+        "UPDATE state SET revision=?, body=?",
+        rusqlite::params![revision as i64, body],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO operations VALUES(?,?,?,?)",
+        rusqlite::params![key, fingerprint, response.to_string(), revision as i64],
+    )
+    .unwrap();
+    f.rev = revision;
+}
+
+/// Remove the observation that `append_stored_observation` added last.
+fn remove_stored_observation(f: &mut Fixture, intact: &str) {
+    let db = database(f);
+    db.execute("DELETE FROM operations WHERE revision=?", [f.rev as i64])
+        .unwrap();
+    f.rev -= 1;
+    db.execute(
+        "UPDATE state SET revision=?, body=?",
+        rusqlite::params![f.rev as i64, intact],
+    )
+    .unwrap();
+}
+
+#[test]
+fn stored_observation_after_an_accepted_review_is_refused() {
+    let error = "retained observation follows an accepted review of its assignment";
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, false);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        f.review("A", &a, &p);
+        // Accepted control: the record verifies, live observe refuses a
+        // reconciled interruption of the reviewed assignment, and the
+        // following mutations proceed.
+        ok_check(&f);
+        let mut interrupted = f.receipt("A", "interrupted");
+        interrupted["absence_established"] = json!(true);
+        f.reject(
+            "assignment observe",
+            interrupted.clone(),
+            "valid result already imported",
+        );
+        f.prepare("B", "beta", &p);
+        f.finish_invocation("B");
+        // Incomplete control: a blocked import adds no review, so the same
+        // reconciled interruption of B records, verifies and can resume.
+        let mut blocked = f.review_spec("B", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        let imported = f.apply("review import", blocked);
+        assert_eq!(imported["validation"], "incomplete");
+        let mut reconciled = f.receipt("B", "interrupted");
+        reconciled["absence_established"] = json!(true);
+        f.apply("assignment observe", reconciled);
+        ok_check(&f);
+        f.apply("assignment observe", f.receipt("B", "running"));
+        f.apply("assignment observe", f.receipt("B", "completed"));
+        f.review("B", &a, &p);
+        ok_check(&f);
+        // Stored history only: the reconciled interruption of A is retained
+        // after its accepted review, consistently with every cached field.
+        // Live observe refuses this, so normal commands cannot commit it.
+        let intact = cached_body(&f);
+        append_stored_observation(&mut f, 0, &interrupted);
+        assert_eq!(f.show()["assignments"][0]["state"], "interrupted");
+        let refused = check_record(&f);
+        assert!(!refused.status.success());
+        let message = body(&refused)["error"]["message"].to_string();
+        assert!(message.contains(error), "{message}");
+        f.reject("task block", json!({"reason":"synthetic stop"}), error);
+        assert_eq!(f.show()["revision"], f.rev);
+        // Without that observation the same record verifies and completes.
+        remove_stored_observation(&mut f, &intact);
+        ok_check(&f);
+        assert_eq!(f.complete(&a)["state"], "completed");
+        ok_check(&f);
+    }
+}
+
+/// Replace the committed result of one launch intent, require `task check`
+/// and one mutation to refuse the record before anything commits, then
+/// restore the genuine response.
+fn refuse_launch_result(f: &mut Fixture, key: &str, result: Value, error: &str, probe: Value) {
+    let intact = committed_response(f, key);
+    let cached = cached_body(f);
+    let mut response: Value = serde_json::from_str(&intact).unwrap();
+    response["result"] = result;
+    save_response(f, key, &serde_json::to_string(&response).unwrap());
+    let state: Value = serde_json::from_str(&cached).unwrap();
+    refuse_cached(f, &state, error, "assignment observe", probe);
+    save_response(f, key, &intact);
+    save_body(f, &cached);
+}
+
+#[test]
+fn committed_launch_time_and_deadline_are_validated_as_a_pair() {
+    let partial = "retained launch commits only one of its launch time and deadline";
+    let bad_time = "retained launch has an invalid committed launch time";
+    let bad_deadline = "retained launch has an invalid committed deadline";
+    let derived = "committed launch deadline differs from its role bounds or inherited deadline";
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, true);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("review-a", "alpha", &p);
+        let launch = f.apply("assignment observe", f.receipt("review-a", "launching"));
+        let key = last_key(&f);
+        let at = launch["launch_at"].as_u64().unwrap();
+        let deadline = launch["deadline"].as_u64().unwrap();
+        ok_check(&f);
+        let mut interrupted = f.receipt("review-a", "interrupted");
+        interrupted["absence_established"] = json!(true);
+        // Stored history only: the committed launch keeps one field of the
+        // pair, a malformed value, or a deadline its role bounds do not give.
+        for (result, error) in [
+            (json!({"recorded":true,"deadline":deadline}), partial),
+            (json!({"recorded":true,"launch_at":at}), partial),
+            (
+                json!({"recorded":true,"launch_at":null,"deadline":deadline}),
+                bad_time,
+            ),
+            (
+                json!({"recorded":true,"launch_at":"soon","deadline":deadline}),
+                bad_time,
+            ),
+            (
+                json!({"recorded":true,"launch_at":at,"deadline":null}),
+                bad_deadline,
+            ),
+            (
+                json!({"recorded":true,"launch_at":at,"deadline":"later"}),
+                bad_deadline,
+            ),
+            (
+                json!({"recorded":true,"launch_at":at,"deadline":deadline + 1}),
+                derived,
+            ),
+        ] {
+            refuse_launch_result(&mut f, &key, result, error, interrupted.clone());
+        }
+        ok_check(&f);
+        // Genuine older shape: the launch committed neither field. The record
+        // stays readable, and its first handoff is capped at the handoff time.
+        let mut older: Value = serde_json::from_str(&committed_response(&f, &key)).unwrap();
+        older["result"] = json!({"recorded": true});
+        save_response(&f, &key, &serde_json::to_string(&older).unwrap());
+        ok_check(&f);
+        f.apply("assignment observe", interrupted);
+        ok_check(&f);
+        let handoff = handoff_spec("review-a", "review-codex", &p, &a);
+        let result = f.apply("assignment handoff", handoff);
+        assert_eq!(result["deadline_basis"], "capped-at-handoff");
+        let inherited = result["deadline"].as_u64().unwrap();
+        assert!(inherited <= result["handoff_at"].as_u64().unwrap());
+        ok_check(&f);
+        // The replacement's launch commits its own launch time together with
+        // the inherited deadline, and that pair is validated in the same way.
+        let relaunch = f.apply("assignment observe", f.receipt("review-codex", "launching"));
+        let key = last_key(&f);
+        let at = relaunch["launch_at"].as_u64().unwrap();
+        assert_eq!(relaunch["deadline"], inherited);
+        ok_check(&f);
+        let completed = f.receipt("review-codex", "completed");
+        for (result, error) in [
+            (json!({"recorded":true,"deadline":inherited}), partial),
+            (json!({"recorded":true,"launch_at":at}), partial),
+            (
+                json!({"recorded":true,"launch_at":at,"deadline":inherited + 1}),
+                derived,
+            ),
+        ] {
+            refuse_launch_result(&mut f, &key, result, error, completed.clone());
+        }
+        ok_check(&f);
+        f.apply("assignment observe", completed);
+        ok_check(&f);
+    }
+}
+
+/// An active task whose alpha reviewer is `agent`: a record before format 9,
+/// or a format 9 record with a FreeHand writer reachable later in the recipe.
+/// No worker is launched.
+fn alpha_fixture(fenced: bool, agent: Value) -> Fixture {
+    let mut f = if fenced {
+        freehand_recipe_fixture()
+    } else {
+        Fixture::new()
+    };
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+    profile["agents"]["alpha"] = agent;
+    fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    if fenced {
+        let task = recipe_task(&f, "chain", "medium", json!([]), json!(["alpha", "beta"]));
+        let created = good(&create_task(&mut f, task));
+        f.rev = created["revision"].as_u64().unwrap();
+    } else {
+        f.create();
+    }
+    f.apply("task activate", json!({"reason":"synthetic authorization"}));
+    assert_eq!(f.show()["schema_version"].as_u64().unwrap() >= 9, fenced);
+    f
+}
+
+/// Apply one command whose input is these exact bytes.
+fn apply_bytes(f: &mut Fixture, command: &str, bytes: &[u8]) -> Value {
+    f.seq += 1;
+    let path = f.inputs.join(format!("{}.raw", f.seq));
+    fs::write(&path, bytes).unwrap();
+    let key = format!("op{}", f.seq);
+    let out = execute(
+        command,
+        &f.record,
+        Some(&path),
+        Some(&key),
+        Some(f.rev),
+        None,
+        None,
+    );
+    let v = good(&out);
+    f.rev = v["revision"].as_u64().unwrap();
+    v["result"].clone()
+}
+
+const FREEHAND_MODEL: &str = "synthetic-freehand";
+
+/// A FreeHand 0.1.5 reviewer stream of one fresh session whose terminal
+/// summary is `summary`. Synthetic bytes; nothing launches FreeHand.
+fn freehand_stream(session: &str, summary: &str) -> Vec<u8> {
+    let path = format!("/state/sessions/{session}");
+    let events = [
+        json!({"type":"session","schema":1,"id":session,"path":path,"version":"0.1.5",
+            "resumed":false}),
+        json!({"type":"text","text":"Reviewing the frozen packet."}),
+        json!({"type":"result","status":"done","summary":summary,"session":path,
+            "model":FREEHAND_MODEL,"usage":{"tool_calls":0}}),
+    ];
+    let mut raw = Vec::new();
+    for event in events {
+        raw.extend(serde_json::to_vec(&event).unwrap());
+        raw.push(b'\n');
+    }
+    raw
+}
+
+/// Record one receipt of FreeHand session `session`. A retry reconciles the
+/// established absence of the previous session.
+fn observe_session(f: &mut Fixture, id: &str, state: &str, session: &str, retry: bool) {
+    let mut receipt = f.receipt(id, state);
+    receipt["invocation"] = json!(session);
+    receipt["absence_established"] = json!(retry);
+    f.apply("assignment observe", receipt);
+}
+
+/// Create the private task `host/` directory, freeze and seal the stage,
+/// prepare FreeHand reviewer `A` and record its completion by `session`.
+fn completed_freehand_reviewer(f: &mut Fixture, session: &str) -> (String, String, PathBuf) {
+    let host = f.record.parent().unwrap().join("host");
+    fs::create_dir(&host).unwrap();
+    fs::set_permissions(&host, fs::Permissions::from_mode(0o700)).unwrap();
+    let a = f.freeze();
+    let p = f.packet(&a, 0);
+    let output = host.join("review-A.json");
+    f.apply(
+        "assignment prepare",
+        json!({"id":"A","packet":p,"agent":"alpha","role":"reviewer","editable_scope":[],
+            "output_destination":output}),
+    );
+    f.apply("assignment observe", f.receipt("A", "launching"));
+    observe_session(f, "A", "completed", session, false);
+    (a, p, output)
+}
+
+/// Write a terminal result and the stream of its session into task `host/`
+/// and import them with the normal command.
+fn import_freehand(f: &mut Fixture, output: &Path, session: &str, terminal: &str) -> Value {
+    fs::write(output, terminal).unwrap();
+    let events = output.with_file_name(format!("{session}.ndjson"));
+    fs::write(&events, freehand_stream(session, terminal)).unwrap();
+    f.apply(
+        "review import-freehand",
+        json!({"result":output,"events":events}),
+    )
+}
+
+/// Workflow controls for retained FreeHand review imports in both replay
+/// branches. Only normal commands run. Every disposition binds its evidence
+/// to the registered stream and to the completed session of the reviewer that
+/// owns the registered output, including when the stream and the evidence
+/// bytes were first registered under another kind, and the record verifies
+/// after each one.
+#[test]
+fn freehand_review_imports_bind_stream_and_owner_in_both_replay_branches() {
+    const FIRST: &str = "20261209-181502-e6afda";
+    const SECOND: &str = "20261209-181503-aaaaba";
+    const THIRD: &str = "20261209-181504-bbbbcb";
+    let agent = json!({"model":FREEHAND_MODEL,"transport":"freehand-cli","reasoning":"medium"});
+    let unusable = "Synthetic terminal output that is not a review";
+    for fenced in [false, true] {
+        // A twin record yields the exact evidence bytes that the rejected
+        // import below retains: the evidence of a result that is not a review
+        // depends on the assignment, session, model and bytes alone.
+        let mut twin = alpha_fixture(fenced, agent.clone());
+        assert_eq!(twin.show()["schema_version"], if fenced { 9 } else { 8 });
+        let (_, _, output) = completed_freehand_reviewer(&mut twin, FIRST);
+        let rejected = import_freehand(&mut twin, &output, FIRST, unusable);
+        assert_eq!(rejected["validation"], "rejected");
+        let evidence_id = rejected["freehand_evidence_object"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let evidence_bytes = fs::read(twin.record.join("objects").join(&evidence_id)).unwrap();
+        assert_eq!(
+            twin.show()["objects"][&evidence_id],
+            "review/freehand-evidence"
+        );
+        ok_check(&twin);
+
+        // The frozen source of this record holds those evidence bytes, so the
+        // registry keeps them as frozen source.
+        let mut f = alpha_fixture(fenced, agent.clone());
+        fs::write(f.repo.join("file.txt"), &evidence_bytes).unwrap();
+        let (a, p, output) = completed_freehand_reviewer(&mut f, FIRST);
+        assert_eq!(f.show()["objects"][&evidence_id], "artifact/source");
+        // A mistaken plain import retains the stream bytes as a rejected
+        // review result before the FreeHand import names them.
+        let stream = freehand_stream(FIRST, unusable);
+        let stream_id = sha256(&stream);
+        let mistaken = apply_bytes(&mut f, "review import", &stream);
+        assert_eq!(mistaken["validation"], "rejected");
+        assert_eq!(f.show()["objects"][&stream_id], "review/raw-original");
+        ok_check(&f);
+        // A plain import cannot carry this reviewer's result.
+        let before = f.show();
+        f.reject(
+            "review import",
+            f.review_spec("A", &a, &p),
+            "FreeHand review requires review import-freehand",
+        );
+        assert_eq!(f.show(), before);
+        // Rejected: the output is not a review. Its evidence still binds the
+        // owner of the registered output, its session and the stream object.
+        let rejected = import_freehand(&mut f, &output, FIRST, unusable);
+        assert_eq!(rejected["validation"], "rejected");
+        assert_eq!(rejected["freehand_evidence_object"], evidence_id);
+        let evidence = &rejected["freehand_evidence"];
+        assert_eq!(evidence["assignment"], "A");
+        assert_eq!(evidence["invocation"], FIRST);
+        assert_eq!(evidence["events_object"], stream_id);
+        assert_eq!(evidence["events_sha256"], stream_id);
+        let record = f.show();
+        assert_eq!(record["objects"][&evidence_id], "artifact/source");
+        assert_eq!(record["objects"][&stream_id], "review/raw-original");
+        assert_eq!(record["assignments"][0]["state"], "completed");
+        ok_check(&f);
+        // The rejected result fixed the stream of its session: another stream
+        // for the same invocation is refused before anything commits.
+        let replacement = "Synthetic replacement output";
+        fs::write(&output, replacement).unwrap();
+        let events = output.with_file_name("replacement.ndjson");
+        fs::write(&events, freehand_stream(FIRST, replacement)).unwrap();
+        f.reject(
+            "review import-freehand",
+            json!({"result":output,"events":events}),
+            "already retained a different terminal stream",
+        );
+        ok_check(&f);
+        // A reconciled new session returns an incomplete review, which moves
+        // the reviewer to blocked.
+        for state in ["running", "completed"] {
+            observe_session(&mut f, "A", state, SECOND, true);
+        }
+        let mut blocked = f.review_spec("A", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        let incomplete = import_freehand(&mut f, &output, SECOND, &blocked.to_string());
+        assert_eq!(incomplete["validation"], "incomplete");
+        assert_eq!(incomplete["freehand_evidence"]["invocation"], SECOND);
+        assert_eq!(f.show()["assignments"][0]["state"], "blocked");
+        ok_check(&f);
+        // A further reconciled session returns the accepted review.
+        for state in ["running", "completed"] {
+            observe_session(&mut f, "A", state, THIRD, true);
+        }
+        let pass = f.review_spec("A", &a, &p).to_string();
+        let accepted = import_freehand(&mut f, &output, THIRD, &pass);
+        assert_eq!(accepted["validation"], "valid_structure_only");
+        let evidence = &accepted["freehand_evidence"];
+        assert_eq!(evidence["invocation"], THIRD);
+        assert_eq!(evidence["events_object"], evidence["events_sha256"]);
+        assert_eq!(evidence["review_sha256"], accepted["review"]);
+        let record = f.show();
+        let stream_object = evidence["events_object"].as_str().unwrap();
+        assert_eq!(record["objects"][stream_object], "review/freehand-events");
+        assert_eq!(record["reviews"].as_array().unwrap().len(), 1);
+        ok_check(&f);
+        // The mutation that follows replays the same history and commits.
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+    }
+}
+
+/// The access policy that opts a packet into chunked Antigravity review.
+const AGY_CHUNK_POLICY: &str = "Experimental agy-chunks-v1; host controls dispatch and tool restrictions; report actual limits";
+
+/// Workflow controls for the import command of an Antigravity reviewer in
+/// both replay branches. A standalone ordinary review keeps the plain import
+/// in every disposition and verifies. A chunk policy packet or a chunked
+/// launch refuses the plain import before anything is retained.
+#[test]
+fn antigravity_import_command_follows_packet_and_launch_in_both_replay_branches() {
+    let agent = json!({"model":"synthetic-a","transport":"antigravity-cli","reasoning":"inherit"});
+    let chunk_only = "Antigravity chunked review requires review import-chunked";
+    for fenced in [false, true] {
+        // Ordinary packet and ordinary launch: a rejected, an incomplete and
+        // an accepted plain import each verify.
+        let mut f = alpha_fixture(fenced, agent.clone());
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        assert_eq!(
+            f.show()["assignments"][0]["requested"]["transport"],
+            "antigravity-cli"
+        );
+        let mut unsupported = f.review_spec("A", &a, &p);
+        unsupported["verdict"] = json!("approved");
+        assert_eq!(
+            f.apply("review import", unsupported)["validation"],
+            "rejected"
+        );
+        ok_check(&f);
+        let mut blocked = f.review_spec("A", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        assert_eq!(
+            f.apply("review import", blocked)["validation"],
+            "incomplete"
+        );
+        ok_check(&f);
+        f.apply("assignment observe", f.receipt("A", "running"));
+        f.apply("assignment observe", f.receipt("A", "completed"));
+        f.review("A", &a, &p);
+        ok_check(&f);
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+
+        // A reviewer that selected chunking at launch.
+        let mut f = alpha_fixture(fenced, agent.clone());
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        let mut launch = f.receipt("A", "launching");
+        launch["agy_chunks"] = json!(true);
+        f.apply("assignment observe", launch);
+        f.apply("assignment observe", f.receipt("A", "completed"));
+        let before = f.show();
+        f.reject("review import", f.review_spec("A", &a, &p), chunk_only);
+        assert_eq!(f.show(), before);
+        ok_check(&f);
+
+        // A reviewer of a packet sealed with the chunk policy.
+        let mut f = alpha_fixture(fenced, agent.clone());
+        let a = f.freeze();
+        let mut spec = f.packet_spec(&a, 0);
+        spec["access_policy"] = json!(AGY_CHUNK_POLICY);
+        let p = f.apply("packet seal", spec)["packet"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        let before = f.show();
+        f.reject("review import", f.review_spec("A", &a, &p), chunk_only);
+        assert_eq!(f.show(), before);
+        ok_check(&f);
+    }
+}
+
+/// Workflow controls for continuation reviews in both replay branches. A
+/// review of a replacement names its completed invocation as its fresh
+/// session; the incomplete and the accepted disposition each verify, and a
+/// review that names another session is rejected and adds nothing.
+#[test]
+fn continuation_review_sessions_replay_in_both_dispositions_and_branches() {
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, true);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("review-a", "alpha", &p);
+        interrupt_absent(&mut f, "review-a");
+        f.apply(
+            "assignment handoff",
+            handoff_spec("review-a", "review-codex", &p, &a),
+        );
+        f.finish_invocation("review-codex");
+        ok_check(&f);
+        let named = json!("host-session-review-codex");
+        let mut blocked = f.review_spec("review-codex", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        // Either verdict with another session observation is rejected and
+        // leaves the replacement completed.
+        for review in [f.review_spec("review-codex", &a, &p), blocked.clone()] {
+            let rejected = f.apply("review import", review);
+            assert_eq!(rejected["validation"], "rejected");
+            assert!(
+                rejected["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("fresh_session must name the completed invocation"),
+                "{rejected}"
+            );
+        }
+        let record = f.show();
+        assert_eq!(record["assignments"][1]["state"], "completed");
+        assert_eq!(record["reviews"], json!([]));
+        ok_check(&f);
+        // An incomplete review that names the completed invocation moves the
+        // replacement to blocked.
+        blocked["fresh_session"] = named.clone();
+        assert_eq!(
+            f.apply("review import", blocked)["validation"],
+            "incomplete"
+        );
+        assert_eq!(f.show()["assignments"][1]["state"], "blocked");
+        ok_check(&f);
+        // After reconciliation its accepted review names the same invocation.
+        f.apply("assignment observe", f.receipt("review-codex", "running"));
+        f.apply("assignment observe", f.receipt("review-codex", "completed"));
+        let mut pass = f.review_spec("review-codex", &a, &p);
+        pass["fresh_session"] = named;
+        assert_eq!(
+            f.apply("review import", pass)["validation"],
+            "valid_structure_only"
+        );
+        ok_check(&f);
+        // The mutation that follows replays the same history and commits.
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+    }
+}
+
+/// Workflow controls for the review structure that live import shares with
+/// retained replay, and for rejected plain originals, in both replay
+/// branches. Only normal commands run. A review without verification evidence
+/// is neither accepted nor recorded as incomplete, a rejected input is
+/// retained as its exact request bytes, and the record verifies after each
+/// committed disposition.
+#[test]
+fn review_structure_and_rejected_originals_replay_in_both_branches() {
+    let no_evidence = "verification evidence required";
+    for fenced in [false, true] {
+        let mut f = active_fixture(fenced, false);
+        let a = f.freeze();
+        let p = f.packet(&a, 0);
+        f.prepare("A", "alpha", &p);
+        f.finish_invocation("A");
+        // Either verdict without verification evidence is rejected: it adds
+        // no review and leaves the reviewer completed.
+        for verdict in ["pass", "blocked"] {
+            let mut review = f.review_spec("A", &a, &p);
+            review["verdict"] = json!(verdict);
+            review["verification"] = json!([]);
+            let rejected = f.apply("review import", review);
+            assert_eq!(rejected["validation"], "rejected");
+            assert!(
+                rejected["reason"].as_str().unwrap().contains(no_evidence),
+                "{rejected}"
+            );
+            let record = f.show();
+            assert_eq!(record["assignments"][0]["state"], "completed");
+            assert_eq!(record["reviews"], json!([]));
+            ok_check(&f);
+        }
+        // A rejected input that is not JSON, or that names no prepared
+        // assignment, is retained as its exact request bytes and verifies.
+        let malformed = apply_bytes(&mut f, "review import", b"{broken");
+        assert_eq!(malformed["validation"], "rejected");
+        assert_eq!(malformed["original"], sha256(b"{broken"));
+        ok_check(&f);
+        let unknown = f.review_spec("Z", &a, &p);
+        let unknown_id = sha256(&serde_json::to_vec(&unknown).unwrap());
+        let rejected = f.apply("review import", unknown);
+        assert_eq!(rejected["validation"], "rejected");
+        assert_eq!(rejected["original"], unknown_id);
+        ok_check(&f);
+        // Controls: with verification evidence the blocked review is recorded
+        // as incomplete and, after reconciliation, the pass is accepted.
+        let mut blocked = f.review_spec("A", &a, &p);
+        blocked["verdict"] = json!("blocked");
+        let incomplete = f.apply("review import", blocked);
+        assert_eq!(incomplete["validation"], "incomplete");
+        assert_eq!(f.show()["assignments"][0]["state"], "blocked");
+        ok_check(&f);
+        f.apply("assignment observe", f.receipt("A", "running"));
+        f.apply("assignment observe", f.receipt("A", "completed"));
+        f.review("A", &a, &p);
+        assert_eq!(f.show()["reviews"].as_array().unwrap().len(), 1);
+        ok_check(&f);
+        // The mutation that follows replays the same history and commits.
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
     }
 }

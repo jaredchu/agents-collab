@@ -1,8 +1,8 @@
 //! Verification for the opt-in, single-final-result Antigravity chunk protocol.
-use crate::{Assignment, Packet, ReviewSpec, snapshot::Manifest, storage::*};
+use crate::{Assignment, Evidence, Packet, Receipt, ReviewSpec, snapshot::Manifest, storage::*};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -26,6 +26,30 @@ pub struct Import {
     pub result: PathBuf,
     pub input: PathBuf,
     pub events: PathBuf,
+}
+
+/// The identities a chunk plan binds: the reviewer's assignment, its sealed
+/// packet and that packet's frozen artifact. Live import takes them from the
+/// cached record and retained replay from committed history.
+pub struct Subject<'a> {
+    pub assignment: &'a str,
+    pub packet: &'a str,
+    pub artifact: &'a str,
+}
+
+/// Transport evidence that an accepted chunked import commits, inline and as
+/// a registered object. It is committed through a JSON value, so the stored
+/// bytes keep sorted keys whatever the field order here. The stream and
+/// generation digests describe host files that the record does not retain;
+/// the invocation and the turn digests are derivable from retained history.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChunkEvidence {
+    pub invocation: String,
+    pub input_sha256: String,
+    pub events_sha256: String,
+    pub generation_sha256: String,
+    pub turn_sha256: Vec<String>,
 }
 
 pub fn required(assignment: &Assignment, packet: &Packet) -> bool {
@@ -78,9 +102,9 @@ struct Section {
     suffix: &'static str,
 }
 
-fn context_sections(root: &Path, packet: &Packet) -> Result<Vec<Section>> {
-    let sealed: Value = parse(&object(root, &packet.id)?)?;
-    let manifest: Manifest = parse(&object(root, &packet.spec.artifact)?)?;
+fn context_sections(root: &Path, subject: &Subject<'_>) -> Result<Vec<Section>> {
+    let sealed: Value = parse(&object(root, subject.packet)?)?;
+    let manifest: Manifest = parse(&object(root, subject.artifact)?)?;
     let mut sections = vec![Section {
         prefix: "# Frozen collaboration context\n\n".into(),
         content: serde_json::to_string_pretty(&sealed)? + "\n",
@@ -126,12 +150,8 @@ fn cut(text: &str, start: usize, limit: usize, lookback: usize) -> usize {
     end
 }
 
-fn witnessed_context(
-    root: &Path,
-    assignment: &Assignment,
-    packet: &Packet,
-) -> Result<(String, Vec<String>)> {
-    let sections = context_sections(root, packet)?;
+fn witnessed_context(root: &Path, subject: &Subject<'_>) -> Result<(String, Vec<String>)> {
+    let sections = context_sections(root, subject)?;
     let mut original = String::new();
     for section in &sections {
         original.push_str(&section.prefix);
@@ -139,7 +159,7 @@ fn witnessed_context(
         original.push_str(section.suffix);
     }
     let digest = hash(original.as_bytes());
-    let ids = (&assignment.spec.id, &packet.id, &packet.spec.artifact);
+    let ids = (subject.assignment, subject.packet, subject.artifact);
     let mut witnesses = Vec::new();
     let mut body = String::new();
     let mut checkpoint = |body: &mut String| -> Result<()> {
@@ -196,15 +216,10 @@ struct Turn {
     ack: Option<String>,
 }
 
-fn turn_plan(
-    body: &str,
-    assignment: &Assignment,
-    packet: &Packet,
-    checkpoint_count: usize,
-) -> Result<Vec<Turn>> {
+fn turn_plan(body: &str, subject: &Subject<'_>, checkpoint_count: usize) -> Result<Vec<Turn>> {
     let identity = format!(
         "Assignment: {}\nPacket-SHA256: {}\nArtifact-SHA256: {}\n",
-        assignment.spec.id, packet.id, packet.spec.artifact
+        subject.assignment, subject.packet, subject.artifact
     );
     let mut parts = Vec::new();
     let mut start = 0;
@@ -234,9 +249,9 @@ fn turn_plan(
     let message = FINAL
         .strip_suffix('\n')
         .context("final review template lacks its file delimiter")?
-        .replace("@ASSIGNMENT@", &assignment.spec.id)
-        .replace("@PACKET@", &packet.id)
-        .replace("@ARTIFACT@", &packet.spec.artifact)
+        .replace("@ASSIGNMENT@", subject.assignment)
+        .replace("@PACKET@", subject.packet)
+        .replace("@ARTIFACT@", subject.artifact)
         .replace("@COUNT@", &checkpoint_count.to_string());
     turns.push(Turn { message, ack: None });
     ensure!(
@@ -566,35 +581,39 @@ fn generation_record(invocation: &str, turns: &[Turn]) -> Result<String> {
     Ok(hash(&blob))
 }
 
-pub fn verify(
-    root: &Path,
+/// What every committed chunked import requires of its request and reviewer,
+/// whether its review was accepted or recorded as incomplete: the request
+/// names the reviewer's registered result, and the reviewer's latest receipt
+/// is a completion with exit code 0 that names its conversation. Returns that
+/// receipt. Live import reads the cached assignment; retained replay reads
+/// the same facts from committed history at the import revision.
+pub fn registered_completion<'a>(
     paths: &Import,
-    raw: &[u8],
-    assignment: &Assignment,
-    packet: &Packet,
-    review: &ReviewSpec,
-) -> Result<Value> {
+    output_destination: &str,
+    latest: Option<&'a Receipt>,
+) -> Result<&'a Receipt> {
     ensure!(
-        paths.result == Path::new(&assignment.spec.output_destination),
+        paths.result == Path::new(output_destination),
         "Antigravity chunked import requires the registered result"
     );
-    let receipt = &assignment
-        .observations
-        .last()
-        .context("Antigravity chunked completion receipt missing")?
-        .receipt;
+    let receipt = latest.context("Antigravity chunked completion receipt missing")?;
     ensure!(
         receipt.state == "completed" && receipt.exit_code == Some(0),
         "completed Antigravity chunked reviewer with exit zero required"
     );
-    let invocation = receipt
-        .invocation
-        .as_deref()
-        .context("Antigravity chunked completion lacks a conversation ID")?;
-    let (body, witnesses) = witnessed_context(root, assignment, packet)?;
+    ensure!(
+        receipt.invocation.is_some(),
+        "Antigravity chunked completion lacks a conversation ID"
+    );
+    Ok(receipt)
+}
+
+/// The final review echoes every position witness of its frozen context
+/// exactly once, as a verified observation of the reviewed artifact.
+fn check_witnesses(verification: &[Evidence], witnesses: &[String], artifact: &str) -> Result<()> {
     let expected: BTreeSet<_> = witnesses.iter().map(String::as_str).collect();
     let mut seen = BTreeSet::new();
-    for entry in &review.verification {
+    for entry in verification {
         let description = entry.description.trim_start().to_ascii_lowercase();
         if description.starts_with("checkpoint")
             || description.starts_with("end marker")
@@ -606,7 +625,7 @@ pub fn verify(
                 expected.contains(entry.description.as_str())
                     && seen.insert(entry.description.as_str())
                     && entry.category == "verified_observation"
-                    && entry.object == packet.spec.artifact,
+                    && entry.object == artifact,
                 "Antigravity final review has an invalid or repeated position witness"
             );
         }
@@ -615,7 +634,115 @@ pub fn verify(
         seen == expected,
         "Antigravity final review lacks a position witness"
     );
-    let turns = turn_plan(&body, assignment, packet, witnesses.len() - 1)?;
+    Ok(())
+}
+
+fn turn_digests(turns: &[Turn]) -> Vec<String> {
+    turns
+        .iter()
+        .map(|turn| hash(turn.message.as_bytes()))
+        .collect()
+}
+
+/// Position witnesses and turn digests of the chunk plan for `subject`,
+/// derived from its sealed packet and frozen source objects alone. Live import
+/// requires the sent stream to be exactly this plan before it commits the
+/// digests, so retained replay derives the same values from retained objects.
+pub fn retained_plan(root: &Path, subject: &Subject<'_>) -> Result<(Vec<String>, Vec<String>)> {
+    let (body, witnesses) = witnessed_context(root, subject)?;
+    let turns = turn_plan(&body, subject, witnesses.len() - 1)?;
+    Ok((witnesses, turn_digests(&turns)))
+}
+
+fn sha256_digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+/// What live chunked import requires of every reviewed original before it
+/// decides the disposition, rechecked from retained history for an accepted
+/// and an incomplete import alike. The reviewer's completed invocation is a
+/// CLI conversation UUID, which live import requires to read the generation
+/// record, and the original echoes every position witness of the chunk plan
+/// derived from the reviewed assignment, its sealed packet and that packet's
+/// frozen artifact. Returns the plan's turn digests, which an accepted
+/// import's evidence must record.
+pub fn check_reviewed(
+    root: &Path,
+    subject: &Subject<'_>,
+    invocation: &str,
+    verification: &[Evidence],
+) -> Result<Vec<String>> {
+    ensure!(
+        conversation_uuid(invocation),
+        "Antigravity chunked import requires a CLI conversation UUID"
+    );
+    let (witnesses, turns) = retained_plan(root, subject)?;
+    check_witnesses(verification, &witnesses, subject.artifact)?;
+    Ok(turns)
+}
+
+/// Recheck the committed evidence of one accepted chunked import against
+/// retained history. Every fact the evidence schema records is compared with
+/// what replay can derive: the invocation is the reviewer's completed CLI
+/// conversation, the turn digests are `turns`, the chunk plan that
+/// `check_reviewed` derived for the reviewed original, and the stream and
+/// generation entries are SHA-256 digests.
+///
+/// The sent stream, received stream and local generation record are host
+/// files that an import does not retain, so their digests are checked for
+/// shape only. The schema records no digest of the final response; the
+/// position witnesses are what bind the reviewed original to the plan.
+pub fn check_retained(evidence: &Value, invocation: &str, turns: &[String]) -> Result<()> {
+    let evidence: ChunkEvidence = serde_json::from_value(evidence.clone())
+        .context("chunked evidence is not in the committed evidence schema")?;
+    ensure!(
+        evidence.invocation == invocation && conversation_uuid(invocation),
+        "chunked evidence names an invocation other than its reviewer's completed conversation"
+    );
+    let digests = [
+        evidence.input_sha256.as_str(),
+        evidence.events_sha256.as_str(),
+        evidence.generation_sha256.as_str(),
+    ];
+    ensure!(
+        digests.into_iter().all(sha256_digest),
+        "chunked evidence stream or generation entry is not a SHA-256 digest"
+    );
+    ensure!(
+        evidence.turn_sha256 == turns,
+        "chunked evidence turn digests differ from the chunk plan of its assignment and packet"
+    );
+    Ok(())
+}
+
+pub fn verify(
+    root: &Path,
+    paths: &Import,
+    raw: &[u8],
+    assignment: &Assignment,
+    packet: &Packet,
+    review: &ReviewSpec,
+) -> Result<Value> {
+    let receipt = registered_completion(
+        paths,
+        &assignment.spec.output_destination,
+        assignment.observations.last().map(|row| &row.receipt),
+    )?;
+    let invocation = receipt
+        .invocation
+        .as_deref()
+        .context("Antigravity chunked completion lacks a conversation ID")?;
+    let subject = Subject {
+        assignment: &assignment.spec.id,
+        packet: &packet.id,
+        artifact: &packet.spec.artifact,
+    };
+    let (body, witnesses) = witnessed_context(root, &subject)?;
+    check_witnesses(&review.verification, &witnesses, subject.artifact)?;
+    let turns = turn_plan(&body, &subject, witnesses.len() - 1)?;
     let sent = private_read(root, &paths.input)?;
     let events = private_read(root, &paths.events)?;
     check_input(&sent, &turns)?;
@@ -630,8 +757,12 @@ pub fn verify(
         "Antigravity imported bytes do not match the final chunked result"
     );
     let generation = generation_record(invocation, &turns)?;
-    Ok(
-        json!({"invocation":invocation,"input_sha256":hash(&sent),"events_sha256":hash(&events),
-             "generation_sha256":generation,"turn_sha256":turns.iter().map(|turn| hash(turn.message.as_bytes())).collect::<Vec<_>>()}),
-    )
+    // Committed as a JSON value so the stored bytes keep their sorted keys.
+    Ok(serde_json::to_value(ChunkEvidence {
+        invocation: invocation.to_owned(),
+        input_sha256: hash(&sent),
+        events_sha256: hash(&events),
+        generation_sha256: generation,
+        turn_sha256: turn_digests(&turns),
+    })?)
 }
