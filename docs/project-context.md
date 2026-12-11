@@ -54,6 +54,25 @@ import counts were 8/8 and 7/8 respectively.
 The first-attempt import failures were F02 (FreeHand). All sixteen outcomes and the frozen protocol are public.
 [Experiment results](../evals/opus-astra-review/2026-12-11/results.md)
 
+The local source build adds a short verification reference for FreeHand.
+The rejected F02 terminal response duplicated 14 characters in one
+verification digest while keeping its top-level artifact hash exact. The
+dispatch prompt contained the correct digest. A fresh Astra review through
+FreeHand 0.1.5 reused the exact sealed F02 artifact `2ac9613a834d`. It passed
+on the first launch, cited `reviewed-artifact`, and imported with zero tool
+calls. The final candidate imported another passing review and verified
+its record and original event stream at revision 9. An intervening run
+used the short references correctly and was rejected for a duplicated
+span in the separate packet hash. The original rejected run still
+verifies at revision 14. The published counts describe the original trials.
+[Verification reference contract](cli.md#import-a-freehand-review-with-its-event-stream)
+
+The local packet-reference follow-up reused that same F02 artifact and
+sealed packet. Astra through FreeHand 0.1.5 returned the short packet
+reference and passed on the first launch with zero tool calls. The CLI
+imported it and verified the committed record and original event stream
+at revision 9.
+
 The follow-up local candidate used short references for the artifact in
 verification entries and for the review packet ID. Astra through FreeHand
 0.1.5 reran the original eight sealed packets. All eight first-attempt

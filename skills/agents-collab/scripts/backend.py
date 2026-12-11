@@ -670,8 +670,13 @@ def review_output_template(assignment, packet, artifact):
             "tool_boundary": "REPLACE: actual available tools and source-write restriction"}
 
 
+FREEHAND_ARTIFACT_REFERENCE = "reviewed-artifact"
 REVIEWER_CONTRACT = "agents-collab-reviewer-final-json-v1"
 WRITER_CONTRACT = "agents-collab-writer-report-v1"
+
+
+def freehand_packet_reference(packet):
+    return "packet-" + packet[:16]
 
 
 def freehand_finding_namespace(assignment):
@@ -707,7 +712,8 @@ def freehand_writer_contract(assignment, packet, artifact, scope):
         "or skipped, never as passing.")
 
 
-def output_contract(role, assignment, packet, artifact, transport=None):
+def output_contract(role, assignment, packet, artifact, transport=None, *, artifact_reference=False,
+                    packet_reference=False):
     """Role-specific final-output instructions placed after the identity header."""
     if role == "writer":
         return WRITER_CONTRACT, None, (
@@ -717,16 +723,30 @@ def output_contract(role, assignment, packet, artifact, transport=None):
             "including docs and tests; checks run with results; and checks blocked or skipped with reasons. "
             "A blocked check is never reported as passing.")
     template = review_output_template(assignment, packet, artifact)
+    packet_instruction = ""
+    if packet_reference:
+        template["packet"] = freehand_packet_reference(packet)
+        packet_instruction = "Use the short packet reference from the JSON template in the top-level packet field. "
+    citation = "is the artifact hash shown unless the host supplied another registered evidence hash."
+    if artifact_reference:
+        template["verification"][0]["object"] = FREEHAND_ARTIFACT_REFERENCE
+        citation = (
+            f'must be the literal string "{FREEHAND_ARTIFACT_REFERENCE}" for the reviewed artifact. '
+            "Use it in every verification entry that cites this artifact. Only use a different value when "
+            "the host explicitly supplied another registered evidence hash. Keep the exact hash in the "
+            "top-level artifact field."
+        )
     return REVIEWER_CONTRACT, template, (
         f"Final output contract {REVIEWER_CONTRACT} (reviewer). This contract governs your final message and "
         "supersedes any conflicting output-format request in the frozen context below.\n"
         "Your final message must be exactly one JSON object with exactly these fields and nothing else: no "
         "prose, heading, Markdown fence or text before or after it. Keep schema_version, assignment, artifact "
-        "and packet exactly as shown; replace every REPLACE value. Put any summary in limits, verification "
+        "and packet exactly as shown; replace every REPLACE value. " + packet_instruction +
+        "Put any summary in limits, verification "
         "descriptions and findings. verdict is pass, changes_required or blocked. verification is a nonempty "
         "array of objects with exactly the string fields category, description and object; category is "
         "source_claim, verified_observation, interpretation, reviewer_opinion, unknown or unavailable; object "
-        "is the artifact hash shown unless the host supplied another registered evidence hash. Each finding "
+        + citation + " Each finding "
         "has nonempty string fields id, location, scenario, evidence, uncertainty and recommendation plus "
         "boolean material; a pass has no material findings. limits, fresh_session, automatic_context and "
         "tool_boundary are nonempty strings.\n"
@@ -1435,11 +1455,13 @@ def freehand_import_paths(backend, state, input_path, raw, events_path, *, other
     """Route a FreeHand reviewer result to the engine's stream-checked import, or return None."""
     owner = registered_review_input(backend, state, input_path)
     assignment = owner
-    if assignment is None:
+    review = None
+    if assignment is None or events_path is not None:
         try:
             review = safe.strict_json(raw)
         except (ValueError, UnicodeError, RecursionError):
-            review = None
+            pass
+    if assignment is None:
         ident = review.get("assignment") if isinstance(review, dict) else None
         assignment = next((a for a in state["assignments"] if a["spec"]["id"] == ident), None)
     freehand = ((assignment or {}).get("requested") or {}).get("transport") == validator.FREEHAND_TRANSPORT
@@ -1460,7 +1482,19 @@ def freehand_import_paths(backend, state, input_path, raw, events_path, *, other
     receipt = (owner.get("observations") or [{}])[-1].get("receipt", {})
     if owner["state"] != "completed" or receipt.get("exit_code") != 0 or not receipt.get("invocation"):
         raise ValueError("completed FreeHand reviewer with observed exit code 0 and session ID required")
-    return {"result": str(input_path), "events": str(stream_path)}
+    paths = {"result": str(input_path), "events": str(stream_path)}
+    if isinstance(review, dict):
+        entries = review.get("verification")
+        artifact_reference = isinstance(entries, list) and any(
+            isinstance(entry, dict) and entry.get("object") == FREEHAND_ARTIFACT_REFERENCE for entry in entries)
+        packet_reference = review.get("packet") == freehand_packet_reference(spec["packet"])
+        if artifact_reference or packet_reference:
+            caps = read_capabilities(backend.binary)
+            if artifact_reference and caps.get("freehand_artifact_reference") is True:
+                paths["artifact_reference"] = True
+            if packet_reference and caps.get("freehand_packet_reference") is True:
+                paths["packet_reference"] = True
+    return paths
 
 
 def freehand_writer_completion(backend, args, assignment):
@@ -1612,8 +1646,11 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     sealed = safe.strict_json(backend.frozen(packet_id))
     if sealed["packet"] != packet:
         raise ValueError("registered packet differs from immutable packet object")
-    contract, template, instructions = output_contract(role, args.assignment, packet_id, artifact_id,
-                                                       transport=transport)
+    review_caps = read_capabilities(backend.binary) if freehand and role == "reviewer" else {}
+    contract, template, instructions = output_contract(
+        role, args.assignment, packet_id, artifact_id, transport=transport,
+        artifact_reference=review_caps.get("freehand_artifact_reference") is True,
+        packet_reference=review_caps.get("freehand_packet_reference") is True)
     if freehand and role == "writer":
         instructions += freehand_writer_contract(args.assignment, packet_id, artifact_id,
                                                  assignment["spec"]["editable_scope"])

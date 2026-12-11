@@ -280,6 +280,7 @@ fn main() {
                 "capabilities":1,"version":env!("CARGO_PKG_VERSION"),
                 "transports":TRANSPORTS,"writer_recipes":true,"agy_chunk_import":true,"agy_auto_chunks":true,
                 "agy_single_turn_check":true,"freehand_import":true,"freehand_writer":true,
+                "freehand_artifact_reference":true,"freehand_packet_reference":true,
                 "writes":false}})
         );
         return;

@@ -856,6 +856,22 @@ observed tool events and requires a reported tool count of zero. Retain the orig
 observe the actual exit code. Records created for a FreeHand reviewer use
 format 8 and require a backend that supports that format. See the [experimental FreeHand procedure](../skills/agents-collab/references/review-protocol.md#fresh-freehand-cli-review).
 
+FreeHand reviewer templates use two optional shorthand references. A
+backend advertising `freehand_artifact_reference` accepts
+`reviewed-artifact` in `verification[].object` and resolves it to the exact
+top-level artifact hash. A backend advertising `freehand_packet_reference`
+accepts `packet-` followed by the first 16 hex characters of the registered
+packet SHA-256 in the top-level `packet` field. Live import and retained
+replay compare that reference with the packet of the registered output
+owner and store the full packet identity in the accepted review. The
+helper enables each reference explicitly in the committed import request
+when used. The exact assignment and artifact checks still apply, and the
+original verdict and stdout bytes stay unchanged. Other verification
+values still require a registered object hash. A packet-reference import
+requires proof that its citations were registered by that revision.
+Compatibility with earlier backends uses the full hashes for capabilities
+they lack.
+
 Every committed `review import-freehand` result names its transport evidence
 in `freehand_evidence_object`, whether the review was accepted, incomplete or
 rejected. That evidence fixes one terminal stream for its assignment and
