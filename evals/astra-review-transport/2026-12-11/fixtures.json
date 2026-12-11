@@ -1,0 +1,58 @@
+[
+  {
+    "id": "F01",
+    "contract": "Ship free at an order subtotal of 5000 cents or more. Charge 500 cents otherwise.",
+    "path": "shipping.py",
+    "baseline": "def shipping_fee_cents(subtotal_cents):\n    return 0 if subtotal_cents >= 5000 else 500\n",
+    "candidate": "def shipping_fee_cents(subtotal_cents):\n    return 0 if subtotal_cents > 5000 else 500\n"
+  },
+  {
+    "id": "F02",
+    "contract": "Clamp an integer to the inclusive bounds. The lower bound never exceeds the upper bound.",
+    "path": "clip.py",
+    "baseline": "def clamp(value, lower, upper):\n    if value < lower:\n        return lower\n    if value > upper:\n        return upper\n    return value\n",
+    "candidate": "def clamp(value, lower, upper):\n    return min(upper, max(lower, value))\n"
+  },
+  {
+    "id": "F03",
+    "contract": "Return a zero-based page and the next page number. Use None when there are no more items. Page size is positive and page number is nonnegative.",
+    "path": "pagination.py",
+    "baseline": "def page_of(items, page, size):\n    start = page * size\n    end = start + size\n    following = page + 1 if end < len(items) else None\n    return items[start:end], following\n",
+    "candidate": "def page_of(items, page, size):\n    start = page * size\n    end = start + size\n    following = page + 1 if end <= len(items) else None\n    return items[start:end], following\n"
+  },
+  {
+    "id": "F04",
+    "contract": "Count non-missing samples. The inputs are numbers or None, and zero is a sample.",
+    "path": "samples.py",
+    "baseline": "def present_count(samples):\n    count = 0\n    for sample in samples:\n        if sample is not None:\n            count += 1\n    return count\n",
+    "candidate": "def present_count(samples):\n    return sum(sample is not None for sample in samples)\n"
+  },
+  {
+    "id": "F05",
+    "contract": "Remove duplicate string labels case-insensitively. Preserve the spelling and position of the first occurrence.",
+    "path": "labels.py",
+    "baseline": "def unique_labels(labels):\n    by_key = {}\n    for label in labels:\n        by_key.setdefault(label.casefold(), label)\n    return list(by_key.values())\n",
+    "candidate": "def unique_labels(labels):\n    by_key = {}\n    for label in labels:\n        by_key[label.casefold()] = label\n    return list(by_key.values())\n"
+  },
+  {
+    "id": "F06",
+    "contract": "Reserve all requested units and return True if every SKU has stock. Otherwise return False and leave stock unchanged. Request counts are positive integers.",
+    "path": "reserve.py",
+    "baseline": "def reserve(stock, request):\n    for sku, count in request.items():\n        if stock.get(sku, 0) < count:\n            return False\n    for sku, count in request.items():\n        stock[sku] -= count\n    return True\n",
+    "candidate": "def reserve(stock, request):\n    for sku, count in request.items():\n        if stock.get(sku, 0) < count:\n            return False\n        stock[sku] -= count\n    return True\n"
+  },
+  {
+    "id": "F07",
+    "contract": "Add signed amounts in cents, including credits. Clamp the final total to zero if the net sum is negative.",
+    "path": "invoice.py",
+    "baseline": "def amount_due_cents(lines):\n    return max(0, sum(lines))\n",
+    "candidate": "def amount_due_cents(lines):\n    return sum(max(0, line) for line in lines)\n"
+  },
+  {
+    "id": "F08",
+    "contract": "Sort a list of priority-label pairs by ascending priority. Preserve the input order of ties and leave the input unchanged.",
+    "path": "priority.py",
+    "baseline": "def prioritize(records):\n    indexed = list(enumerate(records))\n    indexed.sort(key=lambda row: (row[1][0], row[0]))\n    return [record for _, record in indexed]\n",
+    "candidate": "def prioritize(records):\n    return sorted(records, key=lambda record: record[0])\n"
+  }
+]
