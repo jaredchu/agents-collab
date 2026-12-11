@@ -336,3 +336,19 @@ startup. These observations establish two successful imports on the stated setup
 need repeated measurements. Raw packets and execution evidence are private.
 
 [FreeHand headless mode](https://github.com/microsoft/FreeHand/blob/50ffa8842478ff61982d1b2b543fe8486412566c/docs/usage.md#headless-runs)
+
+## 9. Paired Astra review transport experiment
+
+On 11 December 2026, GPT-6.2 Astra reviewed each of eight synthetic Python
+patches through Codex and FreeHand with High reasoning requested. Each
+arm identified all five seeded regressions, passed all three clean
+controls, and imported seven of eight verdicts on the first attempt.
+Both F05 verdicts found the defect and cited the same malformed evidence
+reference, so the backend rejected both. The first-attempt median wall
+times were 16.9 seconds for Codex and 13.9 seconds for FreeHand in this
+sample. The report records every run, the failed imports, and the
+startup and timing limits.
+
+[Protocol](../evals/astra-review-transport/2026-12-11/protocol.md) ·
+[Sanitized fixtures](../evals/astra-review-transport/2026-12-11/fixtures.json) ·
+[Full results](../evals/astra-review-transport/2026-12-11/results.md)

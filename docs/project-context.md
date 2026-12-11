@@ -46,6 +46,15 @@ CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
 
+### Paired Astra review transport experiment
+
+On December 11, 2026, both clients found all five seeded regressions and
+passed all three clean controls. Each imported seven of eight original
+verdicts. Both F05 responses used the same malformed verification
+reference, which the backend rejected. The public study includes all
+sixteen outcomes, the frozen protocol and the synthetic fixtures.
+[Experiment results](../evals/astra-review-transport/2026-12-11/results.md)
+
 ### Experimental FreeHand rollout
 
 **Complete as of December 11, 2026.** The combined FreeHand writer and
@@ -751,6 +760,9 @@ configured Claude CLI reviewer.
 
 - [x] Complete the [experimental FreeHand rollout](#experimental-freehand-rollout)
   in preview.12 and verify the first-launch E-Team to R1-Team rerun.
+
+- [x] Publish the [paired Astra review experiment](../evals/astra-review-transport/2026-12-11/results.md),
+  including the frozen fixtures and both rejected imports.
 
 ### Open work
 
