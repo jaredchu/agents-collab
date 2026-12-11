@@ -71,6 +71,10 @@
       <p>The first-attempt import failures were F02 (FreeHand). Both the model and client change between these two arms. The published timings apply to this sample.</p>
       <p><a href="https://github.com/jaredchu/agents-collab/blob/8c98aac682f14ccb54e64c8e39b1fde75ab0c746/evals/opus-astra-review/2026-12-11/protocol.md">Frozen protocol</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/astra-review-transport/2026-12-11/fixtures.json">Shared synthetic fixtures</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/opus-astra-review/2026-12-11/results.md">All results and import outcomes</a></p>
 
+      <h3 id="freehand-reference-rerun">FreeHand rerun with short review references</h3>
+      <p>Astra reran all eight sealed fixtures with the artifact and packet reference fixes. The local candidate imported all eight verdicts on the first attempt. Astra found all five seeded regressions and passed all three clean controls again.</p>
+      <p><a href="https://github.com/jaredchu/agents-collab/blob/main/evals/opus-astra-review/2026-12-11/freehand-rerun.md">Rerun report</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/opus-astra-review/2026-12-11/freehand-rerun.json">All eight rerun records</a></p>
+
       <h2 id="astra-review-transport"><span class="num">11 December 2026 · Paired review experiment</span>Astra through Codex and FreeHand</h2>
       <p>GPT-6.2 Astra reviewed the same eight synthetic Python fixtures through each client with High reasoning requested. Each client used a fresh session for every fixture. Both caught all five seeded regressions and passed the three clean controls.</p>
       <div class="table-wrap" role="region" aria-labelledby="astra-transport-caption" tabindex="0">

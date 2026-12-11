@@ -407,6 +407,8 @@ class Website(unittest.TestCase):
             "/docs/verification-history.md#observed-neon-import-boundary-on-preview8",
             REPO_URL + "/blob/1e7ca3fdbb4d155c610402839bf3ef94035721c3"
             "/docs/experiments.md#8-freehand-reviewer-transport-pilot",
+            REPO_URL + "/blob/main/evals/opus-astra-review/2026-12-11/freehand-rerun.md",
+            REPO_URL + "/blob/main/evals/opus-astra-review/2026-12-11/freehand-rerun.json",
         }
         for rel in PAGES:
             with self.subTest(page=rel):
