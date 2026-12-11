@@ -113,6 +113,17 @@ the opt-in preview rollout on the tested macOS arm64 setup and synthetic
 fixture. FreeHand remains experimental, and runtime reasoning effort
 remains unverified.
 
+On December 12, 2026, the [preview.13](releases/v0.2.0-preview.13.md) skill
+and CLI v0.1.10 reran E-Team to R1-Team on the same synthetic late-fee
+fixture. Fable through Claude Code completed on its first launch and
+reproduced the preview.12 patch byte for byte. All three host tests passed.
+
+Astra through FreeHand 0.1.5 and Neon through Antigravity both passed the
+same sealed packet `ea99a9f2ea78` with zero findings. Astra used both short
+references, and the CLI verified the original verdict and event stream.
+The full record completed, and the CLI verified committed state and
+integrity at revision 24 with no completion blockers.
+
 ### Current overview
 
 The scoped explicit-review beta covers Codex CLI on macOS arm64 with manual
