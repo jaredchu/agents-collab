@@ -239,8 +239,24 @@ else:
         watch = self.watch("--refresh-claude")
         watch.wait_for(lambda frame: b"checking claude-haiku-5-5" in frame
                        and (self.root / "switched").exists())
+        # Fill the terminal output before SIGTERM so restoring the screen
+        # requires the test to keep reading. A separate descriptor leaves
+        # the dashboard's stdout in blocking mode.
+        fd = os.open(os.ttyname(watch.slave), os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            for _ in range(16_384):
+                try:
+                    os.write(fd, b"x" * 64)
+                except BlockingIOError:
+                    break
+            else:
+                self.fail("Could not fill the terminal output buffer")
+        finally:
+            os.close(fd)
         watch.stop()
         self.assertEqual(watch.process.returncode, 0)
+        watch.read(0.1)
+        self.assertIn(b"\x1b[?1049l", watch.output)
         self.assertFalse(self.snapshot.exists())
 
         restarted = self.watch("--refresh-claude")

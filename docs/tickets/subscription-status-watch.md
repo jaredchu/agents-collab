@@ -79,4 +79,16 @@ creates it exclusively. The concurrent regression checks that each open
 returns the same inode. The fix passed focused independent review and
 two-process stress testing.
 
+### Claude watch shutdown check
+
+The preview.13 hosted CLI run and its retry both reported a SIGKILL in the
+Claude shutdown regression. A local reproduction filled the test's
+pseudo-terminal output buffer. Watch reached screen restoration, then
+blocked while flushing terminal output until the harness killed it.
+The harness now drains output during the three-second graceful shutdown
+window. The regression fills the buffer before SIGTERM and verifies
+screen restoration, a clean exit, and cancellation without a quota snapshot.
+[Hosted failure](https://github.com/jaredchu/agents-collab/actions/runs/48827757559/attempts/2) ·
+[Regression](../../tests/test_claude_refresh.py)
+
 [Parent plan](../plans/live-subscription-status-cli.md)
