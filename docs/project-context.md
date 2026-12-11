@@ -46,6 +46,29 @@ CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
 
+### Experimental FreeHand rollout
+
+**Complete as of December 11, 2026.** The combined FreeHand writer and
+reviewer support shipped in [preview.12](releases/v0.2.0-preview.12.md).
+The installed skill and CLI v0.1.9 passed separate live Astra writer and
+reviewer import checks before the combined workflow was rerun.
+[Combined FreeHand patch](https://github.com/jaredchu/agents-collab/pull/8)
+
+The first-launch E-Team to R1-Team rerun used the same one-file synthetic
+fixture as the previous run. E-Team selected Fable through Claude Code.
+Fable completed on its first launch, produced the same patch bytes, and
+the host passed all three fixture tests. Astra through `freehand-cli`
+0.1.5 and Neon through Antigravity both passed the same sealed R1-Team
+packet `7c96212861c3` with zero findings. Both verdicts imported. The CLI
+verified Astra's exact terminal verdict and original event stream, with
+zero tool calls reported or observed.
+
+The full record completed and passed committed-state and integrity
+verification at revision 24 with no completion blockers. This completes
+the opt-in preview rollout on the tested macOS arm64 setup and synthetic
+fixture. FreeHand remains experimental, and runtime reasoning effort
+remains unverified.
+
 ### Current overview
 
 The scoped explicit-review beta covers Codex CLI on macOS arm64 with manual
@@ -209,8 +232,8 @@ from the cached registry, while replay can use a missing provenance link
 for that citation to validate a retained rejection. Astra rated it
 material. Neon also noted that the format 9 citation regression exercises
 the validator directly. Both reviews imported, and the record verified as
-blocked at revision 132. The transport rollout requires both reviewers to
-pass.
+blocked at revision 132. The rollout gate still required both reviewers
+to pass at that point.
 
 Opus’s legacy replay repair is in local `main`. Before format 9, replay
 distinguishes a missing citation from a citation whose registration at the
@@ -289,7 +312,7 @@ about structurally invalid legacy originals. The record verified as
 completed at revision 245. The reviewed backend was activated for the
 local experimental FreeHand route. The isolated and active profile
 checks both selected FreeHand 0.1.5 for the alternate writer when the
-first candidate was unavailable in the check. This rollout verifies
+first candidate was unavailable in the check. These checks verified
 route selection and the local executable version.
 
 On December 11, a live GPT-6.2 Astra writer run through the activated
@@ -725,6 +748,9 @@ configured Claude CLI reviewer.
 - [x] Publish the subscription reset countdown and verify the public downloads
   for [preview.7](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.7).
   The [production site](https://agents-collab.com/) links to the prerelease.
+
+- [x] Complete the [experimental FreeHand rollout](#experimental-freehand-rollout)
+  in preview.12 and verify the first-launch E-Team to R1-Team rerun.
 
 ### Open work
 
