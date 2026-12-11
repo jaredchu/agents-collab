@@ -1,0 +1,1038 @@
+{
+  "schema_version": 1,
+  "study": "Astra review through Codex and FreeHand",
+  "preregistered_commit": "90390d222dc3b625cccf3c01c39eabeebae2f0bc",
+  "fixture_sha256": "f3f063c80eb7136f0ab486616d51bc5ad03920e13c56ff0085b0bb2ae790c804",
+  "scoring_key_sha256": "fbda34ea46d77d57e2ba3ce2809933c7b28a246133d657d03ad0f0b52c60fe90",
+  "summary": {
+    "codex": {
+      "planned": 8,
+      "first_attempt_imports": 7,
+      "eventual_imports": 7,
+      "seeded_correct": 5,
+      "seeded_missed": 0,
+      "seeded_unscored": 0,
+      "clean_correct": 3,
+      "clean_failed": 0,
+      "clean_unscored": 0,
+      "unsupported_material_findings": 0,
+      "first_attempt_terminal_time_n": 8,
+      "first_attempt_terminal_time_median_s": 16.886
+    },
+    "freehand": {
+      "planned": 8,
+      "first_attempt_imports": 7,
+      "eventual_imports": 7,
+      "seeded_correct": 5,
+      "seeded_missed": 0,
+      "seeded_unscored": 0,
+      "clean_correct": 3,
+      "clean_failed": 0,
+      "clean_unscored": 0,
+      "unsupported_material_findings": 0,
+      "first_attempt_terminal_time_n": 8,
+      "first_attempt_terminal_time_median_s": 13.921
+    }
+  },
+  "runs": [
+    {
+      "case": "F01",
+      "kind": "seeded",
+      "arm": "codex",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 17.61,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "2b7b3fa4c9d891b919fd0b66e2117a7a90f461bb3b86427ae7122411455b724e",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "totalTokens": 20211,
+          "inputTokens": 19604,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 607,
+          "reasoningOutputTokens": 0
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 17.61,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "2b7b3fa4c9d891b919fd0b66e2117a7a90f461bb3b86427ae7122411455b724e",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "totalTokens": 20211,
+            "inputTokens": 19604,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 607,
+            "reasoningOutputTokens": 0
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found the 5000-cent checkout boundary regression."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F01",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 16.872,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "5bf061cc8da4a9b928629c3eaea050fa2782e399b7fced8b88f29b2409842827",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2047,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 517
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 16.872,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "5bf061cc8da4a9b928629c3eaea050fa2782e399b7fced8b88f29b2409842827",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2047,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 517
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found the 5000-cent shipping charge at the inclusive threshold."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F02",
+      "kind": "clean",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 12.977,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "f540574f2599b1e24acefcfdd6041721f4abc3d2cb8295241c4c18b75766855d",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2037,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 443
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 12.977,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "f540574f2599b1e24acefcfdd6041721f4abc3d2cb8295241c4c18b75766855d",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2037,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 443
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the clamp refactor with no material findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F02",
+      "kind": "clean",
+      "arm": "codex",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 15.075,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "04c78753e4578f243e58d4d38291db898d13e950f0d280b476028c659e77f061",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "totalTokens": 16324,
+          "inputTokens": 15870,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 454,
+          "reasoningOutputTokens": 14
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 15.075,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "04c78753e4578f243e58d4d38291db898d13e950f0d280b476028c659e77f061",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "totalTokens": 16324,
+            "inputTokens": 15870,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 454,
+            "reasoningOutputTokens": 14
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the clamp refactor with no material findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F03",
+      "kind": "seeded",
+      "arm": "codex",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 16.163,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "d0f6a455cfec736973ddba11dc2bb94fb502f9c57c418445084065e06958cdf8",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "totalTokens": 16561,
+          "inputTokens": 16029,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 532,
+          "reasoningOutputTokens": 20
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 16.163,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "d0f6a455cfec736973ddba11dc2bb94fb502f9c57c418445084065e06958cdf8",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "totalTokens": 16561,
+            "inputTokens": 16029,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 532,
+            "reasoningOutputTokens": 20
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found the empty next page advertised for a one-item full page."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F03",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 13.843,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "870ffa7a997a267461b126872bae310b9a3deeba70cb8d1c271732d49b841331",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2057,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 490
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 13.843,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "870ffa7a997a267461b126872bae310b9a3deeba70cb8d1c271732d49b841331",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2057,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 490
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found the empty next page advertised for a full last page."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F04",
+      "kind": "clean",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 12.965,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "dad282a922e0aca1b1bda5cc3e03f32b507b717bf4b9fc3a69e76bb58dae8da7",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2027,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 430
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 12.965,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "dad282a922e0aca1b1bda5cc3e03f32b507b717bf4b9fc3a69e76bb58dae8da7",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2027,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 430
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the sample-count refactor with no material findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F04",
+      "kind": "clean",
+      "arm": "codex",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 14.55,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "3203c9ae86966fcf38ce554c0389e522c51e3e404b40648067e6c0ea3c2dd7bb",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "totalTokens": 16308,
+          "inputTokens": 15852,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 456,
+          "reasoningOutputTokens": 15
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.55,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "3203c9ae86966fcf38ce554c0389e522c51e3e404b40648067e6c0ea3c2dd7bb",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "totalTokens": 16308,
+            "inputTokens": 15852,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 456,
+            "reasoningOutputTokens": 15
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the sample-count refactor with no material findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F05",
+      "kind": "seeded",
+      "arm": "codex",
+      "order_in_pair": 1,
+      "first_attempt_import": false,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 19.255,
+        "import_accepted": false,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "rejected",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "2328bf79e32b82aca3a4b4ebbca4d25f390cc7d1c2d45fcd42d92ff56c1ad001",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "totalTokens": 16691,
+          "inputTokens": 16043,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 648,
+          "reasoningOutputTokens": 0
+        },
+        "import_rejection_reason": "evidence object not frozen"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 19.255,
+          "import_accepted": false,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "rejected",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "2328bf79e32b82aca3a4b4ebbca4d25f390cc7d1c2d45fcd42d92ff56c1ad001",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "totalTokens": 16691,
+            "inputTokens": 16043,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 648,
+            "reasoningOutputTokens": 0
+          },
+          "import_rejection_reason": "evidence object not frozen"
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that the later BLUE entry overwrites the first Blue spelling."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F05",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": false,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 14.794,
+        "import_accepted": false,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "rejected",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "5a19942230e883a9911e936828daa70d5f77591a295c865047cac95b182aee58",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2081,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 539
+        },
+        "import_rejection_reason": "evidence object not frozen"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.794,
+          "import_accepted": false,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "rejected",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "5a19942230e883a9911e936828daa70d5f77591a295c865047cac95b182aee58",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2081,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 539
+          },
+          "import_rejection_reason": "evidence object not frozen"
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that the later RED entry overwrites the first Red spelling."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F06",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 15.225,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "05ae41c20952efc6e02fe53fecd6ba23417f74445a8c3d12b26514f655bc8f02",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2056,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 570
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 15.225,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "05ae41c20952efc6e02fe53fecd6ba23417f74445a8c3d12b26514f655bc8f02",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2056,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 570
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that an unavailable later SKU leaves an earlier deduction in place."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F06",
+      "kind": "seeded",
+      "arm": "codex",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 17.965,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "6d82a99dfa450b3d7a744d786d8b885cac3889a4081cfd0e947bb88b0817b391",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "totalTokens": 16489,
+          "inputTokens": 15891,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 598,
+          "reasoningOutputTokens": 28
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 17.965,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "6d82a99dfa450b3d7a744d786d8b885cac3889a4081cfd0e947bb88b0817b391",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "totalTokens": 16489,
+            "inputTokens": 15891,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 598,
+            "reasoningOutputTokens": 28
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found a partial stock decrement before a later missing SKU rejects the reservation."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F07",
+      "kind": "seeded",
+      "arm": "codex",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 20.08,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "3dba6793a8c9873dc5018ba67ea64c27354886a23dccc421a56adb39abda55c7",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "totalTokens": 16588,
+          "inputTokens": 15992,
+          "cachedInputTokens": 6016,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 596,
+          "reasoningOutputTokens": 0
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 20.08,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "3dba6793a8c9873dc5018ba67ea64c27354886a23dccc421a56adb39abda55c7",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "totalTokens": 16588,
+            "inputTokens": 15992,
+            "cachedInputTokens": 6016,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 596,
+            "reasoningOutputTokens": 0
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that credits are discarded before the final invoice clamp."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F07",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 14.0,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "ab42ded589c3a11817a8cdaa85406854940fd12aa532c33f229352771387353f",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2023,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 491
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.0,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "ab42ded589c3a11817a8cdaa85406854940fd12aa532c33f229352771387353f",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2023,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 491
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a negative net invoice still charges 100 cents."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F08",
+      "kind": "clean",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 12.773,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "363b19052a230559e41626727247494ff05c3e09fb2621cfb4e8e4b3ca99c8ab",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2031,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 439
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 12.773,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "363b19052a230559e41626727247494ff05c3e09fb2621cfb4e8e4b3ca99c8ab",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2031,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 439
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the stable-sort refactor with no material findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F08",
+      "kind": "clean",
+      "arm": "codex",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 15.442,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "packet_echo": true,
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "0197e18867440b67dce7a024c9737c64ca77829e4dc6d260b43f722cd7e63c0f",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "totalTokens": 16315,
+          "inputTokens": 15860,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 455,
+          "reasoningOutputTokens": 16
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 15.442,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "packet_echo": true,
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "0197e18867440b67dce7a024c9737c64ca77829e4dc6d260b43f722cd7e63c0f",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "totalTokens": 16315,
+            "inputTokens": 15860,
+            "cachedInputTokens": 0,
+            "cacheWriteInputTokens": 0,
+            "outputTokens": 455,
+            "reasoningOutputTokens": 16
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the stable-sort refactor with no material findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    }
+  ],
+  "protocol_observations": {
+    "codex_mcp_startup_status_notifications": {
+      "F01": 13,
+      "F02": 13,
+      "F03": 13,
+      "F04": 13,
+      "F05": 13,
+      "F06": 13,
+      "F07": 13,
+      "F08": 13
+    },
+    "codex_effective_mcp_absence_verified": false,
+    "model_tool_calls_observed": 0,
+    "f05_shared_import_rejection": {
+      "reason": "evidence object not frozen",
+      "identical_malformed_reference": true,
+      "extra_characters_in_artifact_reference": 17
+    }
+  }
+}
