@@ -64,6 +64,258 @@ empty skill and MCP inventories. Use the removal check in the
 [review procedure](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review)
 when Antigravity supports a native clean discovery option.
 
+The source backend offers an opt-in FreeHand reviewer transport. On 10
+December 2026, a fresh FreeHand 0.1.5 process in OrbStack on macOS arm64
+reviewed an existing four-file commit and imported its exact terminal
+response with verified stream evidence. The review returned
+`changes_required`. The test covers one host setup and one live import.
+[Experimental setup](guide.md#add-an-experimental-freehand-reviewer) ·
+[Experiment](https://agents-collab.com/experiments/#freehand-import)
+
+The experimental FreeHand writer source build completed a synthetic patch on
+10 December 2026. An isolated writer recipe selected FreeHand 0.1.5 with
+GPT-6.2 Astra at High. The process edited one Python file and its four
+reported shell calls matched the retained stream. The host independently
+passed all four fixture tests and confirmed that the stored event and result
+bytes matched capture. A missing stream left the assignment running, and a
+reviewer-only backend refused the format 9 record. A fresh Claude CLI review
+passed the frozen patch and the pilot record verified at completion. This result
+covers the isolated fixture. The host provided tool containment, and the
+engine verified the stream evidence.
+[Experimental writer setup](guide.md#add-an-experimental-freehand-writer) ·
+[Writer and review handoff](../skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
+
+The local writer patch binds legacy reviewer handoffs to their committed
+preparations and requires an updated CLI that verifies committed task status
+before dispatch. The updated CLI read and dispatched an intact format 1
+record in the compatibility check. A further repair binds legacy selections
+and reviewer state to committed history, validates creation-time handoff
+authority, and checks replacement deadlines and preserved-work references
+against the committed handoff result. Opus then bound original launch timing,
+accepted reviews and stage identity to retained history, verified preserved work
+and interrupted handoffs, and aligned legacy fallback and direct CLI effort
+checks. All 156 Rust tests and 355 Python tests passed. Records produced by
+older binaries, including the live FreeHand writer pilot, verified.
+
+Fable passed the earlier frozen repair. Astra identified four remaining cases
+in receipt reuse, review disposition, reviewer observations and launch timing.
+Fable repaired those cases. All 161 Rust tests and 357 Python tests passed,
+and the historical FreeHand writer pilot verified with the updated CLI.
+
+Astra and Neon reviewed the same frozen repair for R1-Team and both requested
+changes. They agreed that replay needs the live eligibility rules for an
+incomplete import after an accepted review and for reviews of older artifacts.
+Astra also flagged conflicting pass verdicts and material findings, and the
+lookup of prior FreeHand review streams. The R1-Team record verified in
+blocked state.
+
+Fable’s follow-up shares the eligibility and verdict rules between live import
+and retained review verification. The FreeHand reviewer uses committed evidence
+for terminal stream continuity. The source changes are in the local `main`
+checkout. All 165 Rust tests and 125 focused Python tests passed on this
+checkout, and the new CLI reopened the historical pilot and review records.
+
+On December 11, the [local CLI gate](cli.md#local-regression-gate) passed
+165 Rust and 357 Python tests on a snapshot of the combined patch. The
+standard suite uses a fixture to check rejection of a reviewer-only backend.
+The optional profile and record format checks also passed against a build of
+the older reviewer-only CLI. The manual status test resolves the temporary
+path before passing it to the backend, including on macOS installations
+where the default temporary path has a symlink ancestor.
+
+On December 11, Astra and Neon reviewed the same frozen follow-up delta
+and selected source from the combined patch. Neon passed. Astra requested
+changes with five material findings covering stream object binding,
+assignment and invocation binding, import transport eligibility,
+continuation session identity, and the legacy cached verdict check.
+Astra also flagged missing coverage for evidence first registered under
+another kind. The lead checked the source discrepancies. Both reviews
+imported, and the record verified as blocked at revision 45. This consumed
+the configured follow-up round. Packet `e923c231167d`.
+[CLI launch and timing rules](cli.md#assignments-and-observations)
+
+Fable’s December 11 repair is in local `main`. Both retained replay paths
+now apply the live import transport and continuation checks, bind FreeHand
+evidence to the stored stream and completed output owner, and enforce the
+pass and material finding rule on cached reviews. Retained plain imports
+also bind the review to the exact submitted bytes. Regression coverage
+includes legacy and format 9 records. The local gate passed 174 Rust and
+358 Python tests with zero skips. The older reviewer-only checks also passed,
+and five historical records verified with the repaired CLI.
+
+The owner authorized one additional R1-Team round on December 11. Both
+reviews imported on packet `610fa75f2199`. Neon passed and treated the
+rejected chunked import discrepancy as advisory. Astra requested changes
+with five material findings covering chunked dispositions, evidence for
+accepted chunked imports, rejected plain review originals, verification
+entries in typed replay, and cached legacy continuation sessions. The lead
+checked those differences against the source. The record verified as blocked
+at revision 67 after the additional round.
+
+Fable’s repair for the five additional findings is in local `main`.
+Retained review imports now validate the disposition, bind rejected plain
+originals to the submitted bytes, and check the evidence for accepted
+chunked Antigravity reviews. Typed replay shares the live review structure
+checks. Legacy continuation reviews bind their cached session to the
+verified original. The local CLI gate passed 179 Rust and 360 Python tests
+with zero skips. Nine historical records verified with the repaired CLI,
+including four chunked Antigravity records. The earlier prototype still
+reproduced its baseline transport refusal.
+
+The owner authorized another R1-Team round on December 11. Both reviewers
+requested changes on packet `32f3ca70dbc8`. Astra reported four material
+findings about rejected review dispositions, incomplete chunked witnesses,
+record-dependent validation in typed replay, and the exact identity of
+accepted chunked evidence. Neon independently identified the two
+record-dependent checks, evidence registration and finding ID uniqueness,
+as material. Neon rated incomplete chunked validation advisory. Both
+reviews imported, and the record verified as blocked at revision 91.
+
+Opus’s repair for the four findings is in local `main`. Replay now
+checks that retained rejections agree with live validation, verifies the
+conversation and witnesses of incomplete chunked imports, applies the two
+record-dependent validation checks to typed reviews, and binds accepted
+chunked evidence to its exact encoded bytes. New incomplete chunked
+imports retain a reference to their registered evidence. In that build,
+a later typed review could still fail replay if it cited evidence left
+unlinked by an older incomplete import.
+The local CLI gate passed 182 Rust and 360 Python tests with zero skips.
+Nine historical records verified, including four chunked Antigravity
+records. The earlier prototype reproduced its baseline transport refusal.
+
+The owner authorized one more R1-Team round on Opus’s repair on December
+11. Both reviewers requested changes on packet `84b1ca1ddce3`. They agreed
+that FreeHand replay must bind evidence to its exact encoded bytes. Astra
+also found that live import can accept a citation to previously unlinked
+chunked evidence that typed replay cannot verify. Neon recorded an advisory
+about replaying commit-acceptance evidence references. Both reviews imported,
+and the record verified as blocked at revision 112.
+
+Opus’s repair for both material findings is in local `main`. FreeHand
+replay checks the exact encoding of its retained evidence before using its
+object ID. Live format 9 review imports and typed replay share the evidence
+registration rule, so a new citation that cannot be established fails
+validation before the review can be accepted or recorded as incomplete.
+Regression checks cover alternate encodings, shared object kinds, and
+historical registration. The local gate passed 183 Rust and 360 Python
+tests with zero skips. Nine historical records verified, including four
+chunked Antigravity records.
+
+In the next owner-authorized R1-Team round on December 11, Neon passed
+and Astra requested changes on packet `77f8ca23d0db`. Both identified a
+legacy replay mismatch. Before format 9, live import can accept a citation
+from the cached registry, while replay can use a missing provenance link
+for that citation to validate a retained rejection. Astra rated it
+material. Neon also noted that the format 9 citation regression exercises
+the validator directly. Both reviews imported, and the record verified as
+blocked at revision 132. The transport rollout requires both reviewers to
+pass.
+
+Opus’s legacy replay repair is in local `main`. Before format 9, replay
+distinguishes a missing citation from a citation whose registration at the
+import revision cannot be established. `task check` reports the latter
+when it is the only reason a retained rejection cannot be confirmed.
+Format 9 still requires provable registration. Regression coverage checks
+the legacy incomplete Antigravity case and the diagnostic through the
+normal CLI workflow when an object is registered later. Formatting,
+locked build, Clippy and all 185 Rust and 360 Python tests passed with zero
+skips. The site build and two older-backend checks passed. Nine historical
+records verified.
+
+In the next owner-authorized R1-Team round on December 11, Neon passed
+and Astra requested changes on packet `bf0a4e0001aa`. Astra found that
+legacy replay does not carry forward the registration established by an
+earlier successful chunked review's citation. A later rejection can
+therefore be preserved as unconfirmed even though the earlier import
+established that the cited object was registered. Both reviews imported,
+and the record verified as blocked at revision 150.
+
+Opus’s correction is in local `main`. Accepted and incomplete legacy
+chunked imports now carry forward registration proven by their citations
+after replay verifies the import. A later rejection cannot rely on that
+citation as a reason for refusal. Format 9 still requires committed
+registration evidence. The regression covers both chunked dispositions,
+failed imports, and citations established only at a later revision.
+Formatting, locked build, Clippy, 186 Rust tests and 360 Python tests
+passed with zero skips. The site build and two older-backend checks
+passed, and nine historical records verified.
+
+In the next owner-authorized R1-Team round on December 11, Astra and Neon
+both requested changes on packet `9a73be788e5`. Astra found that legacy
+chunked replay must validate each citation's evidence category and
+description before learning registration from it. Both reviewers found
+that legacy replay also needs to carry forward registration established
+by successful FreeHand imports. Neon identified the same gap in plain
+imports that use the current review specification and noted historical
+shape compatibility. Both reviews imported, and the record verified as
+blocked at revision 171.
+
+Opus’s repair is in local `main`. Chunked replay checks the evidence
+category and description for every citation before relying on it. Legacy
+replay now carries forward registration proven by accepted or incomplete
+chunked, FreeHand and plain imports whose originals pass the supported
+review structure. Older plain originals can remain readable without
+establishing registration. Regression tests cover the three import paths,
+failed source imports, and mixed citations. Formatting, locked build,
+Clippy, 188 Rust tests and 360 Python tests passed with zero skips. The
+site build and two older-backend checks passed, and nine historical
+records verified.
+
+In the next owner-authorized R1-Team round on December 11, Neon passed
+and Astra requested changes on packet `707b56d635b`. Astra's first
+response failed schema validation. Its retry kept the same assignment
+and packet and imported successfully. Astra found that a legacy source
+that repeats an earlier finding ID can still establish citation proof.
+It also found that legacy chunked replay can skip the final-registry
+check for a citation when an unrelated field fails the current review
+structure. Both verdicts imported, and the record verified as blocked
+at revision 194.
+
+Opus’s repair is in local `main`. Live import and replay share the
+prior finding-ID rule. An accepted or incomplete legacy review that
+passes the current review structure and repeats an earlier finding ID
+is refused before it can establish citation proof. Legacy chunked replay
+also checks that every parsed citation appears in the final registry,
+independently of whether the original qualifies to establish membership.
+Regression coverage spans all three import paths and both dispositions.
+Formatting, locked build, Clippy, 190 Rust tests and 360 Python tests
+passed with zero skips. The site build, two older-backend checks and
+nine historical record checks passed.
+
+In the next owner-authorized R1-Team round on December 11, Astra and
+Neon passed packet `7c1271281b9f`. Neon retained two advisory findings
+about structurally invalid legacy originals. The record verified as
+completed at revision 245. The reviewed backend was activated for the
+local experimental FreeHand route. The isolated and active profile
+checks both selected FreeHand 0.1.5 for the alternate writer when the
+first candidate was unavailable in the check. This rollout verifies
+route selection and the local executable version.
+
+On December 11, a live GPT-6.2 Astra writer run through the activated
+FreeHand 0.1.5 route repaired a one-file synthetic fixture in OrbStack.
+The host's first running observation omitted the required interface
+effort and the launcher exited before capturing the terminal result.
+A reconciled retry reused the assignment, frozen inputs and deadline.
+The updated backend imported the exact terminal report and stdout event
+stream, verified their stored bytes, and completed the writer-only record
+at revision 12. The host independently passed all four fixture tests and
+verified that only the assigned file changed. The tool policy probe
+blocked access to the sign-in mount and sockets. Runtime effort
+remains unverified.
+
+In an isolated matched-input evaluation on 10 December 2026, GPT-6.2
+Astra completed two synthetic Python writer fixtures through Codex and
+FreeHand 0.1.5. Both transports were asked for High reasoning. Codex
+recorded interface acceptance of High. FreeHand reported the model. Its saved
+request records High, and its stream leaves the applied effort unknown. One
+common offline scoring procedure
+reapplied all four saved patches, matched their output hashes, and passed
+all 16 original checks. The FreeHand runs completed after isolated sign-in
+recovery. The report lists all seven attempts. The clients ran under
+different conditions, leaving speed and runtime effort parity unmeasured.
+Fable and Neon completed the report review after the report documented the
+original and redacted evidence hashes and the verified transformation.
+
 The local website checks require the install command wrappers on the homepage
 and Guide before deployment and check other public HTML for stray wrapper
 comments. Offline cases exercise the same comparison used by the Pages

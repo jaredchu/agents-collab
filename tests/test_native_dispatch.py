@@ -97,7 +97,9 @@ class NativeDispatchTests(unittest.TestCase):
         self.artifact = store({'entries':[{'path':'source.txt','kind':'file','object':source}]})
         self.packet = {'purpose':'review','artifact':self.artifact,'instructions':'Neutral review'}
         self.packet_id = store({'packet':self.packet})
-        self.state = {'state':'active','current_artifact':self.artifact,
+        # A current record CLI reports the committed status signal and the exact snapshot digest.
+        self.digest = 'd' * 64
+        self.state = {'state':'active','revision':7,'record_sha256':self.digest,'current_artifact':self.artifact,
                       'packets':[{'id':self.packet_id,'spec':self.packet}],
                       'assignments':[{'spec':{'id':'review-1','packet':self.packet_id,'role':'reviewer',
                                             'output_destination':str(self.root / 'result.json')},
@@ -106,7 +108,9 @@ class NativeDispatchTests(unittest.TestCase):
         self.engine = backend.Backend.__new__(backend.Backend);self.engine.record = self.root
         self.engine.host = self.root
         self.engine.claude_quota_snapshot = None
-        self.engine.call = mock.Mock(return_value={'integrity':'verified'})
+        self.checked = {'integrity':'verified','committed_status':'verified','revision':7,'state':'active',
+                        'record_sha256':self.digest}
+        self.engine.call = mock.Mock(return_value=dict(self.checked))
         self.args = argparse.Namespace(assignment='review-1')
 
     def test_message_has_registered_identities_immutable_context_and_utf8_digest(self):
@@ -186,10 +190,119 @@ class NativeDispatchTests(unittest.TestCase):
             backend.check_replacement_output(self.engine, self.args, self.state)
         self.assertEqual(before, inventory(self.root))
 
+    def test_dispatch_rejects_integrity_check_of_a_newer_record(self):
+        before = inventory(self.root)
+        newer = copy.deepcopy(self.state)
+        newer["revision"] += 1
+        newer["assignments"][0]["state"] = "completed"
+
+        def check(entity, action):
+            self.assertEqual((entity, action), ("task", "check"))
+            self.assertEqual(newer["assignments"][0]["state"], "completed")
+            return dict(self.checked, revision=newer["revision"])
+
+        self.engine.call.side_effect = check
+        with self.assertRaisesRegex(ValueError, "record changed during dispatch rendering"):
+            backend.native_dispatch(self.engine, self.args, self.state)
+        self.assertEqual(before, inventory(self.root))
+
+    def test_dispatch_binds_the_checked_status_to_the_rendered_snapshot(self):
+        before = inventory(self.root)
+        # The renderer read an active cached body; the current CLI's check reports
+        # the committed blocked status, or no status, at the same revision and digest.
+        for checked in (dict(self.checked, state='blocked'),
+                        {key: value for key, value in self.checked.items() if key != 'state'}):
+            with self.subTest(checked=checked):
+                self.engine.call.return_value = checked
+                with self.assertRaisesRegex(ValueError, 'record changed during dispatch rendering'):
+                    backend.native_dispatch(self.engine, self.args, self.state)
+        self.assertEqual(before, inventory(self.root))
+        self.engine.call.return_value = dict(self.checked)
+        backend.native_dispatch(self.engine, self.args, self.state)
+
+    def test_dispatch_requires_the_current_cli_committed_status_check(self):
+        error = 'Dispatch requires a record CLI whose task check verifies committed task status'
+        before = inventory(self.root)
+        # An intact older-format record renders through the current CLI.
+        legacy = dict(self.state, schema_version=1)
+        self.assertEqual(backend.native_dispatch(self.engine, self.args, legacy)['packet'], self.packet_id)
+        # An older binary's proof is refused even when both reads agree.
+        older = {'integrity': 'verified', 'revision': 7, 'state': 'active'}
+        for checked in (older, dict(older, record_sha256=self.digest),
+                        dict(older, committed_status='verified'),
+                        dict(older, committed_status=True, record_sha256=self.digest),
+                        dict(older, committed_status='verified', record_sha256=self.digest.upper())):
+            state = {key: value for key, value in legacy.items() if key != 'record_sha256'}
+            if 'record_sha256' in checked:
+                state['record_sha256'] = checked['record_sha256']
+            with self.subTest(checked=checked):
+                self.engine.call.return_value = checked
+                with self.assertRaisesRegex(ValueError, error):
+                    backend.native_dispatch(self.engine, self.args, state)
+                replacement = copy.deepcopy(state)
+                replacement['assignments'][0]['continuation'] = {'partial_work': 'required'}
+                with self.assertRaisesRegex(ValueError, error):
+                    backend.check_replacement_output(self.engine, self.args, replacement)
+        self.assertEqual(before, inventory(self.root))
+
+    def test_grok_retry_preparation_refuses_an_older_cli_before_attempt_state(self):
+        assignment = self.state['assignments'][0]
+        assignment['requested'].update(transport='grok-build-cli', model='grok-4.7', reasoning='medium')
+        assignment.update(state='interrupted',
+                          observations=[{'receipt': {'invocation': '00000000-0000-4000-8000-000000000001'}}])
+        state = {key: value for key, value in self.state.items() if key != 'record_sha256'}
+        self.engine.call.return_value = {'integrity': 'verified', 'revision': 7, 'state': 'active'}
+        args = argparse.Namespace(assignment='review-1', retry_reason='Synthetic reconciled retry',
+                                  absence_established=True)
+        before = inventory(self.root)
+        with self.assertRaisesRegex(ValueError,
+                                    'Dispatch requires a record CLI whose task check verifies committed task status'):
+            backend.grok_prepare(self.engine, args, state)
+        self.engine.call.assert_called_once_with('task', 'check')
+        self.assertFalse((self.root / 'grok-attempts').exists())
+        self.assertEqual(before, inventory(self.root))
+
+    def test_dispatch_rejects_different_record_bytes_at_same_revision(self):
+        before = inventory(self.root)
+        self.state["record_sha256"] = "a" * 64
+        # Only the digest differs: both snapshots report the same active status.
+        self.engine.call.return_value = dict(self.checked, record_sha256="b" * 64)
+        with self.assertRaisesRegex(ValueError, "record changed during dispatch rendering"):
+            backend.native_dispatch(self.engine, self.args, self.state)
+        self.assertEqual(before, inventory(self.root))
+
+    def test_freehand_writer_dispatch_requires_matching_format_9_digests(self):
+        transport = backend.validator.FREEHAND_TRANSPORT
+        assignment = self.state['assignments'][0]
+        assignment['spec']['role'] = 'writer'
+        assignment['spec']['editable_scope'] = ['source.txt', 'other.txt']
+        assignment['requested']['transport'] = transport
+        self.engine.binary = self.root / 'absent-cli'
+        # Snapshots without a digest never render a writer scope.
+        base = {key: value for key, value in self.state.items() if key != 'record_sha256'}
+        before = inventory(self.root)
+        error = 'FreeHand writer dispatch requires a format 9 record'
+        for snapshot in ({}, {'schema_version': 1}, {'schema_version': 9}):
+            state = dict(base, **snapshot)
+            with self.subTest(snapshot=snapshot):
+                with mock.patch.object(backend, 'require_freehand_writer'):
+                    with self.assertRaisesRegex(ValueError, error):
+                        backend.render_dispatch(self.engine, self.args, state, transport)
+        digest = 'c' * 64
+        self.engine.call.return_value = dict(self.checked, record_sha256=digest)
+        with self.assertRaisesRegex(ValueError, error):
+            backend.verify_dispatch_snapshot(self.engine, dict(base, schema_version=1, record_sha256=digest),
+                                             freehand_writer=True)
+        backend.verify_dispatch_snapshot(self.engine, dict(base, schema_version=9, record_sha256=digest),
+                                         freehand_writer=True)
+        # A matching ordinary pre-format-9 snapshot stays dispatchable on the current CLI.
+        backend.verify_dispatch_snapshot(self.engine, dict(base, schema_version=1, record_sha256=digest))
+        self.assertEqual(before, inventory(self.root))
+
     def test_corrupt_object_or_failed_integrity_never_yields_message(self):
         self.engine.call.return_value = {'integrity':'failed'}
         with self.assertRaises(ValueError):backend.native_dispatch(self.engine,self.args,self.state)
-        self.engine.call.return_value = {'integrity':'verified'}
+        self.engine.call.return_value = dict(self.checked)
         (self.root / 'objects' / self.packet_id).write_text('corrupt')
         with self.assertRaisesRegex(ValueError,'immutable object hash'):
             backend.native_dispatch(self.engine,self.args,self.state)

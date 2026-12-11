@@ -48,6 +48,58 @@ pub struct Manifest {
     pub quiescence: String,
     pub consistency_limit: String,
 }
+impl Manifest {
+    /// Every content-addressed object this manifest references: the status and
+    /// index listings, and each entry's working, index, HEAD and base blobs.
+    pub fn references(&self) -> BTreeSet<&str> {
+        let mut refs = BTreeSet::from([self.status.as_str(), self.index.as_str()]);
+        for entry in &self.entries {
+            for id in [
+                &entry.object,
+                &entry.index_object,
+                &entry.head_object,
+                &entry.base_object,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                refs.insert(id.as_str());
+            }
+        }
+        refs
+    }
+}
+
+/// Resolve a stored manifest and its complete reference set against the
+/// record's registered objects. Each reference must be registered, under any
+/// kind: identical bytes first registered by another operation keep that
+/// kind. The manifest and every reference then pass storage verification.
+pub fn verify_registered(
+    root: &Path,
+    id: &str,
+    registered: &BTreeMap<String, String>,
+) -> Result<Manifest> {
+    ensure!(
+        registered.contains_key(id),
+        "preserved snapshot manifest is not a registered object"
+    );
+    let manifest: Manifest = parse(&object(root, id)?)?;
+    ensure!(
+        manifest.schema_version == 1,
+        "preserved snapshot manifest has an unsupported schema"
+    );
+    let mut references = BTreeMap::new();
+    for reference in manifest.references() {
+        ensure!(
+            registered.contains_key(reference),
+            "preserved snapshot references an unregistered object"
+        );
+        references.insert(reference.to_owned(), String::new());
+    }
+    verify(root, &references)?;
+    Ok(manifest)
+}
+
 fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let out = Command::new("git")
         .arg("-C")

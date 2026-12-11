@@ -110,12 +110,13 @@ skill cannot switch the lead's model. State a required lead model in task or
 project instructions instead. At most one agent may use `host`. Model
 identifiers contain no whitespace and cannot start with `-`.
 Allowed transports are `host`, `codex-native`, `claude-cli`, `antigravity-cli`,
-`grok-build-cli` and `cursor-cli`.
+`grok-build-cli`, `cursor-cli` and experimental `freehand-cli`.
 The workflow targets a Codex lead. `codex-native` requires native delegation
 tools. The remaining delegates require their authenticated CLIs.
-`antigravity-cli`, `grok-build-cli` and `cursor-cli` are available for packet-only
-reviewers. An enabled backend needs a build that advertises the corresponding
-transport. Grok Build requires CLI records.
+`antigravity-cli`, `grok-build-cli`, `cursor-cli` and `freehand-cli` support
+packet-only review. FreeHand also supports experimental writer assignments.
+FreeHand and Grok Build require CLI records. The backend must advertise the
+corresponding transport and must advertise `freehand_writer` for FreeHand writing.
 Unsupported transports
 block the affected assignment; do not silently substitute an adapter.
 Codex-led is the first pilot target, not an already validated runtime. Loading
@@ -146,6 +147,11 @@ For `grok-build-cli`, choose an exact ID from the isolated `grok models`
 preflight. A supported concrete or resolved level is passed via
 `--reasoning-effort`. `interface-default` omits the option. The experimental
 review workflow requires existing OAuth sign-in.
+
+For `freehand-cli`, choose an exact model available through the authorized
+FreeHand connection. A concrete or resolved effort is passed with `--effort`.
+`interface-default` uses the client's default. The experimental procedure uses
+the existing ChatGPT sign-in in an isolated runtime.
 
 Check support and acceptance of any concrete level. With `supported-control`,
 record unavailable runtime effort as unknown. With `runtime-attestation`, stop
@@ -189,8 +195,8 @@ schema or a requirement to record solo work.
 ## Writer recipes
 
 Add `writer_recipes` inside `routing`. Its values are nonempty ordered lists of
-distinct configured `claude-cli` or `codex-native` agents. For example, this
-fragment uses two agent names already defined in `agents`.
+distinct configured `claude-cli`, `codex-native` or experimental `freehand-cli`
+agents. This fragment uses two agent names already defined in `agents`.
 
 ```json
 {
