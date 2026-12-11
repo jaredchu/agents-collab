@@ -13,12 +13,12 @@ experimental FreeHand [writing](docs/guide.md#add-an-experimental-freehand-write
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
-> **Scoped explicit-review beta.** [v0.2.0-preview.12](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.12)
+> **Scoped explicit-review beta.** [v0.2.0-preview.13](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13)
 > qualifies explicit review of an existing change in Codex CLI on macOS arm64,
 > with manual records and one configured Claude CLI reviewer. Implementation
 > with review, other transports and the optional Rust backend remain experimental.
 > Licensed under the [MIT License](LICENSE).
-> [Release notes and downloads](docs/releases/v0.2.0-preview.12.md) ·
+> [Release notes and downloads](docs/releases/v0.2.0-preview.13.md) ·
 > [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
 > [Changelog](CHANGELOG.md)
 
@@ -29,7 +29,7 @@ Browse the [Agents Collab skill on skills.sh](https://www.skills.sh/jaredchu/age
 Install for Codex with [Vercel’s Skills CLI](https://github.com/vercel-labs/skills):
 
 ```sh
-npx skills add jaredchu/agents-collab@v0.2.0-preview.12 --skill agents-collab --global --agent codex
+npx skills add jaredchu/agents-collab@v0.2.0-preview.13 --skill agents-collab --global --agent codex
 ```
 
 The command installs the tagged release in your user skills directory
