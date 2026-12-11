@@ -543,6 +543,16 @@ reviewer and a backend that advertises the transport.
    dispatch and original deadline in a fresh process. A previous session's
    terminal stream remains fixed in the record.
 
+FreeHand 0.1.5 with GPT-6.2 Astra sometimes duplicated characters while
+copying the artifact hash into verification entries and while copying the
+packet hash into the top-level `packet` field. The source backend can
+supply `reviewed-artifact` for the entries and the short packet reference
+from the JSON template. Dispatch still includes the exact packet and
+artifact hashes, the importer checks the exact top-level artifact, and
+the original terminal and stream bytes stay unchanged. After a client or
+model upgrade, check repeated literal-hash reviews on the affected fixtures
+before retiring these references. [Dispatch and import](backend.md#freehand-dispatch)
+
 FreeHand 0.1.5 with GPT-6.2 Astra omitted the Boolean `material` on all
 findings in its first real-patch review. The FreeHand renderer supplies an
 explicit finding example. To retire that instruction, repeat the same

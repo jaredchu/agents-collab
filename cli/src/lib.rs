@@ -1167,9 +1167,8 @@ pub(crate) enum Citable<'a> {
 }
 
 impl<'a> Citable<'a> {
-    /// The rule for one review: the registrations that replay derived for a
-    /// format 9 record with this import's `pending` objects, otherwise the
-    /// cached registry of an earlier record.
+    /// The rule for one review: proved registrations with this import's
+    /// `pending` objects when required, otherwise the cached registry.
     pub(crate) fn at(
         prior: Option<&'a BTreeSet<String>>,
         cached: &'a BTreeMap<String, String>,
@@ -2194,15 +2193,16 @@ fn mutate(
             // Transport evidence reported with every outcome of its import.
             let mut always = serde_json::Map::new();
             let mut owner: Option<String> = None;
+            let mut references = freehand_review::ReviewReferences::default();
             // A format 9 review may cite only what retained replay proves
             // registered by this revision, plus what this import registers
             // before its validation, exactly as typed replay derives them.
             // An import never moves a record into format 9: replay refused
             // any earlier record that would need the writer fence, and an
             // import changes no writer route, so this import replays in the
-            // branch that produced `provable`. Earlier formats keep the
-            // cached registry rule.
-            let provable = verified.registered();
+            // branch that produced `provable`. A FreeHand packet reference
+            // also opts in to the strict citation rule in earlier formats.
+            let mut provable = verified.registered(false);
             // Objects that a FreeHand import registers before validation.
             let mut transport: Vec<String> = Vec::new();
             let checked = if command == "review import-chunked" {
@@ -2240,6 +2240,7 @@ fn mutate(
                 Some(terminal)
             } else if command == "review import-freehand" {
                 let paths: freehand_review::Import = decode(input)?;
+                provable = verified.registered(paths.packet_reference);
                 let terminal = freehand_review::private_read(root, &paths.result)?;
                 let events = freehand_review::private_read(root, &paths.events)?;
                 // The reviewer is the owner of the registered output, whatever
@@ -2253,6 +2254,7 @@ fn mutate(
                     .map(ReviewTarget::cached)
                     .collect::<Vec<_>>();
                 let reviewer = freehand_review::output_owner(&targets, &paths.result)?;
+                references = paths.references(reviewer.packet);
                 // A FreeHand transport is never a chunked Antigravity one, so
                 // this command reads the FreeHand fact alone.
                 check_import_command(command, false, reviewer.freehand())?;
@@ -2327,7 +2329,7 @@ fn mutate(
             if command != "review import-chunked" {
                 pending.push(&id);
             }
-            let result = parse::<ReviewSpec>(raw).and_then(|r| {
+            let result = freehand_review::parse_review(raw, &references).and_then(|r| {
                 if let Some(owner) = &owner {
                     ensure!(
                         &r.assignment == owner,

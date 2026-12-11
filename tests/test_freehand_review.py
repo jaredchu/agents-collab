@@ -128,6 +128,26 @@ class FreeHandRenderingTests(unittest.TestCase):
             self.assertEqual(backend.output_contract("reviewer", "review-1", ids[1], ids[1], transport=transport),
                              backend.output_contract("reviewer", "review-1", ids[1], ids[1]))
 
+    def test_freehand_short_reference_preserves_the_top_level_identity(self):
+        artifact = "a" * 64
+        args = ("reviewer", "review-1", "p" * 64, artifact)
+        _, legacy, _ = backend.output_contract(*args, transport="freehand-cli")
+        _, template, text = backend.output_contract(
+            *args, transport="freehand-cli", artifact_reference=True)
+        self.assertEqual(legacy["verification"][0]["object"], artifact)
+        self.assertEqual(template["artifact"], artifact)
+        self.assertEqual(template["verification"][0]["object"], "reviewed-artifact")
+        self.assertIn('literal string "reviewed-artifact"', text)
+
+    def test_freehand_packet_reference_only_changes_the_packet_template_value(self):
+        packet, artifact = "0123456789abcdef" * 4, "a" * 64
+        args = ("reviewer", "review-1", packet, artifact)
+        _, legacy, _ = backend.output_contract(*args, transport="freehand-cli")
+        _, template, text = backend.output_contract(*args, transport="freehand-cli", packet_reference=True)
+        self.assertEqual(legacy["packet"], packet)
+        self.assertEqual(template, dict(legacy, packet="packet-0123456789abcdef"))
+        self.assertIn("short packet reference from the JSON template", text)
+
     def test_writer_contract_requires_exact_identity_lines_and_scope(self):
         packet, artifact = "p" * 64, "a" * 64
         text = backend.freehand_writer_contract("write-1", packet, artifact, ["src/a.py", "tests"])
@@ -340,6 +360,8 @@ class FreeHandEngineTests(FreeHandEngineCase):
         self.assertIn("freehand-cli", caps["transports"])
         self.assertIs(caps["freehand_import"], True)
         self.assertIs(caps["freehand_writer"], True)
+        self.assertIs(caps["freehand_artifact_reference"], True)
+        self.assertIs(caps["freehand_packet_reference"], True)
         self.refused("distinct saved non-host agent", "start", "--repository", str(self.repo), "--project",
                      "fixture", "--task", "writer-refused", "--writer", "reviewer", "--reviewer", "reviewer",
                      "--scope", "source.txt", "--criterion", "C1=Check", "--boundary", "No model invocation")
@@ -416,7 +438,12 @@ class FreeHandEngineTests(FreeHandEngineCase):
         self.assertEqual(evidence["events_sha256"], hashlib.sha256(original).hexdigest())
         review_object = imported["result"]["result"]["review"]
         self.assertEqual((objects / review_object).read_bytes(), result.encode())
-        kinds = self.show(record)["record"]["objects"]
+        self.assertEqual(json.loads(result)["packet"], "packet-" + dispatch["packet"][:16])
+        self.assertEqual(json.loads(result)["verification"][0]["object"], "reviewed-artifact")
+        saved = self.show(record)["record"]
+        self.assertEqual(saved["reviews"][0]["spec"]["packet"], dispatch["packet"])
+        self.assertEqual(saved["reviews"][0]["spec"]["verification"][0]["object"], packet["artifact"])
+        kinds = saved["objects"]
         self.assertEqual(kinds[evidence["events_object"]], "review/freehand-events")
         evidence_object = imported["result"]["result"]["freehand_evidence_object"]
         self.assertEqual(kinds[evidence_object], "review/freehand-evidence")
@@ -428,6 +455,46 @@ class FreeHandEngineTests(FreeHandEngineCase):
         workflow = json.loads(Path(imported["workflow"]).read_bytes())
         self.assertEqual(workflow["freehand_evidence"], evidence)
         self.refused("already has valid review", *self.import_argv(record, output, events))
+        self.assertEqual(self.ok("check", "--record", record)["integrity"], "verified")
+
+    def test_malformed_literal_is_rejected_even_with_a_short_reference(self):
+        record, host, output, packet = self.launched("bad-artifact-reference")
+        dispatch = self.ok("freehand-dispatch", "--record", record, "--assignment", "review-1")
+        self.complete(record)
+        terminal = json.loads(self.review(dispatch))
+        artifact = packet["artifact"]
+        malformed = artifact[:40] + artifact[26:40] + artifact[40:]
+        terminal["verification"].append({
+            "category": "verified_observation", "description": "Malformed literal citation.",
+            "object": malformed,
+        })
+        raw = json.dumps(terminal)
+        output.write_text(raw)
+        events = host / "freehand-events.ndjson"
+        events.write_bytes(stream(raw))
+        code, out, err = self.invoke(*self.import_argv(record, output, events))
+        self.assertEqual(code, 1, err)
+        rejected = json.loads(out)["result"]["result"]
+        self.assertEqual((rejected["validation"], rejected["reason"]),
+                         ("rejected", "evidence object not frozen"))
+        self.assertEqual((Path(record) / "objects" / rejected["original"]).read_bytes(), raw.encode())
+        self.assertEqual(self.ok("check", "--record", record)["integrity"], "verified")
+
+    def test_packet_reference_must_match_the_registered_output(self):
+        record, host, output, _ = self.launched("wrong-packet-reference")
+        dispatch = self.ok("freehand-dispatch", "--record", record, "--assignment", "review-1")
+        self.complete(record)
+        expected = dispatch["final_output"]["template"]["packet"]
+        wrong = expected[:-1] + ("0" if expected[-1] != "0" else "1")
+        raw = self.review(dispatch, packet=wrong)
+        output.write_text(raw)
+        events = host / "freehand-events.ndjson"
+        events.write_bytes(stream(raw))
+        code, out, err = self.invoke(*self.import_argv(record, output, events))
+        self.assertEqual(code, 1, err)
+        result = json.loads(out)["result"]["result"]
+        self.assertEqual(result["reason"], "review packet mismatch")
+        self.assertEqual((Path(record) / "objects" / result["original"]).read_bytes(), raw.encode())
         self.assertEqual(self.ok("check", "--record", record)["integrity"], "verified")
 
     def reconcile_retry(self, record, invocation):
