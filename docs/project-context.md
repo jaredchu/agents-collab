@@ -783,6 +783,17 @@ configured Claude CLI reviewer.
   [Configuration](cli.md#refresh-claude-quota-on-demand)
   The [snapshot-lock follow-up](tickets/subscription-status-watch.md#claude-snapshot-lock-follow-up)
   passed independent review and regression checks.
+  On December 12, 2026, [PR #10](https://github.com/jaredchu/agents-collab/pull/10)
+  fixed the hosted Claude watch shutdown test by draining the pseudo-terminal
+  after SIGTERM. A full output buffer had blocked screen restoration until the
+  harness killed watch. The regression now forces that backpressure and checks
+  screen restoration, a clean exit, and cancellation without a quota snapshot.
+  On `main` at `96e7acd`, all 193 Rust and 364 Python tests passed, including
+  the shutdown regression. Cloudflare Pages deployed successfully and verified
+  that the live files matched the checked build.
+  [Shutdown details](tickets/subscription-status-watch.md#claude-watch-shutdown-check) ·
+  [CLI checks](https://github.com/jaredchu/agents-collab/actions/runs/48846340444) ·
+  [Site deploy](https://github.com/jaredchu/agents-collab/actions/runs/48846340423)
 
 - [x] Ship the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md)
   in preview.4. The owner approved the same eligibility rules across
