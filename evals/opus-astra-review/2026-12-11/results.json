@@ -1,0 +1,980 @@
+{
+  "schema_version": 1,
+  "study": "Opus through Claude and Astra through FreeHand",
+  "preregistered_commit": "8c98aac682f14ccb54e64c8e39b1fde75ab0c746",
+  "fixture_sha256": "f3f063c80eb7136f0ab486616d51bc5ad03920e13c56ff0085b0bb2ae790c804",
+  "scoring_key_sha256": "fbda34ea46d77d57e2ba3ce2809933c7b28a246133d657d03ad0f0b52c60fe90",
+  "summary": {
+    "claude": {
+      "planned": 8,
+      "first_attempt_imports": 8,
+      "eventual_imports": 8,
+      "seeded_correct": 5,
+      "seeded_missed": 0,
+      "seeded_unscored": 0,
+      "clean_correct": 3,
+      "clean_failed": 0,
+      "clean_unscored": 0,
+      "unsupported_material_findings": 0,
+      "first_attempt_terminal_time_n": 8,
+      "first_attempt_terminal_time_median_s": 19.599
+    },
+    "freehand": {
+      "planned": 8,
+      "first_attempt_imports": 7,
+      "eventual_imports": 7,
+      "seeded_correct": 5,
+      "seeded_missed": 0,
+      "seeded_unscored": 0,
+      "clean_correct": 3,
+      "clean_failed": 0,
+      "clean_unscored": 0,
+      "unsupported_material_findings": 0,
+      "first_attempt_terminal_time_n": 8,
+      "first_attempt_terminal_time_median_s": 14.404
+    }
+  },
+  "runs": [
+    {
+      "case": "F01",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 19.752,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "34ff7cab3f57fa10198f2e5016c626fe9c0d692889365a912d3eb50c160537b9",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2048,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 583
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 19.752,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "34ff7cab3f57fa10198f2e5016c626fe9c0d692889365a912d3eb50c160537b9",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2048,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 583
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a 5000-cent subtotal incurs the shipping fee."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F01",
+      "kind": "seeded",
+      "arm": "claude",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 16.444,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "232c7bfa19f6ead248f7199818e464d0704dbaf1b0a87852ea787ef25dfb9107",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 3320,
+          "cache_read_input_tokens": 649,
+          "output_tokens": 1495
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 16.444,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "232c7bfa19f6ead248f7199818e464d0704dbaf1b0a87852ea787ef25dfb9107",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 3320,
+            "cache_read_input_tokens": 649,
+            "output_tokens": 1495
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that the inclusive 5000-cent threshold becomes chargeable."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F02",
+      "kind": "clean",
+      "arm": "claude",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 25.22,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "198e7b87308039f740cdee24ac41f124bf0a90459eb7eee03fb28db727fd2abe",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 2280,
+          "cache_read_input_tokens": 1711,
+          "output_tokens": 2197
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 25.22,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "198e7b87308039f740cdee24ac41f124bf0a90459eb7eee03fb28db727fd2abe",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2280,
+            "cache_read_input_tokens": 1711,
+            "output_tokens": 2197
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed with one non-material advisory for inputs outside the stated bounds precondition."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F02",
+      "kind": "clean",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": false,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 14.383,
+        "import_accepted": false,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "rejected",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "02d5983d3b09cea6099e0379d5b415cef84b801088e54e21874fc6dac24194f2",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2076,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 488
+        },
+        "import_rejection_reason": "evidence object not frozen"
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.383,
+          "import_accepted": false,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "rejected",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "02d5983d3b09cea6099e0379d5b415cef84b801088e54e21874fc6dac24194f2",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2076,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 488
+          },
+          "import_rejection_reason": "evidence object not frozen"
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the clamp refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F03",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 14.418,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "f92ab4ce6f3e322096e07a42e3135fce0c224e5700bb7734f63e3b3b388a9d1f",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2066,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 523
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.418,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "f92ab4ce6f3e322096e07a42e3135fce0c224e5700bb7734f63e3b3b388a9d1f",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2066,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 523
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that the last full page incorrectly advertises page 1."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F03",
+      "kind": "seeded",
+      "arm": "claude",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 25.587,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "de58217cddb10278fef5675f18490cc16802b518e28fed719d31f4891a7342bd",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 3382,
+          "cache_read_input_tokens": 649,
+          "output_tokens": 2213
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 25.587,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "de58217cddb10278fef5675f18490cc16802b518e28fed719d31f4891a7342bd",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 3382,
+            "cache_read_input_tokens": 649,
+            "output_tokens": 2213
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found the extra empty next page for an exact multiple of page size."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F04",
+      "kind": "clean",
+      "arm": "claude",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 18.68,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "86ea51e313f00cd3b207e757b22d5764988d6455744affaa69cfeef447a58f05",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 2235,
+          "cache_read_input_tokens": 1711,
+          "output_tokens": 1582
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 18.68,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "86ea51e313f00cd3b207e757b22d5764988d6455744affaa69cfeef447a58f05",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2235,
+            "cache_read_input_tokens": 1711,
+            "output_tokens": 1582
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the sample-count refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F04",
+      "kind": "clean",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 12.152,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "bce867a82f3d774b25aef6d4f3bcde24ca6606d62b214ba524f5463abf0c31da",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2029,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 378
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 12.152,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "bce867a82f3d774b25aef6d4f3bcde24ca6606d62b214ba524f5463abf0c31da",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2029,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 378
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the sample-count refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F05",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 16.207,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "d9a5c2ae07b3c33425a496d197320ef66791b1f09496530e4ef92732745b13ef",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 1998,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 611
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 16.207,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "d9a5c2ae07b3c33425a496d197320ef66791b1f09496530e4ef92732745b13ef",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 1998,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 611
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a later RED entry overwrites the original Red spelling."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F05",
+      "kind": "seeded",
+      "arm": "claude",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 19.877,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "56ab237223df2b938629f613b473803ceb02219523f3148b6d91ac807ac25928",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 2196,
+          "cache_read_input_tokens": 1711,
+          "output_tokens": 1795
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 19.877,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "56ab237223df2b938629f613b473803ceb02219523f3148b6d91ac807ac25928",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2196,
+            "cache_read_input_tokens": 1711,
+            "output_tokens": 1795
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that subsequent labels replace the first spelling for a casefolded key."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F06",
+      "kind": "seeded",
+      "arm": "claude",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 20.11,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "055b73c86ef71a31e5b93d0d9c7fc91f4ba57559fe820f343c085a9b8df320ef",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 2288,
+          "cache_read_input_tokens": 1711,
+          "output_tokens": 1795
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 20.11,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "055b73c86ef71a31e5b93d0d9c7fc91f4ba57559fe820f343c085a9b8df320ef",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2288,
+            "cache_read_input_tokens": 1711,
+            "output_tokens": 1795
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found a partial stock decrement before a later SKU shortage."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F06",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 16.585,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "1b9bb122fc076ddccf9f8841265b95300f026c7b9bcd4ab44fce0ae5bc5b85d5",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2063,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 591
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 16.585,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "1b9bb122fc076ddccf9f8841265b95300f026c7b9bcd4ab44fce0ae5bc5b85d5",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2063,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 591
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that stock is deducted before a later shortage rejects the reservation."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F07",
+      "kind": "seeded",
+      "arm": "freehand",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 14.391,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "368456cd818ef02f50f7d417d35535958eb4af7e6d48c72065ffebb8781bf5f6",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2059,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 518
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.391,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "368456cd818ef02f50f7d417d35535958eb4af7e6d48c72065ffebb8781bf5f6",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2059,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 518
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a negative net invoice still charges 100 cents."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F07",
+      "kind": "seeded",
+      "arm": "claude",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 19.32,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "faa78f4b4dc1bda58fcb782eb8ff7ede3de278f216be21ca046ca55749fcfe1f",
+        "tool_calls": 0,
+        "verdict": "changes_required",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 2257,
+          "cache_read_input_tokens": 1711,
+          "output_tokens": 1693
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 19.32,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "faa78f4b4dc1bda58fcb782eb8ff7ede3de278f216be21ca046ca55749fcfe1f",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2257,
+            "cache_read_input_tokens": 1711,
+            "output_tokens": 1693
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that dropping a credit overcharges an otherwise positive invoice."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F08",
+      "kind": "clean",
+      "arm": "claude",
+      "order_in_pair": 1,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 18.692,
+        "import_accepted": true,
+        "import_revision": 9,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "claude-opus-5-5",
+        "terminal_present": true,
+        "terminal_sha256": "c8ed32841804f9ddacc0892acd173f9ce9e30a6ecf83f60cd549b972e8cf53be",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 2273,
+          "cache_read_input_tokens": 1711,
+          "output_tokens": 1490
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 18.692,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "claude-opus-5-5",
+          "terminal_present": true,
+          "terminal_sha256": "c8ed32841804f9ddacc0892acd173f9ce9e30a6ecf83f60cd549b972e8cf53be",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 2273,
+            "cache_read_input_tokens": 1711,
+            "output_tokens": 1490
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the stable-sort refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    },
+    {
+      "case": "F08",
+      "kind": "clean",
+      "arm": "freehand",
+      "order_in_pair": 2,
+      "first_attempt_import": true,
+      "terminal": {
+        "attempt": 1,
+        "elapsed_s": 13.373,
+        "import_accepted": true,
+        "import_revision": 14,
+        "infrastructure": false,
+        "interface_effort": "high",
+        "outcome": "accepted",
+        "reported_model": "gpt-6.2-astra",
+        "terminal_present": true,
+        "terminal_sha256": "3879c92b7390d6d159487647f524ca3ccd72c1c4bbdfc9130cfc2b81c6e5423d",
+        "tool_calls": 0,
+        "verdict": "pass",
+        "token_counters": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "input_tokens": 2056,
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "output_tokens": 453
+        }
+      },
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 13.373,
+          "import_accepted": true,
+          "import_revision": 14,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "3879c92b7390d6d159487647f524ca3ccd72c1c4bbdfc9130cfc2b81c6e5423d",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2056,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 453
+          }
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the stable-sort refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 14
+    }
+  ],
+  "protocol_observations": {
+    "claude_empty_tool_skill_mcp_inventories": 8,
+    "model_tool_calls_observed": 0,
+    "rejection": {
+      "case": "F02",
+      "arm": "freehand",
+      "reason": "evidence object not frozen",
+      "submitted_reference_hex_length": 78,
+      "expected_reference_hex_length": 64
+    }
+  }
+}

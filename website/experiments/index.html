@@ -54,6 +54,23 @@
       <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-11">11 December 2026</time></p>
       <p class="lede">Matched Opus trials compared requested reasoning effort on small synthetic reviews and repairs. A separate Antigravity test checked whether the CLI could verify the evidence behind a large review. Earlier CLI, quality and routing studies follow.</p>
 
+      <h2 id="opus-astra-review"><span class="num">11 December 2026 · Paired workflow experiment</span>Opus through Claude and Astra through FreeHand</h2>
+      <p>Claude Opus 5.5 and GPT-6.2 Astra reviewed the same eight synthetic Python patches as the Astra transport study. Each workflow requested High effort and ran in a fresh packet-only session.</p>
+      <div class="table-wrap" role="region" aria-labelledby="opus-astra-caption" tabindex="0">
+        <table>
+          <caption id="opus-astra-caption">Paired review workflow outcomes</caption>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Opus through Claude</th><th scope="col">Astra through FreeHand</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Seeded regressions found</th><td>5/5</td><td>5/5</td></tr>
+            <tr><th scope="row">Clean controls passed</th><td>3/3</td><td>3/3</td></tr>
+            <tr><th scope="row">First-attempt imports</th><td>8/8</td><td>7/8</td></tr>
+            <tr><th scope="row">Median first-attempt wall time</th><td>19.6 s</td><td>14.4 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The first-attempt import failures were F02 (FreeHand). Both the model and client change between these two arms. The published timings apply to this sample.</p>
+      <p><a href="https://github.com/jaredchu/agents-collab/blob/8c98aac682f14ccb54e64c8e39b1fde75ab0c746/evals/opus-astra-review/2026-12-11/protocol.md">Frozen protocol</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/astra-review-transport/2026-12-11/fixtures.json">Shared synthetic fixtures</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/opus-astra-review/2026-12-11/results.md">All results and import outcomes</a></p>
+
       <h2 id="astra-review-transport"><span class="num">11 December 2026 · Paired review experiment</span>Astra through Codex and FreeHand</h2>
       <p>GPT-6.2 Astra reviewed the same eight synthetic Python fixtures through each client with High reasoning requested. Each client used a fresh session for every fixture. Both caught all five seeded regressions and passed the three clean controls.</p>
       <div class="table-wrap" role="region" aria-labelledby="astra-transport-caption" tabindex="0">

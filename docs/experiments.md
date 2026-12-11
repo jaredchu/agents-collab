@@ -352,3 +352,16 @@ startup and timing limits.
 [Protocol](../evals/astra-review-transport/2026-12-11/protocol.md) ·
 [Sanitized fixtures](../evals/astra-review-transport/2026-12-11/fixtures.json) ·
 [Full results](../evals/astra-review-transport/2026-12-11/results.md)
+
+## 10. Paired Opus and Astra review workflows
+
+On 11 December 2026, Claude Opus 5.5 through Claude Code and GPT-6.2
+Astra through FreeHand reviewed the same eight synthetic patches used
+in the earlier study, with High effort requested in both arms. The
+seeded defect scores were 5/5 for Opus through Claude and 5/5 for Astra through FreeHand.
+First-attempt imports were 8/8 for Opus through Claude and 7/8 for Astra through FreeHand.
+The first-attempt import failures were F02 (FreeHand). Both the model and client change between these two arms.
+
+[Protocol](../evals/opus-astra-review/2026-12-11/protocol.md) ·
+[Shared fixtures](../evals/astra-review-transport/2026-12-11/fixtures.json) ·
+[Full results](../evals/opus-astra-review/2026-12-11/results.md)
