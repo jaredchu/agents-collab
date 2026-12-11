@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.0-preview.12
+
+- Package experimental FreeHand writer and reviewer support in the skill
+  and optional CLI v0.1.9 for macOS arm64. The host dispatches FreeHand CLI
+  0.1.5 and the backend verifies and retains the exact terminal result and
+  event stream. Reachable FreeHand writers require record format 9.
+- Verify legacy review replay against retained evidence and finding IDs,
+  including evidence registered by earlier successful imports.
+- Restrict user discovery in Claude and Antigravity reviewer launches.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.12.md)
+
 ## v0.2.0-preview.11
 
 - Add the optional CLI v0.1.8 command `review agy-single-turn` for

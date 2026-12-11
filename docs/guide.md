@@ -12,7 +12,7 @@ Installation needs Node.js 22.20+ (including `npx`) and Git. The profile setup
 wizard and validator also require Python 3.9+. Install with:
 
 ```sh
-npx skills add jaredchu/agents-collab@v0.2.0-preview.11 --skill agents-collab --global --agent codex
+npx skills add jaredchu/agents-collab@v0.2.0-preview.12 --skill agents-collab --global --agent codex
 ```
 
 This uses [Vercel’s Skills CLI](https://github.com/vercel-labs/skills) to install
@@ -29,7 +29,7 @@ unvalidated, even when a skill installer can place files in their directories.
 
 The manual workflow needs no executable backend. To enable local snapshots,
 sealed packets and structural lifecycle records, use the separately packaged
-[v0.1.8 Rust backend and installer](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.11/docs/cli.md#optional-backend-installation). Its setting
+[v0.1.9 Rust backend and installer](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.12/docs/cli.md#optional-backend-installation). Its setting
 is `~/.config/agents-collab/backend.json`; installation and enablement preserve
 the collaboration profile. This does not add automatic model dispatch or make
 unprompted skill selection reliable.
@@ -55,9 +55,9 @@ Choose **one** package source, then run the shared copy block in the same shell.
 
 ### From the release ZIP
 
-Save the [v0.2.0-preview.11 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.11/agents-collab-skill.zip)
+Save the [v0.2.0-preview.12 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.12/agents-collab-skill.zip)
 and compare its SHA-256 hash with the ZIP entry in the release's
-[SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.11/SHA256SUMS).
+[SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.12/SHA256SUMS).
 From the folder where you saved it, extract into a fresh temporary directory:
 
 ```sh
@@ -72,7 +72,7 @@ and the MIT `LICENSE`.
 
 ### From a repository checkout
 
-From the root of a checkout at the `v0.2.0-preview.11` tag, select the package
+From the root of a checkout at the `v0.2.0-preview.12` tag, select the package
 directory instead:
 
 ```sh
@@ -337,9 +337,11 @@ covers the sandbox check, prompt file and terminal-stream import.
 
 ### Add an experimental FreeHand reviewer
 
-Use the source backend that advertises `freehand-cli` in
-`backend capabilities --json`. Add an agent entry to a private profile and
-choose a model available through the already authorized FreeHand connection.
+Use the preview.12 skill and [CLI v0.1.9](cli.md#optional-backend-installation).
+Confirm that `backend capabilities --json` lists `freehand-cli` as a
+reviewer transport. The skill expects a separately installed FreeHand CLI
+0.1.5. Add an agent entry to a private profile and choose a model available
+through the authorized FreeHand connection.
 
 ```json
 {
@@ -356,8 +358,8 @@ covers dispatch, evidence capture and import.
 
 ### Add an experimental FreeHand writer
 
-Use a source backend with `freehand_writer: true` in
-`backend capabilities --json`. Define an agent using the
+Use the preview.12 skill and CLI v0.1.9. Confirm `freehand_writer: true`
+in `backend capabilities --json`. Define an agent using the
 [`freehand-cli` profile entry above](#add-an-experimental-freehand-reviewer).
 Select the agent explicitly with `start --writer AGENT` or put it in an
 opt-in `routing.writer_recipes` list and select that recipe at task start.
