@@ -53,7 +53,9 @@ def fixture_git_env():
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
+    # Keep background Git maintenance from changing fixture inventories.
+    return subprocess.run(["git", "-C", str(repo), "-c", "maintenance.auto=false",
+                           "-c", "gc.auto=0", *args], check=True, capture_output=True,
                           env=fixture_git_env())
 
 
