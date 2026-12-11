@@ -53,6 +53,53 @@ const WRITER_EVIDENCE_SCOPE: &str = "Offline check of host-supplied FreeHand 0.1
 pub struct Import {
     pub result: PathBuf,
     pub events: PathBuf,
+    #[serde(default)]
+    pub artifact_reference: bool,
+    #[serde(default)]
+    pub packet_reference: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct ReviewReferences {
+    artifact: bool,
+    packet: Option<String>,
+}
+
+impl Import {
+    pub(crate) fn references(&self, packet: &str) -> ReviewReferences {
+        ReviewReferences {
+            artifact: self.artifact_reference,
+            packet: self.packet_reference.then(|| packet.to_owned()),
+        }
+    }
+}
+
+impl ReviewReferences {
+    fn enabled(&self) -> bool {
+        self.artifact || self.packet.is_some()
+    }
+}
+
+/// Resolve explicitly enabled references. The packet token must match the
+/// prefix of the packet owned by the registered output. The other identity
+/// checks still run, and the raw terminal and stream are retained separately.
+pub(crate) fn parse_review(raw: &[u8], references: &ReviewReferences) -> Result<ReviewSpec> {
+    let mut review: ReviewSpec = parse(raw)?;
+    if let Some(packet) = references.packet.as_ref().filter(|packet| {
+        packet
+            .get(..16)
+            .is_some_and(|prefix| review.packet.strip_prefix("packet-") == Some(prefix))
+    }) {
+        review.packet.clone_from(packet);
+    }
+    if references.artifact {
+        for entry in &mut review.verification {
+            if entry.object == "reviewed-artifact" {
+                entry.object.clone_from(&review.artifact);
+            }
+        }
+    }
+    Ok(review)
 }
 
 pub fn selected(assignment: &Assignment) -> bool {
@@ -617,8 +664,8 @@ struct CommittedRecord {
     /// manifest and its references, a sealed packet, a preserved snapshot,
     /// review originals and transport evidence. The final registry is never
     /// read here, since it also holds every later registration and any
-    /// object that no committed result links. In a format 9 record live
-    /// review validation reads this set, through `Verified::registered`.
+    /// object that no committed result links. Live review validation with
+    /// strict citations reads this set through `Verified::registered`.
     registered: BTreeSet<String>,
     /// Objects that, in a record before format 9, the verification entries of
     /// a successful (accepted or incomplete) plain, FreeHand or chunked
@@ -1273,10 +1320,9 @@ impl CommittedRecord {
     /// keep the rejection, so older shapes that the current specification
     /// cannot read stay readable.
     ///
-    /// The registration rule depends on the record format. `history` is
-    /// `None` for a format 9 record, whose live validation reads exactly the
-    /// registrations replay derives, so the same `recorded` rule decides it.
-    /// For an earlier record it is the final registry: live import read the
+    /// `history` is `None` when live validation reads exactly the registrations
+    /// replay derives, so the shared `recorded` rule decides it. For a legacy
+    /// request with the cached registry rule it is the final registry: live import read the
     /// cached registry at its revision, which replay cannot reconstruct. A
     /// citation of a proven absent object confirms the rejection, as does
     /// any rule that reads no registration. A review that passes every other
@@ -1296,10 +1342,11 @@ impl CommittedRecord {
         targets: &[ReviewTarget<'_>],
         pending: &[&str],
         history: Option<&BTreeMap<String, String>>,
+        references: &ReviewReferences,
     ) -> Result<Rejection> {
         // Every live rule except registration, which depends on the format.
         let independent = || -> Result<ReviewSpec> {
-            let spec: ReviewSpec = parse(raw)?;
+            let spec = parse_review(raw, references)?;
             if let Some(owner) = owner {
                 ensure!(
                     spec.assignment == owner,
@@ -1432,13 +1479,31 @@ impl CommittedRecord {
             import.command != "review import" || raw.as_slice() == import.request,
             "retained plain review original differs from its committed request"
         );
+        // Read opt-ins and the packet from the committed output owner, even
+        // when the terminal claims a different assignment or packet.
+        let freehand: Option<Import> = if import.command == "review import-freehand" {
+            Some(parse(import.request)?)
+        } else {
+            None
+        };
+        let freehand_owner = freehand
+            .as_ref()
+            .map(|paths| output_owner(targets, &paths.result))
+            .transpose()?;
+        let references = freehand
+            .as_ref()
+            .zip(freehand_owner)
+            .map_or_else(ReviewReferences::default, |(paths, owner)| {
+                paths.references(owner.packet)
+            });
+        let strict_citations = typed || references.packet.is_some();
         let mut review = None;
         if outcome != ImportOutcome::Rejected {
-            // Format 9 originals parse as the current specification. Earlier
-            // originals keep their recorded shape; replay reads the fields
-            // that the live eligibility, session and verdict rules read.
-            let (original, spec): (Value, _) = if typed {
-                let spec: ReviewSpec = parse(&raw)?;
+            // Format 9 originals and requests using the new reference parse
+            // as the current specification. Earlier requests keep their
+            // recorded shape for the eligibility, session and verdict rules.
+            let (original, spec): (Value, _) = if typed || references.enabled() {
+                let spec = parse_review(&raw, &references)?;
                 (serde_json::to_value(&spec)?, Some(spec))
             } else {
                 (parse(&raw)?, None)
@@ -1462,18 +1527,10 @@ impl CommittedRecord {
         // specification cannot read, or one that fails that structure, keeps
         // its disposition but proves nothing.
         let legacy: Option<ReviewSpec> = match &review {
-            Some(_) if !typed => parse(&raw).ok(),
+            Some(_) if !strict_citations => parse_review(&raw, &references).ok(),
             _ => None,
         };
         let legacy = legacy.filter(|spec| check_review_structure(spec).is_ok());
-        // The reviewer whose transport decides the command. For a FreeHand
-        // import that is the owner of the registered output named by the
-        // committed request, never the assignment a terminal output claims.
-        let freehand: Option<Import> = if import.command == "review import-freehand" {
-            Some(parse(import.request)?)
-        } else {
-            None
-        };
         // A chunked request names exactly its result, sent stream and
         // received stream, as live import decodes it before reading anything.
         let chunks: Option<agy_review::Import> = if import.command == "review import-chunked" {
@@ -1482,7 +1539,7 @@ impl CommittedRecord {
             None
         };
         let reviewer = match (&freehand, import.command) {
-            (Some(paths), _) => Some(output_owner(targets, &paths.result)?),
+            (Some(_), _) => freehand_owner,
             (None, "review import-chunked") => review
                 .as_ref()
                 .and_then(|review| target(targets, &review.assignment)),
@@ -1619,9 +1676,9 @@ impl CommittedRecord {
         let mut unresolved = false;
         if outcome == ImportOutcome::Rejected {
             let owner = freehand.as_ref().and(reviewer).map(|owner| owner.id);
-            let history = (!typed).then_some(retained.objects);
-            unresolved =
-                self.rejection(&raw, owner, targets, &pending, history)? == Rejection::Unresolved;
+            let history = (!strict_citations).then_some(retained.objects);
+            unresolved = self.rejection(&raw, owner, targets, &pending, history, &references)?
+                == Rejection::Unresolved;
         }
         let mut blocked = None;
         if let Some(review) = review {
@@ -1634,22 +1691,22 @@ impl CommittedRecord {
                  registered output destination"
             );
             // Live validation applies the review structure before it accepts
-            // or blocks a review, so neither disposition of a current-format
-            // original retains one that fails it. Earlier originals keep
-            // their recorded shapes. Checked before anything changes.
+            // or blocks a review. Current-format originals and requests
+            // using the new reference must satisfy it on replay as well.
             if let Some(spec) = &review.spec {
                 check_review_structure(spec).map_err(|e| {
                     anyhow::anyhow!("retained review differs from the live review structure: {e}")
                 })?;
-                // The rules that read the record at this revision: every
-                // verification object was registered and no finding repeats
-                // an earlier accepted review's. Records before format 9 keep
-                // their recorded shapes and are not held to these rules.
-                self.recorded(spec, &pending).map_err(|e| {
-                    anyhow::anyhow!(
-                        "retained review differs from the live record at its revision: {e}"
-                    )
-                })?;
+                // Format 9 and packet-reference requests require
+                // registration proved by this revision. Historical imports
+                // use the final registry and carry the proof forward.
+                if strict_citations {
+                    self.recorded(spec, &pending).map_err(|e| {
+                        anyhow::anyhow!(
+                            "retained review differs from the live record at its revision: {e}"
+                        )
+                    })?;
+                }
             }
             let reviewed = target(targets, &review.assignment);
             if outcome == ImportOutcome::Accepted {
@@ -2877,10 +2934,10 @@ pub struct Verified {
     /// (Assignment ID, invocation) -> digest of the terminal stream that the
     /// committed FreeHand review imports verified.
     streams: BTreeMap<(String, String), String>,
-    /// Objects that committed provenance registered by the current revision,
-    /// as typed replay derived them, for a format 9 record. `None` for an
-    /// earlier format, whose reviews keep the cached registry rule.
-    registered: Option<BTreeSet<String>>,
+    /// Objects that committed provenance registered by the current revision.
+    registered: BTreeSet<String>,
+    /// Format 9 applies the proved registration rule to every import.
+    strict_review_citations: bool,
     /// Originals of retained rejections that replay preserved without
     /// confirming (`CommittedRecord::unresolved_rejections`), in import
     /// order. Always empty for a format 9 record.
@@ -2888,12 +2945,10 @@ pub struct Verified {
 }
 
 impl Verified {
-    /// What a new live review in a format 9 record may cite from earlier
-    /// revisions: exactly the registrations that typed replay derived from
-    /// committed provenance, never the final registry, which may also hold
-    /// an object that no committed result links. `None` before format 9.
-    pub fn registered(&self) -> Option<&BTreeSet<String>> {
-        self.registered.as_ref()
+    /// What a live review with strict citations may cite from earlier
+    /// revisions: objects that replay can tie to committed operations.
+    pub fn registered(&self, packet_reference: bool) -> Option<&BTreeSet<String>> {
+        (self.strict_review_citations || packet_reference).then_some(&self.registered)
     }
 
     /// Digest of the terminal stream that a committed FreeHand review import
@@ -3055,7 +3110,8 @@ pub fn replay_retained_writers(
             &advances.outcomes,
         )?;
         verify_committed_history(snapshot, state, &BTreeMap::new(), &advances.outcomes)?;
-        // Reviews in these formats keep the cached registry rule. Replay
+        // Reviews without packet-reference opt-in keep the cached registry
+        // rule. Replay
         // holds accepted and incomplete originals to no registration rule,
         // except that the citations of a successful original that parses as
         // the current review specification and passes the live structure
@@ -3069,7 +3125,8 @@ pub fn replay_retained_writers(
             advances,
             deadlines: record.deadlines(),
             streams: record.streams,
-            registered: None,
+            registered: record.registered,
+            strict_review_citations: false,
             unresolved_rejections: record.unresolved_rejections,
         });
     }
@@ -3507,7 +3564,8 @@ pub fn replay_retained_writers(
         advances,
         deadlines: record.deadlines(),
         streams: record.streams,
-        registered: Some(record.registered),
+        registered: record.registered,
+        strict_review_citations: true,
         // Format 9 replay applies the strict rule and never adds to it.
         unresolved_rejections: record.unresolved_rejections,
     })
@@ -4070,6 +4128,8 @@ mod tests {
             let paths = Import {
                 result: owner.output.clone().into(),
                 events: EVENTS.into(),
+                artifact_reference: false,
+                packet_reference: false,
             };
             let mut evidence = verify(&paths, &owner.target(), terminal, &events).unwrap();
             evidence["events_object"] = json!(store.put(&events, "review/freehand-events"));
@@ -4334,6 +4394,203 @@ mod tests {
                 refused(outcome.map(drop), never);
                 assert!(record.reviews.is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn freehand_artifact_reference_replays_only_when_the_request_enables_it() {
+        let mut review = current_review("review-1", "pass");
+        review["verification"][0]["object"] = json!("reviewed-artifact");
+        let raw = encoded(&review).unwrap();
+        let owner = freehand_reviewer(ID);
+        let targets = [owner.target()];
+        let mut store = Store::new();
+        let legacy_rejection = Committed::freehand(&mut store, &owner, &raw, "rejected");
+        let with_reference = |mut import: Committed| {
+            let mut request: Value = parse(&import.request).unwrap();
+            request["artifact_reference"] = json!(true);
+            import.request = encoded(&request).unwrap();
+            import
+        };
+        let accepted = with_reference(Committed::freehand(
+            &mut store,
+            &owner,
+            &raw,
+            "valid_structure_only",
+        ));
+        for typed in [false, true] {
+            let mut record = committed_stage();
+            store
+                .replay(&mut record, FREEHAND, &legacy_rejection, typed, &targets)
+                .unwrap();
+            assert!(record.reviews.is_empty());
+
+            let mut record = committed_stage();
+            store
+                .replay(&mut record, FREEHAND, &accepted, typed, &targets)
+                .unwrap();
+            assert_eq!(record.reviews.len(), 1);
+            assert_eq!(record.reviews[0].1["verification"][0]["object"], "a1");
+            assert!(record.registered.contains("a1"));
+            assert!(!record.legacy_cited.contains("reviewed-artifact"));
+
+            let mut record = committed_stage();
+            let incorrectly_rejected = with_reference(legacy_rejection.clone());
+            refused(
+                store
+                    .replay(
+                        &mut record,
+                        FREEHAND,
+                        &incorrectly_rejected,
+                        typed,
+                        &targets,
+                    )
+                    .map(drop),
+                "live import would have accepted it",
+            );
+        }
+    }
+
+    #[test]
+    fn freehand_packet_reference_requires_its_committed_opt_in_and_owner_packet() {
+        let packet = "0123456789abcdef".repeat(4);
+        let reference = "packet-0123456789abcdef";
+        let wrong_reference = "packet-0123456789abcdee";
+        let mut owner = freehand_reviewer(ID);
+        owner.packet.clone_from(&packet);
+        let targets = [owner.target()];
+        let stage = || {
+            let mut record = committed_stage();
+            record.packets[0].0.clone_from(&packet);
+            record.register(&packet);
+            record
+        };
+        let mut store = Store::new();
+        let with_packet_reference = |mut import: Committed| {
+            let mut request: Value = parse(&import.request).unwrap();
+            request["packet_reference"] = json!(true);
+            import.request = encoded(&request).unwrap();
+            import
+        };
+        for (value, opt_in, matches) in [
+            (packet.as_str(), false, true),
+            (reference, false, false),
+            (reference, true, true),
+            (wrong_reference, true, false),
+        ] {
+            let mut review = current_review("review-1", "pass");
+            review["packet"] = json!(value);
+            let raw = encoded(&review).unwrap();
+            let outcome = if matches {
+                "valid_structure_only"
+            } else {
+                "rejected"
+            };
+            let mut import = Committed::freehand(&mut store, &owner, &raw, outcome);
+            if opt_in {
+                import = with_packet_reference(import);
+            }
+            for typed in [false, true] {
+                let mut record = stage();
+                store
+                    .replay(&mut record, FREEHAND, &import, typed, &targets)
+                    .unwrap();
+                if matches {
+                    assert_eq!(record.reviews[0].1["packet"], packet);
+                } else {
+                    assert!(record.reviews.is_empty());
+                    let mut forged = import.clone();
+                    forged.result["review"] = forged.result["original"].take();
+                    forged.result["validation"] = json!("valid_structure_only");
+                    refused(
+                        store
+                            .replay(&mut stage(), FREEHAND, &forged, typed, &targets)
+                            .map(drop),
+                        "review packet mismatch",
+                    );
+                }
+            }
+        }
+
+        let later = store.put(
+            b"Evidence registered only at a later revision",
+            "operation/input-original",
+        );
+        let mut review = current_review("review-1", "pass");
+        review["packet"] = json!(reference);
+        review["verification"][0]["object"] = json!(later);
+        let raw = encoded(&review).unwrap();
+        let import = with_packet_reference(Committed::freehand(
+            &mut store,
+            &owner,
+            &raw,
+            "valid_structure_only",
+        ));
+        for typed in [false, true] {
+            refused(
+                store
+                    .replay(&mut stage(), FREEHAND, &import, typed, &targets)
+                    .map(drop),
+                "evidence object not frozen",
+            );
+            let mut prior = stage();
+            prior.register(&later);
+            store
+                .replay(&mut prior, FREEHAND, &import, typed, &targets)
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn freehand_reference_replay_requires_the_current_review_structure() {
+        let owner = freehand_reviewer(ID);
+        let targets = [owner.target()];
+        let mut store = Store::new();
+        for (entry, expected) in [
+            (
+                json!({"category":"verified_observation", "description":"test", "object":42}),
+                "expected a string",
+            ),
+            (
+                json!({"category":"invalid", "description":"test", "object":"reviewed-artifact"}),
+                "retained review differs from the live review structure",
+            ),
+        ] {
+            let mut review = current_review("review-1", "pass");
+            review["verification"][0] = entry;
+            let raw = encoded(&review).unwrap();
+            let mut import = Committed::freehand(&mut store, &owner, &raw, "valid_structure_only");
+            let mut request: Value = parse(&import.request).unwrap();
+            request["artifact_reference"] = json!(true);
+            import.request = encoded(&request).unwrap();
+            for typed in [false, true] {
+                refused(
+                    store
+                        .replay(&mut committed_stage(), FREEHAND, &import, typed, &targets)
+                        .map(drop),
+                    expected,
+                );
+            }
+        }
+
+        let mut review = current_review("review-1", "pass");
+        review["verification"][0]["object"] = json!("reviewed-artifact");
+        review["findings"] = json!([current_finding(false)]);
+        let raw = encoded(&review).unwrap();
+        let mut import = Committed::freehand(&mut store, &owner, &raw, "valid_structure_only");
+        let mut request: Value = parse(&import.request).unwrap();
+        request["artifact_reference"] = json!(true);
+        import.request = encoded(&request).unwrap();
+        for typed in [false, true] {
+            let mut record = committed_stage();
+            record.findings.insert("review-1-F1".to_owned());
+            refused(
+                store
+                    .replay(&mut record, FREEHAND, &import, typed, &targets)
+                    .map(drop),
+                "duplicate finding identity",
+            );
+            assert!(record.reviews.is_empty());
         }
     }
 
