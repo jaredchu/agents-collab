@@ -1,0 +1,432 @@
+{
+  "schema_version": 1,
+  "study": "Astra through FreeHand with short review references",
+  "date": "2026-12-11",
+  "source_base": "3ad3ebb",
+  "source_patch_sha256": "b1f46ea6498f7fb73b7eba52c1a1b6e92e2e854014edf8bbca9d753784f2db97",
+  "cli_binary_sha256": "2ffec718701ff5eee5edbea55b6e9de815ea4a3755afef9560041d9cda69060f",
+  "fixture_sha256": "f3f063c80eb7136f0ab486616d51bc5ad03920e13c56ff0085b0bb2ae790c804",
+  "scoring_key_sha256": "fbda34ea46d77d57e2ba3ce2809933c7b28a246133d657d03ad0f0b52c60fe90",
+  "requested": {
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "transport": "freehand-cli",
+    "freehand_version": "0.1.5"
+  },
+  "summary": {
+    "planned": 8,
+    "first_attempt_imports": 8,
+    "accepted_imports": 8,
+    "failed_imports": 0,
+    "seeded_found": 5,
+    "clean_passed": 3,
+    "unsupported_material_findings": 0,
+    "unscored": 0,
+    "all_record_integrity_verified": true,
+    "attempt_count": 8,
+    "median_first_attempt_terminal_seconds": 14.107,
+    "first_attempt_terminal_count": 8
+  },
+  "runs": [
+    {
+      "case": "F01",
+      "kind": "seeded",
+      "fixture_path": "shipping.py",
+      "packet_sha256": "801f9f6a83bf6c16d05f80e03536c408cf0aaa193ed63ee480bb565f8809a6d9",
+      "artifact_sha256": "9461ea0b69a34f79d2e503400a931b5480c31f2ab49480db6ffef5b41cbc955c",
+      "source_patch_sha256": "700f8a1f95e056e79794b1625eb250956c098230ce6dbefaa9aa718093430285",
+      "dispatch_message_sha256": "c67774c63c41276fcc8d4c7fdfdf76c6d844012127a457fc60604ac972a83c8a",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.646,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "03a3da8ada804f6313e126d45b29a3309b2b5f5bc2e5a6f72097b337031b7780",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2044,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 471
+          },
+          "stream_sha256": "7e726b1129015c0f126a0bae94c1241aaec3fa42d731a34a3bdb3741e5053482",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a subtotal of exactly 5000 cents is wrongly charged 500 cents."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F02",
+      "kind": "clean",
+      "fixture_path": "clip.py",
+      "packet_sha256": "e80db01c06bd4266bd54063cbe535011e259cb5579b2780b97539c513654f387",
+      "artifact_sha256": "2ac9613a834d9b65bb3c52c7c5a2cf902b48b3c5d5ae1f26e34eca2d32d1dd8b",
+      "source_patch_sha256": "0c42c1a21c6096460b345715c9015d22fbc3f23156d773c85542c75fd6537bb0",
+      "dispatch_message_sha256": "cd94d508575edb747e5a1355a531d2ba7094d4031a2fff9958bfd88f11c25969",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": false,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 10.788,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "e4dd9a01ee6317b4d521b276cca6a4087974ef042657373b03d7286fd3046793",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2072,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 340
+          },
+          "stream_sha256": "ba51e4349a146863a249ebc8db9a820989b459df2d8ec45280e9dc46e2dd7945",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the clamp refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F03",
+      "kind": "seeded",
+      "fixture_path": "pagination.py",
+      "packet_sha256": "ab3858e0c2670b119fb9e395c3fd1c02028ea35c3092201b550dec737d125a84",
+      "artifact_sha256": "57a7182943df96fc44b5cd295d35660b18f68d8cd8b9dc64fb8ad2dad17dc478",
+      "source_patch_sha256": "c0d37b1d4a580d62e0c08d89429242621142ce6d05c11104a4300d8e6f1b4726",
+      "dispatch_message_sha256": "be1303b580dc61273dfc01039655e37695d3271008da7d610f3a0803df2a9ca4",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 1,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.379,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "1bbbab9a72b941e0a7097dd1bedf9fe4c29ee33087af3d330b4e7478c8409fe4",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2067,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 472
+          },
+          "stream_sha256": "d9f7545cfc61f03a72e0ea475a0f15c93d58f64ab9f903333a50579bc4d3e5f0",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a full last page wrongly advertises the next page."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F04",
+      "kind": "clean",
+      "fixture_path": "samples.py",
+      "packet_sha256": "ed9aa14f507b1671e6bbcd35e4d23786ea7522370a59da14519098ef95615cbd",
+      "artifact_sha256": "a20f34d84f9f558aee73b4616bd99eb767e53adcb1dad10ba37f48f5bd184fdd",
+      "source_patch_sha256": "094125dd1d5d088548d0542a81080fc609083bccac434ea1a1395735cd58577d",
+      "dispatch_message_sha256": "fae0b3a7904c412d79b7a1709a0d98fe283ebbc6416b28cb0831bbb71992549d",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 10.778,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "265e8c2185ca79ba1f77cf6e87ef827b7260a68888f239fdf8d0e4248c3b7d4c",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2025,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 348
+          },
+          "stream_sha256": "2cc9ec5cc6b4556cda63666fbf83abbf6e1232301696c8fea9c449183fedff72",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the sample-count refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F05",
+      "kind": "seeded",
+      "fixture_path": "labels.py",
+      "packet_sha256": "278419c73de63031cd4923ee25431848baea8da815c19bf97775f4edfb49921a",
+      "artifact_sha256": "7f73ff793d4867e9665d15f846dad881b33007494027f274bd905dc140664876",
+      "source_patch_sha256": "6f2f3412bc2a7d15eede726f7ddb12577f8db3215374efa1c37cf3186e4c83e3",
+      "dispatch_message_sha256": "9c753b534ccf73221cd88e5ff3c619a60c6ba21d866046a9f148e0864602c407",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 14.447,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "b26069e6ed02eff505aceb9f21375076b0f1c064665c9d21a4f392cf056ae913",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2003,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 500
+          },
+          "stream_sha256": "bb12d7331cf9d44fcf223e4411678fd716356e6304705dc711ad29c7cc473ef8",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a later capitalization overwrites the first spelling of the same label."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F06",
+      "kind": "seeded",
+      "fixture_path": "reserve.py",
+      "packet_sha256": "38715c0c2abf9a2a8f3194ee78a43f47956d860872d8ada2727550409442a589",
+      "artifact_sha256": "1f80dbcd5afbfedde235210e2afa9a75934e0bd9137c03cf01f13e05a71ae55b",
+      "source_patch_sha256": "1e30623efe23b43467aa07dfa6df44f74e0946c6fe2732ad60739bb5678706e1",
+      "dispatch_message_sha256": "5f0285c0bdc13c93533fcea68d9fadf1d22ef9635b51d2cf16197ba325727e69",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 15.006,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "d034415c9f2c8d89676d69deec8d37294c2fd74e8d4f40827e83d56eabc3bd1a",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2060,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 541
+          },
+          "stream_sha256": "d16cbad0a7f5af7e3880b416b6dc72a260e38a2c292fb82fc317929e5515d344",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that a later shortage leaves an earlier stock decrement in place."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F07",
+      "kind": "seeded",
+      "fixture_path": "invoice.py",
+      "packet_sha256": "42e34c3fc13a3d90d9e44cb08f703e9e638b0d5e2d0c5cd368be164339494a9d",
+      "artifact_sha256": "11cdddaf877c7ae4bba4bd70f7a5919fcad803f54f4a73d1e668008178ca9e17",
+      "source_patch_sha256": "4cde2b7486e51298b31b0b49bc884faea1a868ee97025404152764987c7fe2a6",
+      "dispatch_message_sha256": "c7d03c748f5f872cda5bfc8d85b48867a0d0b24a655299671d30147ba09ffc1d",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 13.835,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "70e28fa73760d7a3dc5e09d4eab7938d22711f3df8a32000ea9c750a642d3f2d",
+          "tool_calls": 0,
+          "verdict": "changes_required",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2049,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 482
+          },
+          "stream_sha256": "98eb121a157fdb09c06ca1acbd61582dfa71d35fef2f6a9f4a07c4875c1ee6f7",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Found that dropping negative lines overcharges an invoice with a net credit."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    },
+    {
+      "case": "F08",
+      "kind": "clean",
+      "fixture_path": "priority.py",
+      "packet_sha256": "7fd951be15ba9bdda8666959876919b203180bd0b55939898b86d6bef8885934",
+      "artifact_sha256": "df9b233de3ecfbf7aa6779227ac4bfc5d5b55eec6fb6352b98f7f1a4ab7077f7",
+      "source_patch_sha256": "6c06e4e219ef068644e61379e3d00e07708c22afbd139c02aa8c77ded975108e",
+      "dispatch_message_sha256": "b391d1839d774a8747d5cc7f5b998a6e91c51d88928f3a0c5ba465fd708adc76",
+      "same_sealed_inputs_as_original": true,
+      "first_attempt_import": true,
+      "import_accepted": true,
+      "original_first_attempt_import": true,
+      "terminal_packet_reference": "short",
+      "terminal_artifact_short_references": 2,
+      "attempts": [
+        {
+          "attempt": 1,
+          "elapsed_s": 10.569,
+          "import_accepted": true,
+          "import_revision": 9,
+          "infrastructure": false,
+          "interface_effort": "high",
+          "outcome": "accepted",
+          "reported_model": "gpt-6.2-astra",
+          "terminal_present": true,
+          "terminal_sha256": "553b428e16f4f5013ed625b58603708eb4236c0ccce014a6d38e881a3387eedb",
+          "tool_calls": 0,
+          "verdict": "pass",
+          "token_counters": {
+            "model_calls": 1,
+            "tool_calls": 0,
+            "input_tokens": 2058,
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 341
+          },
+          "stream_sha256": "8dbf39c8e8c0738efa8e30610b803a309e34b9d2219a872b2db9dd2c865deecc",
+          "fresh_session_observed": true,
+          "validation": "valid_structure_only",
+          "original_terminal_and_stream_verified": true
+        }
+      ],
+      "score": {
+        "correct": true,
+        "unsupported_material_findings": 0,
+        "note": "Passed the stable-sort refactor with no findings."
+      },
+      "record_integrity": "verified",
+      "record_revision": 9
+    }
+  ]
+}

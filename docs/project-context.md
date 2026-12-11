@@ -54,6 +54,14 @@ import counts were 8/8 and 7/8 respectively.
 The first-attempt import failures were F02 (FreeHand). All sixteen outcomes and the frozen protocol are public.
 [Experiment results](../evals/opus-astra-review/2026-12-11/results.md)
 
+The follow-up local candidate used short references for the artifact in
+verification entries and for the review packet ID. Astra through FreeHand
+0.1.5 reran the original eight sealed packets. All eight first-attempt
+imports and committed records verified. The rerun found all five seeded
+regressions and passed all three clean controls. The report preserves the
+original rejected F02 result and the separate pre-batch packet mismatch.
+[Rerun report](../evals/opus-astra-review/2026-12-11/freehand-rerun.md)
+
 ### Paired Astra review transport experiment
 
 On December 11, 2026, both clients found all five seeded regressions and

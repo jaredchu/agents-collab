@@ -365,3 +365,12 @@ The first-attempt import failures were F02 (FreeHand). Both the model and client
 [Protocol](../evals/opus-astra-review/2026-12-11/protocol.md) ·
 [Shared fixtures](../evals/astra-review-transport/2026-12-11/fixtures.json) ·
 [Full results](../evals/opus-astra-review/2026-12-11/results.md)
+
+### Follow-up with short FreeHand review references
+
+A local candidate with both reference fixes reran Astra through FreeHand
+on the original eight sealed packets. All eight verdicts imported on the
+first attempt. Astra still found all five seeded regressions and passed all
+three clean controls. The original paired trial remains available above.
+[Rerun report](../evals/opus-astra-review/2026-12-11/freehand-rerun.md) ·
+[Every attempt](../evals/opus-astra-review/2026-12-11/freehand-rerun.json)
