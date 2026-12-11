@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.0-preview.13
+
+- Pair the skill with optional CLI v0.1.10 for macOS arm64.
+- Use short FreeHand review references for artifact citations and packet IDs.
+  Validate them against the sealed assignment during import and replay,
+  and retain the original response and event stream.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.13.md)
+
 ## v0.2.0-preview.12
 
 - Package experimental FreeHand writer and reviewer support in the skill

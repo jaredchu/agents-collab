@@ -116,10 +116,10 @@ remains unverified.
 ### Current overview
 
 The scoped explicit-review beta covers Codex CLI on macOS arm64 with manual
-records and a configured Claude CLI reviewer. Preview.12 carries the same
-beta scope and packages optional CLI v0.1.9 with opt-in FreeHand writing and
-reviewing.
-[Preview.12 notes](releases/v0.2.0-preview.12.md) ·
+records and a configured Claude CLI reviewer. Preview.13 pairs the skill
+with optional CLI v0.1.10 and adds short FreeHand review references for
+the packet ID and artifact citations.
+[Preview.13 notes](releases/v0.2.0-preview.13.md) ·
 [Beta qualification](#preview9-explicit-review-beta-qualification)
 
 The preview.12 reviewer launch update uses Claude safe mode with explicit empty

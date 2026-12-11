@@ -11,8 +11,8 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.12 downloads](releases/v0.2.0-preview.12.md#downloads)
-include CLI v0.1.9 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
+[v0.2.0-preview.13 downloads](releases/v0.2.0-preview.13.md#downloads)
+include CLI v0.1.10 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
 against its `SHA256SUMS` before installation.
 
 Automatic Antigravity chunking requires the updated skill and a CLI with
@@ -27,7 +27,7 @@ is available in CLI v0.1.8.
 
 For [FreeHand reviewing](#import-a-freehand-review-with-its-event-stream)
 or [FreeHand writing](#complete-a-freehand-writer-with-its-event-stream), use
-the preview.12 skill with CLI v0.1.9. The experimental route expects a
+the preview.13 skill with CLI v0.1.10. The experimental route expects a
 separately installed FreeHand CLI 0.1.5 and host-supervised execution.
 Older backends cannot open FreeHand writer records in format 9.
 
