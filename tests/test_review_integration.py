@@ -608,7 +608,8 @@ class DispatchFixture(unittest.TestCase):
         self.engine = backend.Backend.__new__(backend.Backend)
         self.engine.record = self.root
         self.engine.host = self.root
-        self.engine.call = lambda entity, action: {"integrity": "verified"}
+        self.engine.call = lambda entity, action: {"integrity": "verified", "committed_status": "verified",
+                                                   "revision": 7, "state": "active", "record_sha256": "f" * 64}
 
     def store(self, value):
         raw = backend.encoded(value) if isinstance(value, dict) else value
@@ -627,7 +628,7 @@ class DispatchFixture(unittest.TestCase):
                         "state": "launching", "observations": [{"receipt": {"invocation": None}}],
                         "requested": {"transport": "codex-native", "model": model, "reasoning": "medium"}}
                        for name in ids]
-        return {"state": "active", "current_artifact": artifact,
+        return {"state": "active", "revision": 7, "record_sha256": "f" * 64, "current_artifact": artifact,
                 "packets": [{"id": packet_id, "spec": packet}], "assignments": assignments}
 
     def dispatch(self, state, assignment="job-1"):

@@ -24,6 +24,10 @@ WITNESS_LINE = re.compile(r'^(?:Agents-Collab-Checkpoint (\d+)|Agents-Collab-End
 # The exact bytes inserted for each checkpoint: an added break, the checkpoint line and its break.
 CHECKPOINT_FRAME = re.compile(r'\nAgents-Collab-Checkpoint \d+: agy-cp-[0-9a-f]{32}\n')
 TAIL = b'last file\ntail end\n'
+# What the current record CLI's task check reports for the synthetic snapshot.
+RECORD_SHA256 = 'e' * 64
+CURRENT_CHECK = {'integrity': 'verified', 'committed_status': 'verified', 'revision': 7, 'state': 'active',
+                 'record_sha256': RECORD_SHA256}
 
 
 class AntigravityMarkerTests(unittest.TestCase):
@@ -36,7 +40,7 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.engine.claude_quota_snapshot = None
         self.engine.binary = Path(sys.executable)
         self.engine.record = self.engine.host = self.root
-        self.engine.call = mock.Mock(return_value={'integrity': 'verified'})
+        self.engine.call = mock.Mock(return_value=dict(CURRENT_CHECK))
         self.engine.mutation = mock.Mock(return_value={'result': {'validation': 'valid_structure_only'}})
         self.engine.workflow = self.root / 'workflow.json'
         self.engine.workflow_data = {'steps': []}
@@ -59,7 +63,8 @@ class AntigravityMarkerTests(unittest.TestCase):
         if chunked:
             packet['access_policy'] = backend.agy_chunks.ACCESS_POLICY
         self.packet = self.store({'packet': packet})
-        self.state = {'state': 'active', 'current_artifact': self.artifact,
+        self.state = {'state': 'active', 'revision': 7, 'record_sha256': RECORD_SHA256,
+                      'current_artifact': self.artifact,
                       'packets': [{'id': self.packet, 'spec': packet}],
                       'assignments': [{'spec': {'id': 'review-1', 'packet': self.packet, 'role': 'reviewer',
                                                 'output_destination': str(self.root / 'result.json')},
@@ -565,6 +570,25 @@ class AntigravityChunkImportTests(unittest.TestCase):
         state = invoke('show', *rec)
         self.assertEqual((state['revision'], len(state['record']['reviews'])), (revision + 1, 1))
         self.assertEqual(state['record']['reviews'][0]['id'], backend.safe.digest(output.read_bytes()))
+        # The accepted import names its transport evidence as a registered object equal to the inline
+        # evidence. Retained replay re-derives the turn plan from the frozen objects, so the record
+        # verifies and the next mutation, which replays the same history, commits.
+        committed = success['result']['result']
+        self.assertEqual(state['record']['objects'][committed['agy_evidence_object']], 'review/agy-chunk-evidence')
+        stored = (Path(record['record']) / 'objects' / committed['agy_evidence_object']).read_bytes()
+        self.assertEqual(json.loads(stored), evidence)
+        # Replay requires these exact bytes, the engine's compact key-sorted encoding of the inline
+        # evidence; equal JSON in another encoding would not verify.
+        self.assertEqual(stored, json.dumps(evidence, sort_keys=True, separators=(',', ':')).encode())
+        self.assertEqual(evidence['invocation'], session)
+        self.assertEqual(invoke('check', *rec)['integrity'], 'verified')
+        reason = host / 'block.json'
+        reason.write_bytes(backend.encoded({'reason': 'Synthetic stop'}))
+        blocked = subprocess.run([str(binary), 'task', 'block', *rec, '--input', str(reason), '--key', 'stop',
+                                  '--expect', str(revision + 1), '--actor', 'lead', '--json'],
+                                 env=env, capture_output=True)
+        self.assertEqual(blocked.returncode, 0, blocked.stdout.decode())
+        self.assertEqual(invoke('check', *rec)['integrity'], 'verified')
 
 
 FAKE = """#!/bin/sh
@@ -674,7 +698,7 @@ class ManualAntigravityBlockTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         status = json.loads(out)
         self.assertEqual(status['mode'], 'manual')
-        self.assertEqual(status['blocked_transports'], ['antigravity-cli', 'grok-build-cli'])
+        self.assertEqual(status['blocked_transports'], ['antigravity-cli', 'grok-build-cli', 'freehand-cli'])
         self.assertIn('settings are absent', status['next_action'])
         self.assertIn('antigravity-cli', status['next_action'])
         self.assertIn('before writing its packet or invoking agy', status['next_action'])

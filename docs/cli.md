@@ -505,6 +505,14 @@ and its editable scope. Empty reviewer lists are allowed only when the profile
 allows no consequential review. Empty check/approval lists must reflect actual
 policy; declaring them does not waive external requirements.
 
+A direct `task create` with a writer recipe applies the skill helper's
+FreeHand effort rule. Its reachable candidates are the members after the
+initial unavailable prefix, excluding fixed independent reviewers. If one is a
+`freehand-cli` writer, a run effort must be `none`, `low`, `medium`, `high`,
+`xhigh` or `max`. Fixed reviewers and initially unavailable writers are
+excluded. A recipe with only reachable Codex or Claude writers accepts the
+effort settings those transports support.
+
 Native profile checks follow the existing v1 contract: required/unknown fields,
 references, names, bounds, transports and enums, including duplicate JSON keys.
 JSON integer fields use Rust's unsigned 64-bit range (Python accepts larger
@@ -718,10 +726,30 @@ checks the first event for a running reviewer so the host can interrupt a bad
 startup while the worker is still running.
 
 The first launch UTC time and absolute advisory deadline persist through every
-observation, interruption and recovery; they never reset. A handoff preserves
-that original assignment and deadline; its replacement records its own actual
-launch time while inheriting the original deadline. A follow-up is a new
-assignment within the existing cap. Required timing blocks launch because this
+observation, interruption and recovery; they never reset. A launch intent's
+committed response records both values as `launch_at` and `deadline`. An
+original's deadline is the launch time plus its role bound from the creation
+profile; a replacement records its own actual launch time while keeping the
+deadline inherited through its committed handoff. Checks and mutations replay
+these responses and refuse a record whose cached launch time or deadline
+differs. A handoff preserves the original assignment. Its replacement inherits
+the original's committed deadline, and the handoff result reports
+`"deadline_basis": "committed-launch"`.
+
+Older binaries committed a launch without either value, so the cached
+deadline of such a launch has no committed evidence. Replay reads the two
+values as a pair, and only a response that omits both has that older shape.
+A response with one of them, or with a value that is not an unsigned integer,
+is refused. A later cached value after a genuine older launch
+stays readable and cannot be detected. Handoffs that an older binary already
+committed keep their recorded deadlines. A first handoff after such a launch
+is conservative: the replacement inherits the earlier of the cached deadline
+and the handoff time, so an altered cache grants no time beyond the handoff.
+The result reports `"deadline_basis": "capped-at-handoff"` and the
+`handoff_at` time, and replay requires that deadline to be no later than that
+time. The original keeps its unverified cached deadline. Neither path
+supervises time or checks clocks. A follow-up is a new assignment within the
+existing cap. Required timing blocks launch because this
 record-only CLI cannot validate a supervisor. `runtime-attestation` likewise
 blocks launch, rather than accepting an imported model assertion as proof.
 Advisory targets are not enforced deadlines; the skill's
@@ -809,6 +837,216 @@ artifact and required follow-up reviews; rejected findings require evidence;
 deferred findings require declared authority and must remain compatible with
 acceptance. No declaration can silently change criteria. Every earlier decision
 input remains in the append-only operation evidence.
+
+### Import a FreeHand review with its event stream
+
+Use the skill's `freehand-dispatch` helper to render a recorded reviewer
+assignment, then launch it with host containment. Save the returned terminal
+summary at the registered result path and retain the original stdout NDJSON.
+The skill's `import-review --freehand-events STREAM` selects the engine's
+`review import-freehand` evidence path. The engine checks the completed
+invocation, fresh session, selected model and exact terminal bytes. It rejects
+observed tool events and requires a reported tool count of zero. Retain the original stream and
+observe the actual exit code. Records created for a FreeHand reviewer use
+format 8 and require a backend that supports that format. See the [experimental FreeHand procedure](../skills/agents-collab/references/review-protocol.md#fresh-freehand-cli-review).
+
+Every committed `review import-freehand` result names its transport evidence
+in `freehand_evidence_object`, whether the review was accepted, incomplete or
+rejected. That evidence fixes one terminal stream for its assignment and
+invocation. A later import for the same assignment and invocation must supply
+the same stream; a repeat of that stream is recorded, and a reconciled retry
+in a new session supplies its own. The engine finds earlier evidence through
+those committed results. It does not rely on the stored object kind, because
+an object keeps the kind recorded when its bytes were first registered.
+`task check` and every mutation, in every record format, require each named
+evidence object to be registered and to contain the exact bytes the engine
+encodes from the committed evidence. The evidence of an accepted or
+incomplete review must name that review's assignment. Two committed
+imports that retain different streams for one assignment and invocation
+are refused.
+
+### Complete a FreeHand writer with its event stream
+
+The skill's `observe --state completed --freehand-events STREAM` routes to
+`writer complete-freehand` when the assigned transport is `freehand-cli`.
+The engine requires the exact registered terminal summary and a completed
+receipt with exit code 0. It binds the summary's three identity lines to the
+sealed writer context and retains the original event stream and report with
+the completion. `task check` and final acceptance match retained events to
+committed operations in the same SQLite snapshot, including the request
+fingerprint for each preparation and the witness from each successful
+completion. They reconcile each completion with its assignment, the frozen
+routing and recipe preflight history, the sealed packet, and the original
+receipt, report and stream.
+A stored object keeps the kind recorded when its bytes were first registered.
+A receipt, operation input, review original, writer report, stream or sealed
+writer packet keeps an earlier kind when another operation stored the same
+bytes first, for example as frozen source or as a rejected import. Replay
+reads such an object through its committed reference: the request fingerprint
+of its event, a hash in a committed result, or the completion witness. It
+still requires registration, the storage hash and the parsed contents that
+the reference implies. The completion witness keeps its own kind, which is
+how replay and a later completion find every witness. `writer
+complete-freehand` refuses, before committing, a witness whose bytes are
+already registered under another kind.
+The same retained history checks the writer selection before dispatch and
+rejects recipe fallback after launch intent or reviewer preparation. Records
+before format 9 apply the same cutoff: a retained `task advance-writer` must
+follow an active status, with only prepared or superseded writers and no
+launch intent, receipt, handoff or reviewer preparation before it.
+A writer launch intent, a new writer preparation or a continuation is
+refused while another writer is prepared, launching, running or unknown. A
+reconciled observation that returns an interrupted, blocked or completed
+writer to running or unknown is refused while another writer is launching,
+running or unknown. A replacement that is only prepared may wait while the
+original writer resumes, and it cannot launch until that writer stops. Live
+observations and retained replay share this check. Reconciliation to a
+terminal state stays available. Records before format 9 replay the same
+writer occupancy from their retained preparation, observation, handoff,
+reconciliation and recipe-advance inputs. An overlap recorded by an older
+binary is refused even when both writers have stopped by check time. Before
+any check or mutation of such a record is accepted, cached assignment IDs must
+be unique across roles, and the replayed writer IDs, states and launch intents
+must match the cached writer assignments that live operations consult. Each
+cached writer observation must also be the retained receipt for its
+observation, in history order, with the same raw ID and normalized contents,
+because live observations take the previous invocation from them. Replay
+applies the live observation rules to retained writer receipts, including
+reconciled absence before an invocation can change. A mismatch is
+refused before anything commits.
+Dispatch rendering requires the checked revision, task status and record
+hash to match its input snapshot. Grok attempt preparation rechecks the
+same three values under its attempt lock.
+A FreeHand writer session belongs to one assignment within the record.
+Use `backend capabilities --json` to check for
+`freehand_writer`. See the [writer procedure](../skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
+for host isolation and independent patch checks.
+
+Every supported record format has a committed status check. In the same SQLite
+transaction, `task check` and every mutation after `task create` match each
+retained event to the request fingerprint of its committed operation and
+replay the status from the committed responses. Only `task create`,
+`task activate`, `task block`, `task cancel`, `task complete` and a
+`task advance-writer` that exhausts its recipe may change the status.
+`task reconcile` is the only operation allowed after a terminal status and
+keeps that status. The engine refuses a record whose cached status differs
+from its final committed response or whose history contains another status
+change. Each `task advance-writer` response must report the candidate,
+selection and status derived from the creation-anchored task and profile,
+its exact retained request and the prior skips. Exhaustion is derived from
+those inputs. Every mutation applies the same transition
+check to its pending operation and exact response before committing it, so
+the engine refuses a transition that `task check` would later reject.
+This CLI includes a record hash in both `task show` and `task check` for every
+supported format. `task check` also reports `"committed_status": "verified"`.
+It adds that field only after the committed history and assignment lifecycle
+checks pass. For records in every format, those checks require the cached task and
+profile to equal the committed creation. They also require each cached execution
+selection to equal the one derived from that creation: the declared agent, or
+the frozen writer recipe with the candidate in effect after earlier preflight
+advances and handoffs. For records before format 9, they also bind every cached
+assignment specification (ID, role, packet, logical agent, editable scope and
+output destination) to its retained preparation. Writer and reviewer states,
+launch intents and observations must match the retained receipts, replayed in
+order with the live transition rules. A valid blocked review import changes its
+reviewer only through its committed import result. A quota replacement keeps
+the original slot, packet and scope with its new ID and output destination.
+Its cached continuation request must equal the retained handoff, and its
+execution selection must match the one the handoff derives. In every format, a
+retained handoff must name an authority from the creation list, and that
+authority must be the committed actor. The replacement's inherited deadline and
+preserved snapshot must match the committed handoff result. Its original
+selection must match the replayed original assignment. A writer replacement
+references a preserved snapshot; a reviewer replacement has none.
+
+Live handoff and both replay paths share one rule for the original. It must
+be a launched writer or reviewer requested through Claude CLI. Its latest
+receipt must be a reconciled interruption with established absence that names
+the handoff's `previous_invocation`. A retained handoff must also continue the
+latest sealed packet on the artifact current at its revision. It cannot replace
+a review that was accepted by then, and an original with a committed launch
+deadline must pass on exactly that deadline. A writer replacement's preserved
+snapshot is read as a typed manifest. Its working, index, HEAD and base
+objects, and its status and index listings, must be registered under any kind
+and pass storage verification.
+
+In every format, replay also derives the fields that live handoff,
+preparation, review import and dispatch read from the cache. The current
+artifact and frozen artifacts come from committed freeze results, and each
+cached manifest must equal its stored object. Packets, in seal order, come
+from committed seal results whose sealed body carries exactly the retained
+request. Accepted reviews come from committed imports of every variant and
+their retained originals. Each must have been eligible at its revision: a
+completed reviewer on that packet, whose artifact was current, with no earlier
+accepted review. The retained original of an accepted import must also carry
+a verdict other than `blocked`, because live import records a blocked verdict
+as incomplete in every import variant. A retained incomplete import must
+satisfy the same eligibility at its revision and carry a `blocked` verdict
+before replay moves its reviewer to blocked. Replay therefore refuses an
+incomplete import that follows an accepted review of its assignment, names an
+artifact that was no longer current, or names a packet that was not sealed.
+Live validation and both replay paths call one eligibility check. They also
+share the verdict rule: the retained original of an accepted `pass` review
+carries no material finding, while `changes_required` may. In a record before
+format 9, a finding in a retained original counts as material unless it
+records `"material": false`. Records before format 9 compare
+reviews on assignment, artifact, packet and verdict, so historical review
+shapes stay readable. Launch times and deadlines come from committed launch
+intents when those recorded both. Checks and mutations refuse a mismatch with
+committed history. A
+blocked or rejected import adds no review, so reconciliation stays available.
+After an accepted review, replay refuses any retained observation of that
+assignment, including a reconciled one, as live `assignment observe` does.
+Clock accuracy, worker liveness and review claims require independent evidence.
+
+CLI-backed dispatch requires an updated backend for every supported format.
+Every dispatch renderer, Grok Build attempt preparation (including a retry) and
+replacement output check requires that field. It also requires an exact
+lowercase 64-hex `record_sha256` that matches the selected snapshot, with the
+same revision and status. An older binary is refused even when both of its
+reads agree, because its integrity result can come from a cached active status
+that a committed block contradicts. Records in every older supported format
+remain readable, checkable and dispatchable with the updated CLI. Offline
+`task show` can display a damaged record for diagnosis, and `task check`
+reports integrity independently of dispatch. Manual mode remains available.
+
+On records before format 9, a rejected review may cite an object in the
+final registry whose registration at the import revision cannot be
+established from committed history. If every other validation rule
+passes, replay preserves the rejection without confirming that live
+validation refused it. When this occurs, `task check` lists the retained
+review original IDs in `unconfirmed_legacy_rejections` and explains the
+limit in `evidence_limit`. A failed validation rule still confirms a
+rejection. An earlier accepted or incomplete `review import`,
+`review import-freehand` or `review import-chunked` in the same record ran the
+cached registry check on every object its retained original cites. A chunked
+import ran it before registering anything. Plain and FreeHand imports ran it
+after registering only their own original and transport objects.
+Registrations only add objects, so replay treats those objects as registered
+for later rejections. This applies only when the exact retained original
+parses as the current review specification and passes the live review
+structure, including a known category and nonempty description for every
+verification entry. An older review shape that the current specification
+cannot read, or one that fails that structure, keeps its disposition but
+proves nothing. Live validation also refused a review that repeats a finding
+ID of an earlier accepted review, before either disposition. Replay applies
+the same check to a qualifying original, using the findings recorded before
+its import, and refuses the import before it proves a citation or changes
+replay state. An incomplete review adds no finding IDs. Replay records these
+objects only after that import's transport, eligibility and disposition
+checks pass. A failed import proves nothing. A rejection that fails no other
+rule and cites only such objects is refused as inconsistent with live
+validation. A qualifying original that cites an object missing from the
+final registry is refused. Every accepted or incomplete chunked original in
+such a record must also cite only objects that are still in the final
+registry, even when an unrelated structure rule keeps it from qualifying.
+That check reads the entries chunked replay verified and refuses a missing
+object without treating any object as registered. A retained
+chunked original, in any format, must give every verification entry,
+including each position witness, a known category and nonempty description.
+Later imports never change how an earlier rejection is classified. Format 9
+uses the same provable registration rule for new imports and replay, and that
+rule ignores these legacy citations.
 
 ### Check a single-turn Antigravity stream
 
@@ -898,6 +1136,8 @@ artifact hash satisfies the reference check without proving consent. It can
 then record continuation on the exact packet. The operation
 preserves observations, results, current partial writer source, deadlines and
 review caps; it records a distinct requested model and execution identity.
+After a launch by an older binary, the inherited deadline is capped at the
+handoff time, as described under [assignments and observations](#assignments-and-observations).
 Waiting is not completion. No automatic substitution, alternate account, paid
 path or retry exists. Unknown provider usage remains unknown; the record imposes no experiment
 call, token, context or quota budgets.
@@ -1009,8 +1249,10 @@ binding separately from original artifacts. Later handoffs and review amendments
 preserve the highest format. An explicit opt-in review task uses format 6.
 Sealing an explicit chunked Antigravity packet or recording automatic chunking
 at launch upgrades the record to format 7. An existing prototype record upgrades
-on its next successful mutation with this engine. This engine reads formats
-1–4, 6, and 7. Other formats require an explicit supported migration. Preserve
+on its next successful mutation with this engine. Tasks with a FreeHand
+reviewer use format 8. Tasks with a chosen or eligible FreeHand writer use
+format 9. This engine reads formats 1–4 and 6–9. Other formats require an
+explicit supported migration. Preserve
 the original record. Upgrades preserve the saved profile and highest record
 format. JSON response envelopes remain schema 1. SQLite stores
 the complete typed state in one row with revision and operation-key

@@ -5,7 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const AGY_TRANSPORT: &str = "antigravity-cli";
 pub const CURSOR_TRANSPORT: &str = "cursor-cli";
 pub const GROK_TRANSPORT: &str = "grok-build-cli";
+pub const FREEHAND_TRANSPORT: &str = "freehand-cli";
 pub const REVIEW_ONLY_TRANSPORTS: [&str; 3] = [AGY_TRANSPORT, CURSOR_TRANSPORT, GROK_TRANSPORT];
+/// Delegated writers that may appear in an ordered writer recipe.
+pub const RECIPE_WRITER_TRANSPORTS: [&str; 3] = ["codex-native", "claude-cli", FREEHAND_TRANSPORT];
+/// Effort names FreeHand accepts with `--effort`; `interface-default` omits it.
+pub const FREEHAND_EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -113,7 +118,8 @@ impl Profile {
                     "claude-cli",
                     AGY_TRANSPORT,
                     CURSOR_TRANSPORT,
-                    GROK_TRANSPORT
+                    GROK_TRANSPORT,
+                    FREEHAND_TRANSPORT
                 ]
                 .contains(&a.transport.as_str()),
                 "invalid transport"
@@ -135,6 +141,16 @@ impl Profile {
             ensure!(
                 a.transport != GROK_TRANSPORT || a.model != "auto",
                 "grok-build-cli requires an exact model identifier, not auto"
+            );
+            ensure!(
+                a.transport != FREEHAND_TRANSPORT || a.model != "auto",
+                "freehand-cli requires an exact model identifier, not auto"
+            );
+            ensure!(
+                a.transport != FREEHAND_TRANSPORT
+                    || ["inherit", "auto", "interface-default"].contains(&a.reasoning.as_str())
+                    || FREEHAND_EFFORTS.contains(&a.reasoning.as_str()),
+                "freehand-cli reasoning must be inherit, auto, interface-default, none, low, medium, high, xhigh or max"
             );
         }
         ensure!(hosts <= 1, "multiple hosts");
@@ -161,7 +177,7 @@ impl Profile {
                     .get(writer)
                     .ok_or_else(|| anyhow::anyhow!("unknown writer recipe agent"))?;
                 ensure!(
-                    matches!(agent.transport.as_str(), "codex-native" | "claude-cli"),
+                    RECIPE_WRITER_TRANSPORTS.contains(&agent.transport.as_str()),
                     "writer recipes require delegated writers"
                 );
             }

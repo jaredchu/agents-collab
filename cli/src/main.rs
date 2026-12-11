@@ -135,13 +135,14 @@ fn configured_claude_snapshot() -> Option<PathBuf> {
 
 /// Profile transports this build's engine accepts. Keep in step with the
 /// transport list in profile.rs; adapters probe this before creating tasks.
-const TRANSPORTS: [&str; 6] = [
+const TRANSPORTS: [&str; 7] = [
     "host",
     "codex-native",
     "claude-cli",
     "antigravity-cli",
     "cursor-cli",
     "grok-build-cli",
+    "freehand-cli",
 ];
 fn main() {
     let a = Args::parse();
@@ -278,7 +279,8 @@ fn main() {
             serde_json::json!({"schema_version":1,"ok":true,"data":{
                 "capabilities":1,"version":env!("CARGO_PKG_VERSION"),
                 "transports":TRANSPORTS,"writer_recipes":true,"agy_chunk_import":true,"agy_auto_chunks":true,
-                "agy_single_turn_check":true,"writes":false}})
+                "agy_single_turn_check":true,"freehand_import":true,"freehand_writer":true,
+                "writes":false}})
         );
         return;
     }

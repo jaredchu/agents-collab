@@ -1,5 +1,6 @@
 #![cfg(unix)]
 mod agy_review;
+mod freehand_review;
 mod profile;
 mod snapshot;
 mod storage;
@@ -70,6 +71,33 @@ impl WriterRecipeRun {
             selection.reasoning = effort.clone();
         }
         Ok(selection)
+    }
+
+    fn advance<'a>(
+        &self,
+        profile: &'a Profile,
+        reviewers: &[String],
+        preflight_skipped: usize,
+        unavailable: UnavailableWriter,
+    ) -> Result<(Vec<UnavailableWriter>, Option<&'a str>)> {
+        let members = self.members(profile)?;
+        let current = self.unavailable.len() + preflight_skipped;
+        ensure!(
+            members.get(current) == Some(&unavailable.agent),
+            "unavailable agent must be the current writer candidate"
+        );
+        nonempty(&unavailable.reason, "host preflight unavailability reason")?;
+        let mut skipped = vec![unavailable];
+        for candidate in members.iter().skip(current + 1) {
+            if !reviewers.contains(candidate) {
+                return Ok((skipped, Some(candidate.as_str())));
+            }
+            skipped.push(UnavailableWriter {
+                agent: candidate.clone(),
+                reason: "candidate is a fixed independent reviewer".into(),
+            });
+        }
+        Ok((skipped, None))
     }
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -144,6 +172,17 @@ struct Observation {
     at: u64,
     receipt: Receipt,
     raw: String,
+    /// Verification object for a FreeHand writer completion, which binds this
+    /// receipt to the retained result and stdout objects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    freehand_evidence: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FreeHandWriterCompletion {
+    result: PathBuf,
+    events: PathBuf,
+    receipt: Receipt,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Assignment {
@@ -422,6 +461,18 @@ fn validate_task(t: &TaskSpec, p: &Profile) -> Result<()> {
             members.get(recipe.unavailable.len()) == Some(&t.writer),
             "registered writer must be the first candidate after the unavailable prefix"
         );
+        // The same candidate rule as the Python helper: members after the
+        // initial unavailable prefix, excluding fixed independent reviewers.
+        // A reachable FreeHand writer receives the run effort as `--effort`.
+        if let Some(effort) = &recipe.effort
+            && freehand_writer_route(t, p, 0)?
+        {
+            ensure!(
+                profile::FREEHAND_EFFORTS.contains(&effort.as_str()),
+                "writer recipe effort must be one of {} when a freehand-cli writer can be selected",
+                profile::FREEHAND_EFFORTS.join(", ")
+            );
+        }
     }
     list_unique(&t.editable_scope, "writer scope")?;
     for x in &t.editable_scope {
@@ -495,7 +546,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
                 "task missing or unsupported schema; preserve originals for explicit migration",
             )?;
         ensure!(
-            matches!(version, 1..=4 | 6 | 7),
+            matches!(version, 1..=4 | 6..=9),
             "unsupported schema; explicit migration required"
         );
     }
@@ -505,26 +556,30 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
     c.pragma_update(None, "journal_mode", "DELETE")?;
     c.pragma_update(None, "synchronous", "FULL")?;
     if create {
-        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
+        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8,9)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
     }
     Ok(c)
 }
 fn load(c: &Connection) -> Result<State> {
-    let (version, body): (i64, String) = c
+    let (version, revision, body): (i64, i64, String) = c
         .query_row(
-            "SELECT schema_version, body FROM state WHERE singleton=1",
+            "SELECT schema_version, revision, body FROM state WHERE singleton=1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .context("task missing or unsupported schema; explicit migration required")?;
     ensure!(
-        matches!(version, 1..=4 | 6 | 7),
+        matches!(version, 1..=4 | 6..=9),
         "unsupported schema; explicit migration required"
     );
     let s: State = parse(body.as_bytes())?;
     ensure!(
-        matches!(s.schema_version, 1..=4 | 6 | 7) && s.schema_version == version as u64,
+        matches!(s.schema_version, 1..=4 | 6..=9) && s.schema_version == version as u64,
         "unsupported state schema"
+    );
+    ensure!(
+        i64::try_from(s.revision)? == revision,
+        "task revision differs from its committed state row"
     );
     Ok(s)
 }
@@ -585,10 +640,55 @@ fn refs(s: &State, v: &[String]) -> Result<()> {
     Ok(())
 }
 fn terminal(a: &Assignment) -> bool {
+    terminal_state(&a.state)
+}
+
+fn terminal_state(state: &str) -> bool {
     matches!(
-        a.state.as_str(),
+        state,
         "completed" | "interrupted" | "blocked" | "superseded"
     )
+}
+
+fn writer_in_flight(role: &str, state: &str) -> bool {
+    role == "writer" && !terminal_state(state)
+}
+
+/// One writer may hold launch intent or later at a time. A new launch intent,
+/// or a continuation prepared for an interrupted writer, requires every other
+/// writer to be terminal; a prepared replacement counts as in flight. A
+/// reconciled observation that returns a terminal writer to flight is refused
+/// only while another writer is launching, running or unknown, so the original
+/// writer may resume beside a replacement that is only prepared. That
+/// replacement then cannot launch until the original stops. Live observations
+/// and retained replay share this check; reconciliation to a terminal state is
+/// never blocked.
+fn check_single_writer<'a>(
+    role: &str,
+    from: &str,
+    to: &str,
+    mut others: impl Iterator<Item = (&'a str, &'a str)>,
+    conflict: &str,
+) -> Result<()> {
+    if role != "writer" {
+        return Ok(());
+    }
+    let new_slot = to == "launching" || to == "prepared";
+    let returns_to_flight = terminal_state(from) && !terminal_state(to);
+    if new_slot || returns_to_flight {
+        ensure!(
+            !others.any(|(other_role, other_state)| {
+                let blocks = if new_slot {
+                    !terminal_state(other_state)
+                } else {
+                    matches!(other_state, "launching" | "running" | "unknown")
+                };
+                other_role == "writer" && blocks
+            }),
+            "{conflict}"
+        );
+    }
+    Ok(())
 }
 fn round_complete(s: &State, p: &Packet) -> bool {
     s.spec.reviewers.iter().all(|n| {
@@ -867,8 +967,10 @@ fn next_permitted_operations(state: &str, review_required: bool) -> Vec<&'static
         "assignment prepare",
         "assignment handoff",
         "assignment observe",
+        "writer complete-freehand",
         "review import",
         "review import-chunked",
+        "review import-freehand",
         "finding resolve",
         "task extend-review",
         "task accept-commit",
@@ -884,15 +986,19 @@ fn next_permitted_operations(state: &str, review_required: bool) -> Vec<&'static
     operations
 }
 
-fn summary(s: &State) -> Value {
+fn summary(s: &State, record_sha256: Option<&str>) -> Value {
     let mut operations = next_permitted_operations(&s.state, s.spec.review_required);
     if s.spec.writer_recipe.is_some() && before_writer_launch(s) {
         operations.push("task advance-writer");
     }
-    json!({"schema_version":1,"task":s.spec.task,"revision":s.revision,"state":s.state,"blockers":blockers(s),
+    let mut result = json!({"schema_version":1,"task":s.spec.task,"revision":s.revision,"state":s.state,"blockers":blockers(s),
         "next_permitted_operations":operations,
         "baseline_review_limit":s.profile.review.max_followup_rounds,"effective_review_limit":effective_review_limit(s),
-        "review_extensions":s.review_extensions,"record":s,"live_source":live_source(s)})
+        "review_extensions":s.review_extensions,"record":s,"live_source":live_source(s)});
+    if let Some(digest) = record_sha256 {
+        result["record"]["record_sha256"] = json!(digest);
+    }
+    result
 }
 
 fn packet_validate(s: &State, p: &PacketSpec) -> Result<()> {
@@ -989,7 +1095,13 @@ fn packet_body(s: &State, packet: &PacketSpec) -> Result<Value> {
     }
     Ok(body)
 }
-fn evidence(s: &State, e: &Evidence) -> Result<()> {
+/// Shape of one evidence entry, read from the entry alone: a known category
+/// and a nonempty description. Whether its object is frozen depends on the
+/// record at one revision and is checked by `evidence`, or for a review by
+/// `Citable`. Retained replay of a chunked import applies it to every
+/// verification entry of the original, ordinary entries and position
+/// witnesses alike, in every record format.
+fn check_evidence_shape(e: &Evidence) -> Result<()> {
     ensure!(
         [
             "source_claim",
@@ -1002,14 +1114,93 @@ fn evidence(s: &State, e: &Evidence) -> Result<()> {
         .contains(&e.category.as_str()),
         "unknown evidence category"
     );
-    nonempty(&e.description, "evidence description")?;
+    nonempty(&e.description, "evidence description")
+}
+fn evidence(s: &State, e: &Evidence) -> Result<()> {
+    check_evidence_shape(e)?;
     ensure!(
         s.objects.contains_key(&e.object),
         "evidence object not frozen"
     );
     Ok(())
 }
-fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
+
+/// The objects that one review may cite as verification evidence at its
+/// revision. Live review validation and typed retained replay share this rule.
+///
+/// A record before format 9 keeps the cached registry rule, which its retained
+/// replay does not re-derive, so its reviews keep their recorded semantics.
+/// Replay of a rejection in such a record therefore treats a cited object that
+/// the final registry holds but provenance did not register by that revision
+/// as unresolved, not as absent, and preserves that rejection unconfirmed;
+/// `task check` lists it in `unconfirmed_legacy_rejections`. An object that
+/// an earlier accepted or incomplete import of any variant in that record
+/// cited is known instead, when that import's exact original parses as the
+/// current specification, passes `check_review_structure`, including
+/// `check_evidence_shape` for every entry, and repeats no finding identity of
+/// an earlier accepted review (`check_new_findings`); replay refuses a
+/// successful current-specification original that repeats one. Live
+/// validation applied this rule to that original before either disposition
+/// (chunked prevalidation before the import registered anything, plain and
+/// FreeHand validation after it registered only its own original and
+/// transport objects), and registrations only insert. That membership is kept
+/// apart from the provable set and never widens it. Independently of that
+/// structure, every verification object of an accepted or incomplete chunked
+/// original in such a record, as chunked replay parsed and verified the
+/// entries, must still be in the final registry; that check teaches nothing.
+/// A format 9 review, live or replayed, may cite only what committed
+/// provenance registered by its revision, as typed replay derives it, and the
+/// objects its own import registered before live validation ran. The final
+/// registry is never read for it: that registry may also hold an object that
+/// no committed result links, such as the transport evidence of a historical
+/// incomplete chunked import, which replay cannot prove registered.
+#[derive(Clone, Copy)]
+pub(crate) enum Citable<'a> {
+    /// The cached registry of a record before format 9.
+    Cached(&'a BTreeMap<String, String>),
+    /// Registrations derived from committed provenance by this revision, and
+    /// what the pending import registered before validation.
+    Provable {
+        prior: &'a BTreeSet<String>,
+        pending: &'a [&'a str],
+    },
+}
+
+impl<'a> Citable<'a> {
+    /// The rule for one review: the registrations that replay derived for a
+    /// format 9 record with this import's `pending` objects, otherwise the
+    /// cached registry of an earlier record.
+    pub(crate) fn at(
+        prior: Option<&'a BTreeSet<String>>,
+        cached: &'a BTreeMap<String, String>,
+        pending: &'a [&'a str],
+    ) -> Self {
+        match prior {
+            Some(prior) => Self::Provable { prior, pending },
+            None => Self::Cached(cached),
+        }
+    }
+
+    /// Every verification object of `r` is citable.
+    pub(crate) fn check(self, r: &ReviewSpec) -> Result<()> {
+        for e in &r.verification {
+            let known = match self {
+                Self::Cached(objects) => objects.contains_key(&e.object),
+                Self::Provable { prior, pending } => {
+                    prior.contains(&e.object) || pending.contains(&e.object.as_str())
+                }
+            };
+            ensure!(known, "evidence object not frozen");
+        }
+        Ok(())
+    }
+}
+fn validate_observation_transition(
+    state: &str,
+    launched: bool,
+    previous_invocation: Option<&str>,
+    r: &Receipt,
+) -> Result<()> {
     ensure!(r.schema_version == 1, "unsupported receipt schema");
     nonempty(&r.reason, "receipt reason")?;
     nonempty(&r.boundary_observations, "boundary observations")?;
@@ -1025,6 +1216,101 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
         .contains(&r.state.as_str()),
         "invalid invocation state"
     );
+    ensure!(
+        state != "superseded",
+        "superseded invocation cannot resume or produce a second result slot"
+    );
+    if r.state == "launching" {
+        ensure!(
+            state == "prepared" && !launched,
+            "no retry/duplicate launch: reconcile existing intent; no automatic redispatch"
+        );
+        ensure!(
+            r.invocation.is_none(),
+            "persist launch intent before attaching host invocation"
+        );
+    } else {
+        ensure!(launched, "launch intent must be durably recorded first");
+        if matches!(state, "unknown" | "blocked" | "interrupted") {
+            ensure!(
+                r.reconciled,
+                "uncertain/interrupted invocation requires explicit host reconciliation"
+            );
+        }
+        if matches!(r.state.as_str(), "running" | "completed") {
+            ensure!(
+                r.invocation.as_ref().is_some_and(|x| !x.trim().is_empty()),
+                "session/invocation identity required; PID alone insufficient"
+            );
+        }
+        if let Some(previous) = previous_invocation {
+            ensure!(
+                r.invocation.as_deref() == Some(previous) || r.absence_established && r.reconciled,
+                "invocation identity mismatch without reconciled absence"
+            );
+        }
+        if terminal_state(state) {
+            ensure!(
+                r.reconciled,
+                "terminal observation cannot be replaced without reconciliation"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Advisory deadline of a first launch intent from the creation role bounds.
+/// Live observation and replay of a committed launch share this derivation.
+fn launch_deadline(profile: &Profile, role: &str, start: u64) -> Result<u64> {
+    let minutes = if role == "writer" {
+        profile.bounds.writer_minutes
+    } else {
+        profile.bounds.reviewer_minutes
+    };
+    start
+        .checked_add(minutes.checked_mul(60).context("deadline overflow")?)
+        .context("deadline overflow")
+}
+
+/// The original of a quota handoff: a launched writer or reviewer requested
+/// through Claude CLI whose latest receipt is a reconciled interruption with
+/// established absence, naming the handoff's previous invocation. Live handoff
+/// and both replay paths apply this one rule.
+fn check_interrupted_original(
+    role: &str,
+    launched: bool,
+    state: &str,
+    requested_transport: &str,
+    latest: Option<&Receipt>,
+    previous_invocation: &str,
+) -> Result<()> {
+    ensure!(
+        ["writer", "reviewer"].contains(&role),
+        "handoff original has an unknown assignment role"
+    );
+    ensure!(
+        state == "interrupted" && launched,
+        "only an interrupted incomplete assignment can be handed off"
+    );
+    ensure!(
+        requested_transport == "claude-cli",
+        "quota handoff requires a Claude collaborator; unavailable Codex lead checkpoints and stops"
+    );
+    let last = latest.context("host reconciliation required")?;
+    ensure!(
+        last.state == "interrupted" && last.reconciled && last.absence_established,
+        "latest interruption must explicitly reconcile original invocation absence; unknown liveness fails closed"
+    );
+    ensure!(
+        last.invocation.as_deref() == Some(previous_invocation),
+        "original invocation identity mismatch"
+    );
+    Ok(())
+}
+
+/// Record one receipt. A launch intent returns its authoritative launch time
+/// and deadline, which the committed response keeps for replay.
+fn observe(s: &mut State, r: Receipt, raw: String) -> Result<Option<Value>> {
     let assignment_index = s
         .assignments
         .iter()
@@ -1087,24 +1373,21 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
         }
     }
     // Preparation is historical: reconciliation may have reattached another
-    // writer since then. Recheck immediately before persisting a new intent,
-    // inside the caller's serialized mutation transaction. Observations of an
-    // existing worker remain recordable even when they reveal conflicting work.
-    if r.state == "launching" && s.assignments[assignment_index].spec.role == "writer" {
-        ensure!(
-            s.assignments
-                .iter()
-                .enumerate()
-                .all(|(index, other)| index == assignment_index
-                    || other.spec.role != "writer"
-                    || terminal(other)),
-            "writer launch blocked: another writer is prepared/active/unknown; reconcile existing writers before new launch intent"
-        );
-    }
-    ensure!(
-        s.assignments[assignment_index].state != "superseded",
-        "superseded invocation cannot resume or produce a second result slot"
-    );
+    // writer since then. Recheck immediately before persisting a new intent or
+    // returning a terminal writer to flight, inside the caller's serialized
+    // mutation transaction. Other observations of an existing worker remain
+    // recordable even when they reveal conflicting work.
+    check_single_writer(
+        &assignment.spec.role,
+        &assignment.state,
+        &r.state,
+        s.assignments
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != assignment_index)
+            .map(|(_, other)| (other.spec.role.as_str(), other.state.as_str())),
+        "writer launch blocked: another writer is prepared/active/unknown; reconcile existing writers before new launch intent",
+    )?;
     if let Some(invocation) = &r.invocation {
         // A continuation's invocation is distinct from every other assignment,
         // whichever side records it first. Repeated observations within the
@@ -1123,16 +1406,24 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
             "continuation requires a fresh session, distinct from writer and previous invocations"
         );
     }
+    validate_observation_transition(
+        &assignment.state,
+        assignment.launch_at.is_some(),
+        assignment
+            .observations
+            .iter()
+            .rev()
+            .find_map(|o| o.receipt.invocation.as_deref()),
+        &r,
+    )?;
+    freehand_review::verify_writer_session(s, assignment, &r)?;
     let a = &mut s.assignments[assignment_index];
     ensure!(
         !s.reviews.iter().any(|v| v.spec.assignment == a.spec.id),
         "valid result already imported; no redispatch/rewrite"
     );
+    let mut launch = None;
     if r.state == "launching" {
-        ensure!(
-            a.state == "prepared",
-            "no retry/duplicate launch: reconcile existing intent; no automatic redispatch"
-        );
         ensure!(
             s.profile.bounds.enforcement != "required",
             "record-only CLI cannot validate a deadline supervisor; required timing blocks launch"
@@ -1141,107 +1432,248 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<()> {
             s.profile.effort_check != "runtime-attestation",
             "record-only CLI cannot validate independent runtime effort attestation"
         );
-        ensure!(
-            r.invocation.is_none(),
-            "persist launch intent before attaching host invocation"
-        );
         let start = now();
-        let minutes = if a.spec.role == "writer" {
-            s.profile.bounds.writer_minutes
-        } else {
-            s.profile.bounds.reviewer_minutes
-        };
         a.launch_at = Some(start);
         if a.continuation.is_none() {
-            a.deadline = Some(
-                start
-                    .checked_add(minutes.checked_mul(60).context("deadline overflow")?)
-                    .context("deadline overflow")?,
-            );
+            a.deadline = Some(launch_deadline(&s.profile, &a.spec.role, start)?);
         }
-    } else {
-        ensure!(
-            a.launch_at.is_some(),
-            "launch intent must be durably recorded first"
-        );
-        if matches!(a.state.as_str(), "unknown" | "blocked" | "interrupted") {
-            ensure!(
-                r.reconciled,
-                "uncertain/interrupted invocation requires explicit host reconciliation"
-            );
-        }
-        if r.state == "running" || r.state == "completed" {
-            ensure!(
-                r.invocation.as_ref().is_some_and(|x| !x.trim().is_empty()),
-                "session/invocation identity required; PID alone insufficient"
-            );
-        }
-        if let Some(prev) = a
-            .observations
-            .iter()
-            .rev()
-            .find_map(|o| o.receipt.invocation.as_ref())
-        {
-            ensure!(
-                r.invocation.as_ref() == Some(prev) || r.absence_established && r.reconciled,
-                "invocation identity mismatch without reconciled absence"
-            );
-        }
-        if terminal(a) {
-            ensure!(
-                r.reconciled,
-                "terminal observation cannot be replaced without reconciliation"
-            );
-        }
+        // A replacement keeps the deadline inherited from its committed
+        // handoff; an original's deadline derives from the role bounds.
+        launch = Some(json!({"launch_at": start, "deadline": a.deadline}));
     }
     a.state = r.state.clone();
     a.observations.push(Observation {
         at: now(),
         receipt: r,
         raw,
+        freehand_evidence: None,
     });
+    Ok(launch)
+}
+/// Facts that decide whether a review may be recorded for its assignment at
+/// one revision. Live review validation fills them from the cached record and
+/// both retained replay branches fill them from committed history, so one rule
+/// decides an accepted review and a blocked, incomplete one in every import
+/// variant: a completed reviewer on the sealed packet the review names, that
+/// packet's artifact still current, and no review already accepted for the
+/// assignment.
+struct ReviewEligibility<'a> {
+    role: &'a str,
+    state: &'a str,
+    assignment_packet: &'a str,
+    review_packet: &'a str,
+    review_artifact: &'a str,
+    /// Artifact of the sealed packet the review names, if that packet is sealed.
+    sealed_artifact: Option<&'a str>,
+    current_artifact: Option<&'a str>,
+    /// Whether a review of this assignment was already accepted.
+    accepted: bool,
+}
+
+impl ReviewEligibility<'_> {
+    fn check(&self) -> Result<()> {
+        ensure!(
+            self.role == "reviewer" && self.state == "completed",
+            "completed reviewer invocation required; exit success alone is insufficient"
+        );
+        ensure!(
+            self.assignment_packet == self.review_packet,
+            "review packet mismatch"
+        );
+        let sealed = self.sealed_artifact.context("unknown packet")?;
+        ensure!(
+            sealed == self.review_artifact && self.current_artifact == Some(self.review_artifact),
+            "stale/mismatched artifact review refused"
+        );
+        ensure!(!self.accepted, "assignment already has valid review");
+        Ok(())
+    }
+}
+
+/// A passing review carries no material finding; a changes-required or
+/// blocked review may. Live review validation, retained accepted reviews and
+/// the cached review specifications share this check.
+fn check_verdict_findings(verdict: &str, material_findings: bool) -> Result<()> {
+    ensure!(
+        verdict != "pass" || !material_findings,
+        "pass conflicts with material findings"
+    );
     Ok(())
 }
-fn review_validate(s: &State, r: &ReviewSpec) -> Result<()> {
+
+/// One assignment as a review import reads it at a single revision. Live
+/// import fills it from the cached assignment; both retained replay branches
+/// fill it from the preparations, handoffs and receipts committed by that
+/// revision. The transport, identity and session rules that read it therefore
+/// have one implementation for a live import and its retained disposition.
+struct ReviewTarget<'a> {
+    id: &'a str,
+    role: &'a str,
+    state: &'a str,
+    packet: &'a str,
+    output_destination: &'a str,
+    requested: &'a profile::Agent,
+    /// Whether a handoff prepared this assignment as a continuation.
+    continuation: bool,
+    /// The latest retained receipt of this assignment.
+    latest: Option<&'a Receipt>,
+    /// Whether a retained receipt selected Antigravity chunking at launch.
+    agy_chunks: bool,
+}
+
+impl<'a> ReviewTarget<'a> {
+    fn cached(assignment: &'a Assignment) -> Self {
+        Self {
+            id: &assignment.spec.id,
+            role: &assignment.spec.role,
+            state: &assignment.state,
+            packet: &assignment.spec.packet,
+            output_destination: &assignment.spec.output_destination,
+            requested: &assignment.requested,
+            continuation: assignment.continuation.is_some(),
+            latest: assignment.observations.last().map(|o| &o.receipt),
+            agy_chunks: agy_review::selected_at_launch(assignment),
+        }
+    }
+
+    fn freehand(&self) -> bool {
+        self.requested.transport == profile::FREEHAND_TRANSPORT
+    }
+
+    /// Whether this assignment requires `review import-chunked`, given the
+    /// access policy of its sealed packet. Replay derives the fact that live
+    /// import takes from `agy_review::required`; a unit test keeps the two in
+    /// agreement.
+    fn chunked(&self, access_policy: &str) -> bool {
+        self.requested.transport == profile::AGY_TRANSPORT
+            && (access_policy == agy_review::POLICY || self.agy_chunks)
+    }
+
+    /// Invocation of the latest receipt, which names a completed reviewer's
+    /// session.
+    fn latest_invocation(&self) -> Option<&'a str> {
+        self.latest
+            .and_then(|receipt| receipt.invocation.as_deref())
+    }
+}
+
+/// The import command a reviewer's transport and packet require. A chunked
+/// Antigravity reviewer imports only through `review import-chunked` and a
+/// FreeHand reviewer only through `review import-freehand`, and neither
+/// command accepts any other reviewer. An ordinary Antigravity review, with
+/// neither the chunk policy nor a chunked launch, keeps the plain import.
+/// Live import applies this before anything is retained, so both retained
+/// replay branches apply it to every committed disposition.
+fn check_import_command(command: &str, chunked: bool, freehand: bool) -> Result<()> {
+    match command {
+        "review import-chunked" => ensure!(
+            chunked,
+            "chunked import requires an experimental Antigravity packet"
+        ),
+        "review import-freehand" => ensure!(
+            freehand,
+            "review import-freehand requires a FreeHand reviewer assignment"
+        ),
+        _ => {
+            ensure!(
+                !chunked,
+                "Antigravity chunked review requires review import-chunked with complete transport evidence"
+            );
+            ensure!(
+                !freehand,
+                "FreeHand review requires review import-freehand with the exact terminal stream"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A continuation review names the completed invocation of its replacement as
+/// its fresh session. Live review validation and both retained replay branches
+/// share this rule for accepted and incomplete reviews. Reviews of ordinary
+/// assignments keep whatever session observation they recorded.
+fn check_continuation_session(
+    continuation: bool,
+    completed_invocation: Option<&str>,
+    fresh_session: Option<&str>,
+) -> Result<()> {
+    ensure!(
+        !continuation || (fresh_session.is_some() && completed_invocation == fresh_session),
+        "continuation review fresh_session must name the completed invocation"
+    );
+    Ok(())
+}
+
+fn review_validate(s: &State, r: &ReviewSpec, citable: Citable<'_>) -> Result<()> {
     ensure!(r.schema_version == 1, "unsupported review schema");
     let a = s
         .assignments
         .iter()
         .find(|a| a.spec.id == r.assignment)
         .ok_or_else(|| anyhow::anyhow!("unknown assignment"))?;
+    ReviewEligibility {
+        role: &a.spec.role,
+        state: &a.state,
+        assignment_packet: &a.spec.packet,
+        review_packet: &r.packet,
+        review_artifact: &r.artifact,
+        sealed_artifact: s
+            .packets
+            .iter()
+            .find(|p| p.id == r.packet)
+            .map(|p| p.spec.artifact.as_str()),
+        current_artifact: s.current_artifact.as_deref(),
+        accepted: s.reviews.iter().any(|v| v.spec.assignment == r.assignment),
+    }
+    .check()?;
+    // The structure the review alone decides, shared with retained replay of
+    // current-format accepted and incomplete dispositions.
+    check_review_structure(r)?;
+    check_continuation_session(
+        a.continuation.is_some(),
+        ReviewTarget::cached(a).latest_invocation(),
+        Some(r.fresh_session.as_str()),
+    )?;
+    // What the record at this revision decides: every verification object is
+    // citable and no finding identity repeats an earlier review's. Retained
+    // replay applies both rules from committed provenance at the import
+    // revision, to typed accepted and incomplete reviews and to every
+    // rejection it must confirm. The evidence shape was checked above.
+    citable.check(r)?;
+    check_new_findings(r, |id| s.findings.iter().any(|x| x.spec.id == id))
+}
+
+/// No finding of `r` repeats an identity that `recorded` reports for the
+/// findings that earlier accepted reviews added to the record. An incomplete
+/// or rejected review adds none. Live review validation applies this before
+/// either disposition, and retained replay shares it for typed reviews, for
+/// every rejection it must confirm, and for a current-specification original
+/// in a record before format 9 before that import can prove a citation.
+fn check_new_findings(r: &ReviewSpec, recorded: impl Fn(&str) -> bool) -> Result<()> {
     ensure!(
-        a.spec.role == "reviewer" && a.state == "completed",
-        "completed reviewer invocation required; exit success alone is insufficient"
+        !r.findings.iter().any(|f| recorded(f.id.as_str())),
+        "duplicate finding identity"
     );
-    ensure!(a.spec.packet == r.packet, "review packet mismatch");
-    let p = s
-        .packets
-        .iter()
-        .find(|p| p.id == r.packet)
-        .context("unknown packet")?;
-    ensure!(
-        p.spec.artifact == r.artifact && s.current_artifact.as_deref() == Some(&r.artifact),
-        "stale/mismatched artifact review refused"
-    );
-    ensure!(
-        !s.reviews.iter().any(|v| v.spec.assignment == r.assignment),
-        "assignment already has valid review"
-    );
+    Ok(())
+}
+
+/// Structure of a current-format review that the review alone decides: a
+/// supported schema and verdict, nonempty limit, session, context and tool
+/// observations, at least one well-formed verification entry (which may be
+/// explicitly unknown), well-formed findings with distinct identities, and no
+/// material finding under a passing verdict. Live review validation applies it
+/// before a review is accepted or recorded as incomplete, and retained replay
+/// applies it to both dispositions of every record whose originals parse as
+/// the current specification. It reads no record state, so it gives the same
+/// answer at every revision.
+fn check_review_structure(r: &ReviewSpec) -> Result<()> {
+    ensure!(r.schema_version == 1, "unsupported review schema");
     ensure!(
         ["pass", "changes_required", "blocked"].contains(&r.verdict.as_str()),
         "invalid review verdict"
     );
     nonempty(&r.limits, "verification limits")?;
     nonempty(&r.fresh_session, "fresh-session observation")?;
-    if a.continuation.is_some() {
-        ensure!(
-            a.observations
-                .last()
-                .and_then(|o| o.receipt.invocation.as_ref())
-                == Some(&r.fresh_session),
-            "continuation review fresh_session must name the completed invocation"
-        );
-    }
     nonempty(&r.automatic_context, "automatic context observation")?;
     nonempty(&r.tool_boundary, "tool boundary observation")?;
     ensure!(
@@ -1249,15 +1681,12 @@ fn review_validate(s: &State, r: &ReviewSpec) -> Result<()> {
         "verification evidence required (may be explicitly unknown)"
     );
     for e in &r.verification {
-        evidence(s, e)?;
+        check_evidence_shape(e)?;
     }
     let mut ids = BTreeSet::new();
     for f in &r.findings {
         component(&f.id)?;
-        ensure!(
-            ids.insert(&f.id) && !s.findings.iter().any(|x| x.spec.id == f.id),
-            "duplicate finding identity"
-        );
+        ensure!(ids.insert(&f.id), "duplicate finding identity");
         for (v, label) in [
             (&f.location, "location/requirement"),
             (&f.scenario, "scenario"),
@@ -1268,13 +1697,15 @@ fn review_validate(s: &State, r: &ReviewSpec) -> Result<()> {
             nonempty(v, label)?;
         }
     }
-    ensure!(
-        r.verdict != "pass" || !r.findings.iter().any(|f| f.material),
-        "pass conflicts with material findings"
-    );
-    Ok(())
+    check_verdict_findings(&r.verdict, r.findings.iter().any(|f| f.material))
 }
-fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Value> {
+fn handoff(
+    s: &mut State,
+    root: &Path,
+    input: &Value,
+    actor: &str,
+    verified: &freehand_review::Verified,
+) -> Result<Value> {
     ensure!(
         !s.spec.review_required,
         "opt-in route permits no replacement invocation"
@@ -1316,37 +1747,48 @@ fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Val
         h.output_destination != old.spec.output_destination,
         "replacement needs a distinct output destination; preserve original partial outputs"
     );
-    ensure!(
-        old.state == "interrupted",
-        "only an interrupted incomplete assignment can be handed off"
-    );
+    // Replay has bound the cached state, launch intent and receipts of every
+    // assignment to retained history before this mutation runs.
+    check_interrupted_original(
+        &old.spec.role,
+        old.launch_at.is_some(),
+        &old.state,
+        &old.requested.transport,
+        old.observations.last().map(|o| &o.receipt),
+        &h.previous_invocation,
+    )?;
     ensure!(
         !s.reviews.iter().any(|r| r.spec.assignment == old.spec.id),
         "valid review cannot be replaced, regardless of verdict"
     );
-    ensure!(
-        old.requested.transport == "claude-cli",
-        "quota handoff requires a Claude collaborator; unavailable Codex lead checkpoints and stops"
-    );
-    let last = old
-        .observations
-        .last()
-        .context("host reconciliation required")?;
-    ensure!(
-        last.receipt.state == "interrupted"
-            && last.receipt.reconciled
-            && last.receipt.absence_established,
-        "latest interruption must explicitly reconcile original invocation absence; unknown liveness fails closed"
-    );
-    ensure!(
-        last.receipt.invocation.as_deref() == Some(&h.previous_invocation),
-        "original invocation identity mismatch"
-    );
-    ensure!(old.deadline.is_some(), "original timing required");
+    let cached_deadline = old.deadline.context("original timing required")?;
     ensure!(
         s.profile.bounds.enforcement != "required",
         "record-only engine cannot validate required timing supervisor"
     );
+    // The inherited deadline comes from the original's committed launch. An
+    // older binary recorded no launch time with that operation, so its cached
+    // deadline has no committed evidence: the replacement then inherits no
+    // time beyond this handoff, and the committed result records that basis.
+    let (deadline, timing) = match verified.committed_deadline(&old.spec.id) {
+        Some(committed) => {
+            ensure!(
+                cached_deadline == committed,
+                "cached launch time or deadline differs from its committed launch"
+            );
+            (
+                committed,
+                json!({"deadline_basis": freehand_review::DEADLINE_FROM_LAUNCH}),
+            )
+        }
+        None => {
+            let at = now();
+            (
+                cached_deadline.min(at),
+                json!({"deadline_basis": freehand_review::DEADLINE_CAPPED_AT_HANDOFF, "handoff_at": at}),
+            )
+        }
+    };
     let packet = s
         .packets
         .iter()
@@ -1469,7 +1911,7 @@ fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Val
         requested,
         state: "prepared".into(),
         launch_at: None,
-        deadline: old.deadline,
+        deadline: Some(deadline),
         observations: Vec::new(),
         continuation: Some(Continuation {
             handoff: h.clone(),
@@ -1478,11 +1920,13 @@ fn handoff(s: &mut State, root: &Path, input: &Value, actor: &str) -> Result<Val
         }),
     });
     s.schema_version = s.schema_version.max(2);
-    Ok(
-        json!({"assignment": h.replacement, "logical_slot": old.spec.agent, "execution_agent": h.agent,
-        "packet": h.packet, "deadline": old.deadline, "preserved_work": preserved_work,
-        "dispatch": "not performed; host must use retained continuation instructions and fresh session"}),
-    )
+    let mut result = json!({"assignment": h.replacement, "logical_slot": old.spec.agent, "execution_agent": h.agent,
+        "packet": h.packet, "deadline": deadline, "preserved_work": preserved_work,
+        "dispatch": "not performed; host must use retained continuation instructions and fresh session"});
+    if let (Some(fields), Value::Object(timing)) = (result.as_object_mut(), timing) {
+        fields.extend(timing);
+    }
+    Ok(result)
 }
 fn current_writer(s: &State) -> Result<&str> {
     if let Some(continuation) = s
@@ -1515,31 +1959,17 @@ fn advance_writer(s: &mut State, input: &Value, actor: &str) -> Result<Value> {
         "active task and declared decision authority required"
     );
     let unavailable: UnavailableWriter = decode(input)?;
-    nonempty(&unavailable.reason, "host preflight unavailability reason")?;
-    ensure!(
-        current_writer(s)? == unavailable.agent,
-        "unavailable agent must be the current writer candidate"
-    );
     ensure!(
         before_writer_launch(s),
         "writer preflight fallback is available only before any launch intent or reviewer assignment"
     );
-    let mut skipped = vec![unavailable];
-    let mut next = None;
-    let offset = recipe.unavailable.len() + s.writer_preflight_unavailable.len() + 1;
-    for candidate in recipe.members(&s.profile)?.iter().skip(offset) {
-        if s.spec.reviewers.contains(candidate) {
-            skipped.push(UnavailableWriter {
-                agent: candidate.clone(),
-                reason: "candidate is a fixed independent reviewer".into(),
-            });
-        } else {
-            next = Some(candidate.clone());
-            break;
-        }
-    }
+    let (skipped, next) = recipe.advance(
+        &s.profile,
+        &s.spec.reviewers,
+        s.writer_preflight_unavailable.len(),
+        unavailable,
+    )?;
     let requested = next
-        .as_deref()
         .map(|name| recipe.selection(&s.profile, name))
         .transpose()?;
     for assignment in &mut s.assignments {
@@ -1570,6 +2000,7 @@ fn mutate(
     input: &Value,
     raw: &[u8],
     actor: &str,
+    verified: &freehand_review::Verified,
 ) -> Result<Value> {
     match command {
         "task advance-writer" => advance_writer(s, input, actor),
@@ -1700,7 +2131,7 @@ fn mutate(
                 ensure!(
                     !s.assignments
                         .iter()
-                        .any(|a| a.spec.role == "writer" && !terminal(a)),
+                        .any(|a| writer_in_flight(&a.spec.role, &a.state)),
                     "one active writer only"
                 );
             }
@@ -1735,20 +2166,52 @@ fn mutate(
                 json!({"assignment":id,"state":"prepared","timing":s.profile.bounds.enforcement,"observed_effort":"unknown"}),
             )
         }
-        "assignment handoff" => handoff(s, root, input, actor),
+        "assignment handoff" => handoff(s, root, input, actor, verified),
         "assignment observe" => {
             let receipt: Receipt = decode(input)?;
+            let freehand_writer = s
+                .assignments
+                .iter()
+                .any(|a| a.spec.id == receipt.assignment && freehand_review::selected_writer(a));
+            ensure!(
+                receipt.state != "completed" || !freehand_writer,
+                "FreeHand writer completion requires writer complete-freehand with the exact terminal stream"
+            );
             let id = put(root, raw)?;
             register(s, id.clone(), "invocation-receipt");
-            observe(s, receipt, id)?;
-            Ok(json!({"recorded":true}))
+            let mut result = json!({"recorded":true});
+            // A launch intent commits its authoritative launch time and
+            // deadline with this operation; replay checks the cache against it.
+            if let (Some(Value::Object(launch)), Some(fields)) =
+                (observe(s, receipt, id)?, result.as_object_mut())
+            {
+                fields.extend(launch);
+            }
+            Ok(result)
         }
-        "review import" | "review import-chunked" => {
+        "writer complete-freehand" => complete_freehand_writer(s, root, input),
+        "review import" | "review import-chunked" | "review import-freehand" => {
+            // Transport evidence reported with every outcome of its import.
+            let mut always = serde_json::Map::new();
+            let mut owner: Option<String> = None;
+            // A format 9 review may cite only what retained replay proves
+            // registered by this revision, plus what this import registers
+            // before its validation, exactly as typed replay derives them.
+            // An import never moves a record into format 9: replay refused
+            // any earlier record that would need the writer fence, and an
+            // import changes no writer route, so this import replays in the
+            // branch that produced `provable`. Earlier formats keep the
+            // cached registry rule.
+            let provable = verified.registered();
+            // Objects that a FreeHand import registers before validation.
+            let mut transport: Vec<String> = Vec::new();
             let checked = if command == "review import-chunked" {
                 let paths: agy_review::Import = decode(input)?;
                 let terminal = agy_review::private_read(root, &paths.result)?;
                 let review: ReviewSpec = parse(&terminal)?;
-                review_validate(s, &review)?;
+                // Chunked prevalidation runs before this import registers
+                // anything, so no newly registered object is citable.
+                review_validate(s, &review, Citable::at(provable, &s.objects, &[]))?;
                 let assignment = s
                     .assignments
                     .iter()
@@ -1759,15 +2222,80 @@ fn mutate(
                     .iter()
                     .find(|p| p.id == assignment.spec.packet)
                     .context("unknown packet")?;
-                ensure!(
+                check_import_command(
+                    command,
                     agy_review::required(assignment, packet),
-                    "chunked import requires an experimental Antigravity packet"
-                );
+                    freehand_review::selected(assignment),
+                )?;
                 let evidence =
                     agy_review::verify(root, &paths, &terminal, assignment, packet, &review)?;
                 let evidence_id = put(root, &encoded(&evidence)?)?;
                 register(s, evidence_id.clone(), "review/agy-chunk-evidence");
-                Some((terminal, evidence, evidence_id))
+                // Both dispositions of a chunked import name the evidence they
+                // registered, so replay can register it at this revision for
+                // later reviews that cite it. Historical incomplete results
+                // name none and keep that shape.
+                always.insert("agy_chunk_evidence".into(), evidence);
+                always.insert("agy_evidence_object".into(), json!(evidence_id));
+                Some(terminal)
+            } else if command == "review import-freehand" {
+                let paths: freehand_review::Import = decode(input)?;
+                let terminal = freehand_review::private_read(root, &paths.result)?;
+                let events = freehand_review::private_read(root, &paths.events)?;
+                // The reviewer is the owner of the registered output, whatever
+                // the terminal output claims. Retained replay resolves the
+                // same owner from the committed request and applies the same
+                // command, stage and stream rules to every committed
+                // disposition of this import.
+                let targets = s
+                    .assignments
+                    .iter()
+                    .map(ReviewTarget::cached)
+                    .collect::<Vec<_>>();
+                let reviewer = freehand_review::output_owner(&targets, &paths.result)?;
+                // A FreeHand transport is never a chunked Antigravity one, so
+                // this command reads the FreeHand fact alone.
+                check_import_command(command, false, reviewer.freehand())?;
+                freehand_review::check_stage(
+                    s.reviews.iter().any(|r| r.spec.assignment == reviewer.id),
+                    s.packets
+                        .iter()
+                        .find(|p| p.id == reviewer.packet)
+                        .map(|p| &p.spec),
+                    s.current_artifact.as_deref(),
+                )?;
+                let mut evidence = freehand_review::verify(&paths, reviewer, &terminal, &events)?;
+                // A retained terminal result fixes the stream for this invocation,
+                // whether its review was accepted, incomplete or rejected. The
+                // prior stream comes from the transport evidence that each
+                // committed FreeHand import result names, which replay verified
+                // in this transaction. The object registry is not consulted:
+                // evidence bytes registered earlier for another purpose keep
+                // that first kind. A reconciled retry can produce a result from
+                // a new session.
+                let invocation = evidence["invocation"]
+                    .as_str()
+                    .context("FreeHand completion lacks its session ID")?;
+                ensure!(
+                    verified
+                        .freehand_review_stream(reviewer.id, invocation)
+                        .is_none_or(|prior| evidence["events_sha256"] == prior),
+                    "FreeHand invocation already retained a different terminal stream"
+                );
+                owner = Some(reviewer.id.to_owned());
+                // Keep the exact accepted stream beside the original review bytes.
+                let events_id = put(root, &events)?;
+                register(s, events_id.clone(), "review/freehand-events");
+                evidence["events_object"] = json!(events_id);
+                // Retained replay requires the stored evidence to be exactly
+                // these bytes, the encoding of the committed inline value.
+                let evidence_id = put(root, &encoded(&evidence)?)?;
+                register(s, evidence_id.clone(), "review/freehand-evidence");
+                transport.push(events_id);
+                transport.push(evidence_id.clone());
+                always.insert("freehand_evidence".into(), evidence);
+                always.insert("freehand_evidence_object".into(), json!(evidence_id));
+                Some(terminal)
             } else {
                 if let Some(assignment) = s
                     .assignments
@@ -1779,20 +2307,34 @@ fn mutate(
                         .iter()
                         .find(|p| p.id == assignment.spec.packet)
                         .context("unknown packet")?;
-                    ensure!(
-                        !agy_review::required(assignment, packet),
-                        "Antigravity chunked review requires review import-chunked with complete transport evidence"
-                    );
+                    check_import_command(
+                        command,
+                        agy_review::required(assignment, packet),
+                        freehand_review::selected(assignment),
+                    )?;
                 }
                 None
             };
-            let raw = checked
-                .as_ref()
-                .map_or(raw, |(terminal, _, _)| terminal.as_slice());
+            let raw = checked.as_deref().unwrap_or(raw);
             let id = put(root, raw)?;
             register(s, id.clone(), "review/raw-original");
+            // What this import registered before the validation below, as
+            // typed replay derives it: a plain import its original, and a
+            // FreeHand import also its stream and transport evidence. A
+            // chunked review keeps the rule of its prevalidation above, so
+            // neither its original nor its chunk evidence is citable.
+            let mut pending: Vec<&str> = transport.iter().map(String::as_str).collect();
+            if command != "review import-chunked" {
+                pending.push(&id);
+            }
             let result = parse::<ReviewSpec>(raw).and_then(|r| {
-                review_validate(s, &r)?;
+                if let Some(owner) = &owner {
+                    ensure!(
+                        &r.assignment == owner,
+                        "review assignment does not match the registered FreeHand output destination"
+                    );
+                }
+                review_validate(s, &r, Citable::at(provable, &s.objects, &pending))?;
                 Ok(r)
             });
             match result {
@@ -1809,7 +2351,10 @@ fn mutate(
                         .find(|a| a.spec.id == spec.assignment)
                         .unwrap()
                         .state = "blocked".into();
-                    Ok(json!({"validation":"incomplete","original":id,"reason":error}))
+                    let mut result =
+                        json!({"validation":"incomplete","original":id,"reason":error});
+                    result.as_object_mut().unwrap().extend(always);
+                    Ok(result)
                 }
                 Ok(spec) => {
                     for f in &spec.findings {
@@ -1827,17 +2372,16 @@ fn mutate(
                         spec,
                     });
                     let mut result = json!({"validation":"valid_structure_only","review":id,"truth_and_authority":"not_attested"});
-                    if let Some((_, evidence, evidence_id)) = checked {
-                        result["agy_chunk_evidence"] = evidence;
-                        result["agy_evidence_object"] = json!(evidence_id);
-                    }
+                    result.as_object_mut().unwrap().extend(always);
                     Ok(result)
                 }
                 Err(e) => {
-                    let assignment = input
-                        .get("assignment")
-                        .and_then(Value::as_str)
-                        .map(String::from);
+                    let assignment = owner.or_else(|| {
+                        input
+                            .get("assignment")
+                            .and_then(Value::as_str)
+                            .map(String::from)
+                    });
                     let error = e.to_string();
                     s.invalid_results.push(Attempt {
                         object: id.clone(),
@@ -1845,7 +2389,9 @@ fn mutate(
                         at: now(),
                         error: error.clone(),
                     });
-                    Ok(json!({"validation":"rejected","original":id,"reason":error}))
+                    let mut result = json!({"validation":"rejected","original":id,"reason":error});
+                    result.as_object_mut().unwrap().extend(always);
+                    Ok(result)
                 }
             }
         }
@@ -1975,6 +2521,125 @@ fn mutate(
         _ => bail!("unknown mutation command; see docs/cli.md"),
     }
 }
+/// Record one FreeHand writer completion atomically with the verified original
+/// terminal summary and stdout stream.
+fn complete_freehand_writer(s: &mut State, root: &Path, input: &Value) -> Result<Value> {
+    let completion: FreeHandWriterCompletion = decode(input)?;
+    let terminal = freehand_review::private_read(root, &completion.result)?;
+    let events = freehand_review::private_read(root, &completion.events)?;
+    let mut owners = s
+        .assignments
+        .iter()
+        .filter(|a| Path::new(&a.spec.output_destination) == completion.result);
+    let assignment = owners
+        .next()
+        .context("FreeHand writer completion requires a registered output destination")?;
+    ensure!(
+        owners.next().is_none(),
+        "FreeHand result matches more than one registered output destination"
+    );
+    ensure!(
+        completion.receipt.assignment == assignment.spec.id,
+        "receipt assignment does not match the registered FreeHand output destination"
+    );
+    let packet = freehand_review::writer_packet(root, s, assignment)?;
+    let receipt = &completion.receipt;
+    freehand_review::verify_writer_session(s, assignment, receipt)?;
+    let mut evidence = freehand_review::verify_writer(
+        assignment,
+        receipt,
+        &packet.id,
+        &packet.spec.artifact,
+        &terminal,
+        &events,
+    )?;
+    // A retained terminal result fixes the stream for this invocation.
+    for (id, kind) in &s.objects {
+        if kind == "writer/freehand-evidence" {
+            let prior: Value = parse(&object(root, id)?)?;
+            ensure!(
+                prior["assignment"] != assignment.spec.id.as_str()
+                    || prior["invocation"] != evidence["invocation"]
+                    || prior["events_sha256"] == evidence["events_sha256"],
+                "FreeHand invocation already retained a different terminal stream"
+            );
+        }
+    }
+    let index = s
+        .assignments
+        .iter()
+        .position(|a| a.spec.id == completion.receipt.assignment)
+        .context("unknown assignment")?;
+    let receipt_id = put(root, &encoded(&input["receipt"])?)?;
+    register(s, receipt_id.clone(), "invocation-receipt");
+    observe(s, completion.receipt, receipt_id.clone())?;
+    let result_id = put(root, &terminal)?;
+    register(s, result_id.clone(), "writer/freehand-result");
+    let events_id = put(root, &events)?;
+    register(s, events_id.clone(), "writer/freehand-events");
+    evidence["receipt_object"] = json!(receipt_id);
+    evidence["result_object"] = json!(result_id);
+    evidence["events_object"] = json!(events_id);
+    let evidence_id = put(root, &encoded(&evidence)?)?;
+    register(s, evidence_id.clone(), "writer/freehand-evidence");
+    // The receipt, report and stream above may share bytes registered earlier
+    // under another kind; replay reads them through this committed witness.
+    // The witness kind itself is how replay and a later completion discover
+    // every retained witness, so identical bytes first registered under
+    // another kind are refused here, before anything commits.
+    ensure!(
+        s.objects
+            .get(&evidence_id)
+            .is_some_and(|kind| kind == "writer/freehand-evidence"),
+        "FreeHand writer evidence bytes are already registered under another kind"
+    );
+    // observe() appended this receipt; bind it to the verification object.
+    if let Some(observation) = s.assignments[index].observations.last_mut() {
+        observation.freehand_evidence = Some(evidence_id.clone());
+    }
+    Ok(json!({"recorded":true,"freehand_writer_evidence":evidence,
+              "freehand_writer_evidence_object":evidence_id,
+              "validation":"structural transport evidence only; source changes and checks are host-verified"}))
+}
+/// A frozen route can still select FreeHand, either directly or through the
+/// remaining recipe candidates after the initial and preflight skips. Fixed
+/// independent reviewers are never candidates: fallback skips them and a
+/// handoff refuses them, so they neither fence the record nor limit effort.
+fn freehand_writer_route(
+    task: &TaskSpec,
+    profile: &Profile,
+    preflight_skips: usize,
+) -> Result<bool> {
+    match &task.writer_recipe {
+        Some(recipe) => {
+            for name in recipe
+                .members(profile)?
+                .iter()
+                .skip(recipe.unavailable.len() + preflight_skips)
+                .filter(|name| !task.reviewers.contains(*name))
+            {
+                if profile.agent(name)?.transport == profile::FREEHAND_TRANSPORT {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        None => Ok(profile.agent(&task.writer)?.transport == profile::FREEHAND_TRANSPORT),
+    }
+}
+
+fn freehand_writer_task(s: &State) -> Result<bool> {
+    Ok(s.assignments.iter().any(freehand_review::selected_writer)
+        || freehand_writer_route(&s.spec, &s.profile, s.writer_preflight_unavailable.len())?)
+}
+fn freehand_task(s: &State) -> bool {
+    s.assignments.iter().any(freehand_review::selected)
+        || s.spec.reviewers.iter().any(|name| {
+            s.profile
+                .agent(name)
+                .is_ok_and(|agent| agent.transport == profile::FREEHAND_TRANSPORT)
+        })
+}
 fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> Result<Value> {
     nonempty(key, "idempotency key")?;
     ensure!(expected == 0, "task create expects revision zero");
@@ -2038,9 +2703,13 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
     }
     let mut c = connection(&root, true)?;
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let fingerprint = hash(&encoded(
-        &json!({"command":req.command,"input":hash(raw),"profile":hash(&profile_raw),"actor":actor,"expected":expected}),
-    )?);
+    let fingerprint = operation_fingerprint(
+        &req.command,
+        &hash(raw),
+        actor,
+        expected,
+        Some(&hash(&profile_raw)),
+    )?;
     if let Some((old, response)) = tx
         .query_row(
             "SELECT fingerprint,response FROM operations WHERE key=?",
@@ -2087,6 +2756,14 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
         opt_in_capture: None,
         writer_preflight_unavailable: vec![],
     };
+    if freehand_task(&s) {
+        // Older engines would accept a plain import for this reviewer.
+        s.schema_version = s.schema_version.max(freehand_review::RECORD_FORMAT);
+    }
+    if freehand_writer_task(&s)? {
+        // Reviewer-only engines would accept a bare writer completion.
+        s.schema_version = s.schema_version.max(freehand_review::WRITER_RECORD_FORMAT);
+    }
     let id = put(&root, &profile_raw)?;
     register(&mut s, id, "profile/private-resolved-preferences");
     let id = put(&root, raw)?;
@@ -2101,6 +2778,7 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
         input_hash: hash(raw),
     });
     let response = json!({"record":root,"task":s.spec.task,"revision":1,"state":s.state,"blockers":blockers(&s)});
+    freehand_review::verify_committed_transition(&s.events[0], None, &s.state, &response, None)?;
     tx.execute(
         "INSERT INTO state VALUES(1,?,1,?)",
         params![i64::try_from(s.schema_version)?, serde_json::to_string(&s)?],
@@ -2115,6 +2793,22 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
     fault("after-commit")?;
     Ok(response)
 }
+fn operation_fingerprint(
+    command: &str,
+    input: &str,
+    actor: &str,
+    expected: u64,
+    profile: Option<&str>,
+) -> Result<String> {
+    let request = match profile {
+        Some(profile) => {
+            json!({"command": command, "input": input, "profile": profile, "actor": actor, "expected": expected})
+        }
+        None => json!({"command": command, "input": input, "actor": actor, "expected": expected}),
+    };
+    Ok(hash(&encoded(&request)?))
+}
+
 pub fn run(req: Request) -> Result<Value> {
     let read_only = matches!(
         req.command.as_str(),
@@ -2160,12 +2854,19 @@ pub fn run(req: Request) -> Result<Value> {
     let root = req.record.as_deref().context("--record required")?;
     let mut c = connection(root, false)?;
     if read_only {
-        let s = load(&c)?;
+        let snapshot = c.transaction()?;
+        let s = load(&snapshot)?;
         validate_root(root, &s)?;
         verify(root, &s.objects)?;
+        let record_sha256 = if matches!(req.command.as_str(), "task show" | "task check") {
+            Some(hash(&encoded(&s)?))
+        } else {
+            None
+        };
         return match req.command.as_str() {
-            "task show" => Ok(summary(&s)),
+            "task show" => Ok(summary(&s, record_sha256.as_deref())),
             "task check" => {
+                let unconfirmed = freehand_review::verify_retained_writers(root, &s, &snapshot)?;
                 let mut b = blockers(&s);
                 if let Some(a) = s
                     .artifacts
@@ -2175,9 +2876,18 @@ pub fn run(req: Request) -> Result<Value> {
                 {
                     b.push(format!("live source verification: {e}"));
                 }
-                Ok(
-                    json!({"revision":s.revision,"state":s.state,"integrity":"verified","completion_blockers":b,"live_source":live_source(&s),"evidence_limit":"structure and hashes cannot attest truth, authority, runtime effort or worker liveness"}),
-                )
+                // Dispatch helpers require committed_status. It is set only
+                // after the committed history and assignment lifecycle checks
+                // above pass; older binaries omit it.
+                let mut checked = json!({"revision":s.revision,"state":s.state,"integrity":"verified","committed_status":"verified","completion_blockers":b,"live_source":live_source(&s),"evidence_limit":"structure and hashes cannot attest truth, authority, runtime effort or worker liveness"});
+                if let Some(digest) = record_sha256 {
+                    checked["record_sha256"] = json!(digest);
+                }
+                // A record before format 9 may preserve a rejection that
+                // replay could not confirm; report it and its limit. The
+                // result shape is unchanged when there is none.
+                freehand_review::report_unconfirmed_rejections(&mut checked, &unconfirmed);
+                Ok(checked)
             }
             "task export" => {
                 #[derive(Deserialize)]
@@ -2249,12 +2959,15 @@ pub fn run(req: Request) -> Result<Value> {
     nonempty(key, "idempotency key")?;
     let expected = req.expect.context("--expect required")?;
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let fingerprint = hash(&encoded(
-        &json!({"command":req.command,"input":hash(&raw),"actor":actor,"expected":expected}),
-    )?);
+    let fingerprint = operation_fingerprint(&req.command, &hash(&raw), actor, expected, None)?;
     let mut s = load(&tx)?;
     validate_root(root, &s)?;
     verify(root, &s.objects)?;
+    // Every mutation stores the cached status in its committed response.
+    // Replay retained writers, recipe advances, stage, reviews, launch timing
+    // and the committed lifecycle in this transaction first. Handoff reads the
+    // committed launch deadlines, and the commit check the derived advances.
+    let mut verified = freehand_review::replay_retained_writers(root, &s, &tx)?;
     if let Some((old, response)) = tx
         .query_row(
             "SELECT fingerprint,response FROM operations WHERE key=?",
@@ -2279,7 +2992,8 @@ pub fn run(req: Request) -> Result<Value> {
         !matches!(s.state.as_str(), "completed" | "cancelled") || req.command == "task reconcile",
         "terminal task is immutable except reconciliation; no round reset"
     );
-    let result = mutate(&mut s, root, &req.command, &input, &raw, actor)?;
+    let previous_state = s.state.clone();
+    let result = mutate(&mut s, root, &req.command, &input, &raw, actor, &verified)?;
     // Fence chunked records from older engines, including existing prototype
     // records when they next commit an operation through this build.
     if s.packets
@@ -2288,6 +3002,12 @@ pub fn run(req: Request) -> Result<Value> {
         || s.assignments.iter().any(agy_review::selected_at_launch)
     {
         s.schema_version = s.schema_version.max(agy_review::RECORD_FORMAT);
+    }
+    if freehand_task(&s) {
+        s.schema_version = s.schema_version.max(freehand_review::RECORD_FORMAT);
+    }
+    if freehand_writer_task(&s)? {
+        s.schema_version = s.schema_version.max(freehand_review::WRITER_RECORD_FORMAT);
     }
     let id = put(root, &raw)?;
     register(&mut s, id, "operation/input-original");
@@ -2302,6 +3022,23 @@ pub fn run(req: Request) -> Result<Value> {
         input_hash: hash(&raw),
     });
     let response = json!({"revision":s.revision,"state":s.state,"result":result,"blockers":blockers(&s),"live_source":live_source(&s)});
+    // Refuse a transition that task check would later reject, so a committed
+    // record keeps its repair path. A writer advance must match the outcome
+    // derived from the creation-anchored recipe, not its own result.
+    let derived = if req.command == "task advance-writer" {
+        Some(verified.advances.derive(&raw)?)
+    } else {
+        None
+    };
+    freehand_review::verify_committed_transition(
+        s.events
+            .last()
+            .context("pending operation lacks its event")?,
+        Some(previous_state.as_str()),
+        &s.state,
+        &response,
+        derived.as_ref(),
+    )?;
     let stored_version: i64 = tx.query_row(
         "SELECT schema_version FROM state WHERE singleton=1",
         [],
@@ -2315,7 +3052,7 @@ pub fn run(req: Request) -> Result<Value> {
         // Rebuild historical CHECK constraints transactionally. Keep the old
         // row intact until the final update; rollback preserves its marker/body.
         tx.execute_batch("ALTER TABLE state RENAME TO state_previous_format;
-            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7)), revision INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8,9)), revision INTEGER NOT NULL, body TEXT NOT NULL);
             INSERT INTO state SELECT * FROM state_previous_format;
             DROP TABLE state_previous_format;")?;
     }
