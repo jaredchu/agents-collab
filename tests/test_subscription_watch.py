@@ -41,13 +41,18 @@ class Terminal:
         case.addCleanup(self.stop)
 
     def stop(self):
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(3)
-            except subprocess.TimeoutExpired:
+        if self.process.poll() is not None:
+            return
+        self.process.terminate()
+        deadline = time.monotonic() + 3
+        while self.process.poll() is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 self.process.kill()
                 self.process.wait(3)
+                return
+            # Keep consuming terminal output so screen restoration can flush.
+            self.read(min(remaining, 0.1))
 
     def size(self, rows, columns):
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
