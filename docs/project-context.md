@@ -49,12 +49,13 @@ CLI refused import because the saved session lacked the evidence to verify it.
 ### Current overview
 
 The scoped explicit-review beta covers Codex CLI on macOS arm64 with manual
-records and a configured Claude CLI reviewer. Preview.11 carries the same
-beta scope with the optional experimental CLI v0.1.8.
-[Preview.11 notes](releases/v0.2.0-preview.11.md) ·
+records and a configured Claude CLI reviewer. Preview.12 carries the same
+beta scope and packages optional CLI v0.1.9 with opt-in FreeHand writing and
+reviewing.
+[Preview.12 notes](releases/v0.2.0-preview.12.md) ·
 [Beta qualification](#preview9-explicit-review-beta-qualification)
 
-An unreleased reviewer launch update uses Claude safe mode with explicit empty
+The preview.12 reviewer launch update uses Claude safe mode with explicit empty
 MCP configuration and blocks Antigravity's known user skill, plugin and MCP
 discovery paths on macOS. The same synthetic packet passed and imported in
 Claude Code 2.1.337, Antigravity CLI 1.5.27 and the existing isolated Grok
@@ -64,7 +65,7 @@ empty skill and MCP inventories. Use the removal check in the
 [review procedure](../skills/agents-collab/references/review-protocol.md#fresh-antigravity-cli-review)
 when Antigravity supports a native clean discovery option.
 
-The source backend offers an opt-in FreeHand reviewer transport. On 10
+The preview.12 backend offers an opt-in FreeHand reviewer transport. On 10
 December 2026, a fresh FreeHand 0.1.5 process in OrbStack on macOS arm64
 reviewed an existing four-file commit and imported its exact terminal
 response with verified stream evidence. The review returned
