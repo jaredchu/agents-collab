@@ -432,7 +432,7 @@ class Website(unittest.TestCase):
                         r"|tree/main/evals/cli-usefulness/[0-9]{4}-[0-9]{2}-[0-9]{2}/artifacts)", ref
                     )
                     astra_ref = re.fullmatch(
-                        re.escape(REPO_URL) + r"/blob/(?:main|[0-9a-f]{40})/evals/astra-review-transport/"
+                        re.escape(REPO_URL) + r"/blob/(?:main|[0-9a-f]{40})/evals/(?:astra-review-transport|opus-astra-review)/"
                         r"[0-9]{4}-[0-9]{2}-[0-9]{2}/(?:protocol\.md|fixtures\.json|results\.md)", ref
                     )
                     self.assertTrue(ref in allowed or study_ref or quality_ref or cli_ref or astra_ref, ref)

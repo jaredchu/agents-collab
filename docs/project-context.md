@@ -46,6 +46,14 @@ CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
 
+### Paired Opus and Astra review workflows
+
+On December 11, 2026, Claude Code with Opus 5.5 and FreeHand with GPT-6.2
+Astra reviewed the same eight synthetic fixtures. The first-attempt
+import counts were 8/8 and 7/8 respectively.
+The first-attempt import failures were F02 (FreeHand). All sixteen outcomes and the frozen protocol are public.
+[Experiment results](../evals/opus-astra-review/2026-12-11/results.md)
+
 ### Paired Astra review transport experiment
 
 On December 11, 2026, both clients found all five seeded regressions and
@@ -763,6 +771,9 @@ configured Claude CLI reviewer.
 
 - [x] Publish the [paired Astra review experiment](../evals/astra-review-transport/2026-12-11/results.md),
   including the frozen fixtures and both rejected imports.
+
+- [x] Publish the [paired Opus and Astra review comparison](../evals/opus-astra-review/2026-12-11/results.md)
+  on the same eight synthetic fixtures.
 
 ### Open work
 
