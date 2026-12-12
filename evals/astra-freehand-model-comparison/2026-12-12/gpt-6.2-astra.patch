@@ -1,0 +1,27 @@
+diff --git a/batch.py b/batch.py
+index 6cb4329..86349ba 100644
+--- a/batch.py
++++ b/batch.py
+@@ -2,4 +2,4 @@ import rates
+ 
+ 
+ def invoice_fees(lines):
+-    return [amount_cents * rates.rate_basis_points(tier) // 10000 for amount_cents, tier in lines]
++    return [rates.fee_cents(amount_cents, tier) for amount_cents, tier in lines]
+diff --git a/rates.py b/rates.py
+index 711f720..ef17323 100644
+--- a/rates.py
++++ b/rates.py
+@@ -1,6 +1,10 @@
++_RATES = {'standard': 700, 'member': 450, 'exempt': 0}
++
++
+ def rate_basis_points(tier: str) -> int:
+-    return {'standard': 700, 'member': 450, 'exempt': 0}.get(tier, 700)
++    return _RATES.get(tier.strip().casefold(), _RATES['standard'])
+ 
+ 
+ def fee_cents(amount_cents: int, tier: str) -> int:
+-    return amount_cents * rate_basis_points(tier) // 10000
++    numerator = max(0, amount_cents) * rate_basis_points(tier)
++    return (numerator + 5_000) // 10_000

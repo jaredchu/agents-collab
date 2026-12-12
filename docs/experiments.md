@@ -374,3 +374,17 @@ first attempt. Astra still found all five seeded regressions and passed all
 three clean controls. The original paired trial remains available above.
 [Rerun report](../evals/opus-astra-review/2026-12-11/freehand-rerun.md) ·
 [Every attempt](../evals/opus-astra-review/2026-12-11/freehand-rerun.json)
+
+## 11. GPT-6.3 and GPT-6.2 Astra through FreeHand
+
+On 12 December 2026, both model versions used FreeHand 0.1.5 on one
+two-file writing task and two sealed review fixtures. Both writer
+patches passed all nine checks and passed again when reapplied to a clean
+baseline. Both reviewers passed the clean clamp refactor and identified
+the seeded last-page pagination regression. All six first-attempt
+writer and review imports verified. The correctness and import results
+tied on these fixtures.
+
+[Protocol](../evals/astra-freehand-model-comparison/2026-12-12/protocol.md) ·
+[Sanitized fixtures](../evals/astra-freehand-model-comparison/2026-12-12/fixtures.json) ·
+[All results and patches](../evals/astra-freehand-model-comparison/2026-12-12/results.md)
