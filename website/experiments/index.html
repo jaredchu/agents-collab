@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A Codex skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/experiments/#page","url":"https://agents-collab.com/experiments/","name":"AI collaboration experiments and results — Agents Collab","description":"Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.","inLanguage":"en","dateModified":"2026-12-11","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/experiments/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/experiments/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Experiments","item":"https://agents-collab.com/experiments/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A Codex skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/experiments/#page","url":"https://agents-collab.com/experiments/","name":"AI collaboration experiments and results — Agents Collab","description":"Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.","inLanguage":"en","dateModified":"2026-12-12","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/experiments/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/experiments/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Experiments","item":"https://agents-collab.com/experiments/"}]}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -51,8 +51,25 @@
       <p class="kicker">Lab notebook</p>
       <p class="breadcrumb"><a href="../">Home</a> / Experiments</p>
       <h1>Testing collaboration and its tooling</h1>
-      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-11">11 December 2026</time></p>
+      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-12">12 December 2026</time></p>
       <p class="lede">Matched Opus trials compared requested reasoning effort on small synthetic reviews and repairs. A separate Antigravity test checked whether the CLI could verify the evidence behind a large review. Earlier CLI, quality and routing studies follow.</p>
+
+      <h2 id="astra-freehand-model-comparison"><span class="num">12 December 2026 · Matched writer and review experiment</span>GPT-6.3 and GPT-6.2 Astra through FreeHand</h2>
+      <p>Both model versions used FreeHand 0.1.5 on the same two-file invoice repair, clean clamp refactor, and seeded pagination regression.</p>
+      <div class="table-wrap" role="region" aria-labelledby="astra-model-caption" tabindex="0">
+        <table>
+          <caption id="astra-model-caption">Writer and review outcomes through FreeHand</caption>
+          <thead><tr><th scope="col">Measure</th><th scope="col">GPT-6.2 Astra</th><th scope="col">GPT-6.3 Astra</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Writer checks after clean patch replay</th><td>9/9</td><td>9/9</td></tr>
+            <tr><th scope="row">Clean control passed</th><td>1/1</td><td>1/1</td></tr>
+            <tr><th scope="row">Seeded regression found</th><td>1/1</td><td>1/1</td></tr>
+            <tr><th scope="row">First-attempt imports</th><td>3/3</td><td>3/3</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Correctness and imports tied across the one writer task and two reviews per model. All four reviews used zero tools.</p>
+      <p><a href="https://github.com/jaredchu/agents-collab/blob/main/evals/astra-freehand-model-comparison/2026-12-12/protocol.md">Protocol</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/astra-freehand-model-comparison/2026-12-12/fixtures.json">Sanitized fixtures and scoring keys</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/astra-freehand-model-comparison/2026-12-12/results.md">All results and patches</a></p>
 
       <h2 id="opus-astra-review"><span class="num">11 December 2026 · Paired workflow experiment</span>Opus through Claude and Astra through FreeHand</h2>
       <p>Claude Opus 5.5 and GPT-6.2 Astra reviewed the same eight synthetic Python patches as the Astra transport study. Each workflow requested High effort and ran in a fresh packet-only session.</p>

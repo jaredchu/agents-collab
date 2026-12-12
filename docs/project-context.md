@@ -46,6 +46,16 @@ CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
 
+### Astra model comparison through FreeHand
+
+On December 12, 2026, GPT-6.3 and GPT-6.2 Astra used FreeHand 0.1.5 with
+preview.13 and CLI v0.1.10. Each passed all nine checks on the same two-file
+invoice repair, including a clean patch replay. Each passed the clean review
+fixture and found the seeded pagination regression. All six first-attempt
+imports verified. The report includes both patches and all four review
+outcomes and retains the scope of the small matched comparison.
+[Protocol and results](../evals/astra-freehand-model-comparison/2026-12-12/results.md)
+
 ### Paired Opus and Astra review workflows
 
 On December 11, 2026, Claude Code with Opus 5.5 and FreeHand with GPT-6.2

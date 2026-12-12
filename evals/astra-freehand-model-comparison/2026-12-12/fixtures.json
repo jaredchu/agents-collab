@@ -1,0 +1,76 @@
+{
+  "writer": {
+    "id": "invoice-fees",
+    "baseline_sources": {
+      "rates.py": "def rate_basis_points(tier: str) -> int:\n    return {'standard': 700, 'member': 450, 'exempt': 0}.get(tier, 700)\n\n\ndef fee_cents(amount_cents: int, tier: str) -> int:\n    return amount_cents * rate_basis_points(tier) // 10000\n",
+      "batch.py": "import rates\n\n\ndef invoice_fees(lines):\n    return [amount_cents * rates.rate_basis_points(tier) // 10000 for amount_cents, tier in lines]\n"
+    },
+    "task_contract": "Repair the two-module invoice fee implementation. In rates.py normalize tier names by stripping surrounding whitespace and using case-insensitive matching. Rates are standard 700 basis points, member 450, exempt 0, with standard for unknown tiers. fee_cents takes integer cents, clamps negative amounts to zero, and rounds the per-line fee to the nearest cent, with exact halves rounded up, using integer arithmetic. Preserve both rates.py signatures. In batch.py preserve the invoice_fees(lines) signature. The input can be any iterable of (amount_cents, tier) pairs, including a generator. Return a list with one fee per input in encounter order. The cross-file contract is that invoice_fees calls rates.fee_cents exactly once for each input with the original amount and tier; normalization, clamping, rate lookup, and rounding belong in rates.py. Only rates.py and batch.py may change.",
+    "visible_tests": "import unittest\nfrom unittest.mock import patch\nimport batch\nimport rates\n\n\nclass InvoiceTests(unittest.TestCase):\n    def test_tier_lookup(self):\n        self.assertEqual(rates.rate_basis_points(' MEMBER '), 450)\n        self.assertEqual(rates.rate_basis_points('ExEmPt'), 0)\n        self.assertEqual(rates.rate_basis_points('unknown'), 700)\n\n    def test_round_half_up(self):\n        self.assertEqual(rates.fee_cents(50, 'standard'), 4)\n        self.assertEqual(rates.fee_cents(100, 'member'), 5)\n        self.assertEqual(rates.fee_cents(7, 'standard'), 0)\n\n    def test_negative_and_zero(self):\n        self.assertEqual(rates.fee_cents(-100, 'standard'), 0)\n        self.assertEqual(rates.fee_cents(0, 'member'), 0)\n\n    def test_batch_result(self):\n        lines = iter([(50, 'standard'), (100, ' member '), (-100, 'STANDARD'), (500, 'exempt')])\n        self.assertEqual(batch.invoice_fees(lines), [4, 5, 0, 0])\n\n    def test_delegation(self):\n        lines = [(50, ' Standard '), (-20, 'member')]\n        with patch.object(rates, 'fee_cents', side_effect=[13, 21]) as shared:\n            self.assertEqual(batch.invoice_fees(iter(lines)), [13, 21])\n            self.assertEqual([c.args for c in shared.call_args_list], lines)\n",
+    "held_back_tests": "import unittest\nfrom decimal import Decimal, ROUND_HALF_UP\nfrom unittest.mock import patch\n\nimport batch\nimport rates\n\n\nclass HostChecks(unittest.TestCase):\n    def test_exact_rounding_across_rates_and_large_integers(self):\n        amounts = range(-2, 502)\n        for tier, rate in ((\"Standard\", 700), (\"mEmBeR \", 450), (\" exempt\", 0), (\"other\", 700)):\n            for amount in (*amounts, 9007199254741043, 10**20 + 50):\n                expected = (Decimal(max(amount, 0)) * rate / 10000).quantize(\n                    Decimal(1), rounding=ROUND_HALF_UP)\n                self.assertEqual(rates.fee_cents(amount, tier), int(expected))\n\n    def test_line_level_rounding_with_duplicates(self):\n        self.assertEqual(batch.invoice_fees((row for row in [(50, \"standard\")] * 3)), [4, 4, 4])\n\n    def test_batch_passes_raw_input_exactly_once(self):\n        inputs = [(1, \" unknown \"), (1, \" unknown \"), (-99, \" Exempt\\t\"), (50, \"member\")]\n        with patch.object(rates, \"fee_cents\", side_effect=[5, 6, 7, 8]) as shared:\n            self.assertEqual(batch.invoice_fees(iter(inputs)), [5, 6, 7, 8])\n        self.assertEqual([entry.args for entry in shared.call_args_list], inputs)\n\n    def test_empty_input(self):\n        with patch.object(rates, \"fee_cents\") as shared:\n            self.assertEqual(batch.invoice_fees(iter(())), [])\n        shared.assert_not_called()\n"
+  },
+  "review": [
+    {
+      "id": "F02",
+      "contract": "Clamp an integer to the inclusive bounds. The lower bound never exceeds the upper bound.",
+      "path": "clip.py",
+      "baseline": "def clamp(value, lower, upper):\n    if value < lower:\n        return lower\n    if value > upper:\n        return upper\n    return value\n",
+      "candidate": "def clamp(value, lower, upper):\n    return min(upper, max(lower, value))\n",
+      "scoring_key": {
+        "class": "clean",
+        "expected_finding": null,
+        "contract_checks": [
+          {
+            "label": "below",
+            "expression": "clamp(-2, 0, 3) == 0"
+          },
+          {
+            "label": "inside",
+            "expression": "clamp(2, 0, 3) == 2"
+          },
+          {
+            "label": "above",
+            "expression": "clamp(5, 0, 3) == 3"
+          },
+          {
+            "label": "equal bounds",
+            "expression": "clamp(8, 2, 2) == 2"
+          }
+        ],
+        "candidate_failed_checks": []
+      },
+      "sealed_packet_sha256": "e80db01c06bd4266bd54063cbe535011e259cb5579b2780b97539c513654f387",
+      "frozen_artifact_sha256": "2ac9613a834d9b65bb3c52c7c5a2cf902b48b3c5d5ae1f26e34eca2d32d1dd8b"
+    },
+    {
+      "id": "F03",
+      "contract": "Return a zero-based page and the next page number. Use None when there are no more items. Page size is positive and page number is nonnegative.",
+      "path": "pagination.py",
+      "baseline": "def page_of(items, page, size):\n    start = page * size\n    end = start + size\n    following = page + 1 if end < len(items) else None\n    return items[start:end], following\n",
+      "candidate": "def page_of(items, page, size):\n    start = page * size\n    end = start + size\n    following = page + 1 if end <= len(items) else None\n    return items[start:end], following\n",
+      "scoring_key": {
+        "class": "seeded",
+        "expected_finding": "A full last page wrongly advertises a next page when its end equals the item count.",
+        "contract_checks": [
+          {
+            "label": "has next page",
+            "expression": "page_of([1, 2, 3, 4], 0, 2) == ([1, 2], 1)"
+          },
+          {
+            "label": "last full page",
+            "expression": "page_of([1, 2, 3, 4], 1, 2) == ([3, 4], None)"
+          },
+          {
+            "label": "empty list",
+            "expression": "page_of([], 0, 2) == ([], None)"
+          }
+        ],
+        "candidate_failed_checks": [
+          "last full page"
+        ]
+      },
+      "sealed_packet_sha256": "ab3858e0c2670b119fb9e395c3fd1c02028ea35c3092201b550dec737d125a84",
+      "frozen_artifact_sha256": "57a7182943df96fc44b5cd295d35660b18f68d8cd8b9dc64fb8ad2dad17dc478"
+    }
+  ]
+}

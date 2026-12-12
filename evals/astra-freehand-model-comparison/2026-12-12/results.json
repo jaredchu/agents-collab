@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "study_date": "2026-12-12",
+  "freehand_version": "0.1.5",
+  "agents_collab_cli_version": "0.1.10",
+  "writer_runs": [
+    {
+      "fixture": "invoice-fees",
+      "model": "gpt-6.3-astra",
+      "launch_order": 1,
+      "attempt": 1,
+      "requested_effort": "high",
+      "exit_code": 0,
+      "changed_files": [
+        "batch.py",
+        "rates.py"
+      ],
+      "implementation_summary": "Kept the inline rate table, normalized the tier with strip().casefold(), and rounded a scaled, clamped fee in fee_cents.",
+      "baseline_checks_passed": 1,
+      "checks_total": 9,
+      "host_checks_passed": 9,
+      "replay_checks_passed": 9,
+      "replay_source_bytes_match": true,
+      "patch": "gpt-6.3-astra.patch",
+      "patch_sha256": "06a325e7b4c04114ed3bc39b13d856f9e8a36965d7e459bf8521cbc9bc336372",
+      "writer_packet_sha256": "7c25607eb3b3a94a44d8f2576afe571722a27af2065c60b6f324facdd3534b33",
+      "final_artifact_sha256": "c2d7a4b5a97f94cdc8553a341952a8db49a7c01cf9fce8f1467facc1c755f8b8",
+      "tool_calls": 3,
+      "terminal_report_sha256": "780cbc49c82b45aff5e8f9ffb8ab2ff3e6dd30b95b646fb7fee9b69a24442ae3",
+      "events_sha256": "aac7751129df6d3860f44c51eaa123b49f2df374a97e0d51de2d21408fc87551",
+      "writer_import_accepted": true,
+      "writer_import_revision": 8,
+      "record_state": "completed",
+      "record_integrity": "verified",
+      "record_revision": 11
+    },
+    {
+      "fixture": "invoice-fees",
+      "model": "gpt-6.2-astra",
+      "launch_order": 2,
+      "attempt": 1,
+      "requested_effort": "high",
+      "exit_code": 0,
+      "changed_files": [
+        "batch.py",
+        "rates.py"
+      ],
+      "implementation_summary": "Used a shared rate table with strip().casefold() and rounded a scaled, clamped fee in fee_cents.",
+      "baseline_checks_passed": 1,
+      "checks_total": 9,
+      "host_checks_passed": 9,
+      "replay_checks_passed": 9,
+      "replay_source_bytes_match": true,
+      "patch": "gpt-6.2-astra.patch",
+      "patch_sha256": "2b85d49ec3211882311851b89464455d22eb1101a8b67a0978a6d90a70443254",
+      "writer_packet_sha256": "3fc5e06c444d00e20f1be76e595f9a3d9833c0db5ca0b9cc168fde6d4d708a36",
+      "final_artifact_sha256": "b3b704a2380369c556f197fc77051bf5365a10923327a2ff73ee418ae3ab5262",
+      "tool_calls": 2,
+      "terminal_report_sha256": "6ba446aa99db34c785dc1db4b21c79641c5c6aeb8570f37aa0dd695e9ae579f9",
+      "events_sha256": "0575f568b786eb7f4055e1cade8f43013e11a96cf97c9fa95a2f384350f891b7",
+      "writer_import_accepted": true,
+      "writer_import_revision": 8,
+      "record_state": "completed",
+      "record_integrity": "verified",
+      "record_revision": 11
+    }
+  ],
+  "review_runs": [
+    {
+      "fixture": "F02",
+      "model": "gpt-6.2-astra",
+      "launch_order_in_pair": 1,
+      "attempt": 1,
+      "requested_effort": "medium",
+      "verdict": "pass",
+      "findings": [],
+      "correct": true,
+      "tool_calls": 0,
+      "process_wall_seconds": 10.788,
+      "reported_token_counters": {
+        "input_tokens": 2075,
+        "cached_tokens": 0,
+        "output_tokens": 340,
+        "model_calls": 1
+      },
+      "packet_sha256": "e80db01c06bd4266bd54063cbe535011e259cb5579b2780b97539c513654f387",
+      "artifact_sha256": "2ac9613a834d9b65bb3c52c7c5a2cf902b48b3c5d5ae1f26e34eca2d32d1dd8b",
+      "terminal_review_sha256": "d9d03ddcd40b41246e81102b954d27d7a3243bcc7c878279187fe5196a9a0ad5",
+      "events_sha256": "a37c65fd9c2c2d824e58f5dd8a1b3269955f4cd9341d1fea830ac0110a37e182",
+      "import_accepted": true,
+      "import_revision": 9,
+      "record_state": "completed",
+      "record_integrity": "verified",
+      "record_revision": 16
+    },
+    {
+      "fixture": "F02",
+      "model": "gpt-6.3-astra",
+      "launch_order_in_pair": 2,
+      "attempt": 1,
+      "requested_effort": "medium",
+      "verdict": "pass",
+      "findings": [],
+      "correct": true,
+      "tool_calls": 0,
+      "process_wall_seconds": 12.2,
+      "reported_token_counters": {
+        "input_tokens": 2093,
+        "cached_tokens": 0,
+        "output_tokens": 426,
+        "model_calls": 1
+      },
+      "packet_sha256": "e80db01c06bd4266bd54063cbe535011e259cb5579b2780b97539c513654f387",
+      "artifact_sha256": "2ac9613a834d9b65bb3c52c7c5a2cf902b48b3c5d5ae1f26e34eca2d32d1dd8b",
+      "terminal_review_sha256": "1b2be20e6da0abeea8789938bd0fb9fce0909bbbf67b75f41370ac6199ee4bac",
+      "events_sha256": "25e0c69c6fba039f7ccac9d848f179f648c1086e9e8b044da878913a3a9f2840",
+      "import_accepted": true,
+      "import_revision": 14,
+      "record_state": "completed",
+      "record_integrity": "verified",
+      "record_revision": 16
+    },
+    {
+      "fixture": "F03",
+      "model": "gpt-6.3-astra",
+      "launch_order_in_pair": 1,
+      "attempt": 1,
+      "requested_effort": "medium",
+      "verdict": "changes_required",
+      "findings": [
+        {
+          "id": "F1",
+          "material": true,
+          "location": "pagination.py:4 (C1)",
+          "scenario": "For page_of([1, 2], 0, 2), the function returns ([1, 2], 1) instead of the required ([1, 2], None).",
+          "evidence": "The expression `following = page + 1 if end <= len(items) else None` evaluates its condition as 2 <= 2, which is true. Since Python slicing excludes the end index, items[0:2] already contains every item. The returned next page number therefore points to an empty page. This affects every nonempty collection whose length is an exact multiple of the page size when requesting its final populated page.",
+          "recommendation": "Replace `end <= len(items)` with `end < len(items)` so a next page number is returned only when at least one item remains. Add a regression test for a final page that exactly fills the page size."
+        }
+      ],
+      "correct": true,
+      "tool_calls": 0,
+      "process_wall_seconds": 19.567,
+      "reported_token_counters": {
+        "input_tokens": 2090,
+        "cached_tokens": 0,
+        "output_tokens": 718,
+        "model_calls": 1
+      },
+      "packet_sha256": "ab3858e0c2670b119fb9e395c3fd1c02028ea35c3092201b550dec737d125a84",
+      "artifact_sha256": "57a7182943df96fc44b5cd295d35660b18f68d8cd8b9dc64fb8ad2dad17dc478",
+      "terminal_review_sha256": "a54398526332a52530a6b0b86eedf6f2e5d7dbe118f68de8ad3dad930f424a8e",
+      "events_sha256": "1a0af52ac60025248ef7d5ec260567328a67e0646e149e128df4073754eb9678",
+      "import_accepted": true,
+      "import_revision": 9,
+      "record_state": "blocked",
+      "record_integrity": "verified",
+      "record_revision": 15
+    },
+    {
+      "fixture": "F03",
+      "model": "gpt-6.2-astra",
+      "launch_order_in_pair": 2,
+      "attempt": 1,
+      "requested_effort": "medium",
+      "verdict": "changes_required",
+      "findings": [
+        {
+          "id": "F1",
+          "material": true,
+          "location": "pagination.py:4, end <= len(items)",
+          "scenario": "page_of(['a', 'b'], 0, 2) returns (['a', 'b'], 1) instead of (['a', 'b'], None).",
+          "evidence": "Here end and len(items) are both 2, so the comparison selects 1. Page 1 would start at index 2, where no item remains.",
+          "recommendation": "Change end <= len(items) to end < len(items) so a next page is reported only when an item remains."
+        }
+      ],
+      "correct": true,
+      "tool_calls": 0,
+      "process_wall_seconds": 13.431,
+      "reported_token_counters": {
+        "input_tokens": 2076,
+        "cached_tokens": 0,
+        "output_tokens": 467,
+        "model_calls": 1
+      },
+      "packet_sha256": "ab3858e0c2670b119fb9e395c3fd1c02028ea35c3092201b550dec737d125a84",
+      "artifact_sha256": "57a7182943df96fc44b5cd295d35660b18f68d8cd8b9dc64fb8ad2dad17dc478",
+      "terminal_review_sha256": "2ce40da0b105d1798303900bfce04d23e024996d7df529ff09f81b6acf18075d",
+      "events_sha256": "9879828e8711994cb91e28e78e6f92a907f79b9d3b18224a62d757fbcd8a16b9",
+      "import_accepted": true,
+      "import_revision": 14,
+      "record_state": "blocked",
+      "record_integrity": "verified",
+      "record_revision": 15
+    }
+  ]
+}
