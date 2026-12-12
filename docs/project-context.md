@@ -795,6 +795,22 @@ configured Claude CLI reviewer.
   [CLI checks](https://github.com/jaredchu/agents-collab/actions/runs/48846340444) ·
   [Site deploy](https://github.com/jaredchu/agents-collab/actions/runs/48846340423)
 
+- [x] Fix the Git maintenance race in the [review fixtures](../tests/test_review_integration.py).
+  On December 12, 2026, the hosted CLI run for `c912132` failed when Git's
+  background maintenance removed `.git/objects/maintenance.lock` between
+  filesystem snapshots in the trailing-slash path validation test.
+  Commit `297eb0a` disables automatic maintenance and garbage collection for
+  fixture Git commands. Local traces confirmed that setup stopped launching
+  detached maintenance. The full local CLI gate passed.
+  On `main` at `297eb0a`, the hosted macOS arm64 gate passed all 193 Rust and
+  364 Python tests, including the trailing-slash and Claude watch shutdown
+  regressions. Cloudflare Pages deployed and verified the live files against
+  the checked build.
+  [Hosted failure](https://github.com/jaredchu/agents-collab/actions/runs/48848599688/job/150217565705) ·
+  [Fix](https://github.com/jaredchu/agents-collab/commit/297eb0a2241eb32a533def43b4659a788e95354c) ·
+  [CLI checks](https://github.com/jaredchu/agents-collab/actions/runs/48852879071) ·
+  [Site deploy](https://github.com/jaredchu/agents-collab/actions/runs/48852878905)
+
 - [x] Ship the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md)
   in preview.4. The owner approved the same eligibility rules across
   repositories, with automation off by default and repository rules taking
