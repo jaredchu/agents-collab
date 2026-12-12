@@ -840,9 +840,12 @@ configured Claude CLI reviewer.
 - [x] Publish the [paired Opus and Astra review comparison](../evals/opus-astra-review/2026-12-11/results.md)
   on the same eight synthetic fixtures.
 
-### Open work
+- [x] Complete the [opt-in Grok Build migration](plans/grok-build-migration.md).
+  On December 12, preview.13 and CLI v0.1.10 verified a live review with
+  Grok Build 1.0.106 under the macOS arm64 host sandbox. Startup, tool-free
+  stream import, and the completed record passed at revision 17.
+  [Live verification](plans/grok-build-migration.md#preview13-live-verification)
 
-- [ ] Finish the [Grok Build migration](plans/grok-build-migration.md).
   A synthetic review imported under a verified independent macOS sandbox.
   The dashboard and default status report show Grok Build sign-in, plan and
   remaining quota. The source CLI reports 100% remaining for an omitted
@@ -869,12 +872,17 @@ configured Claude CLI reviewer.
   binds new Grok imports to the prepared session and frozen prompt.
   Antigravity uses one resolved executable across its subscription probes.
   The Grok preview directs callers to prepare each attempt before launch.
-  The release-candidate follow-up passed for both reviewers. Native strict
-  sandbox startup on the tested Mac remains blocked by the runtime socket.
+  The release-candidate follow-up passed for both reviewers.
   A later review exposed bundled skills even from a fresh home. The
   [startup check](plans/grok-build-migration.md#fresh-home-for-each-attempt)
   lets the host reject that condition on the first event. An offline integration
   test verified early interruption, evidence retention, and a clean retry import.
+
+### Open work
+
+- [ ] Qualify [Grok Build native strict startup](tickets/grok-build-native-strict-startup.md).
+  Grok Build 1.0.106 still refused startup when the OrbStack Docker socket
+  resolved outside the native deny list.
 - [ ] Review wording for [subscription-status scope](tickets/clarify-subscription-status-capabilities.md),
   backend and isolation, and implicit activation.
 - [ ] Reconcile current source and prior exploratory exposure before freezing

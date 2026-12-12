@@ -2,12 +2,17 @@
 
 ## Status
 
-Source includes the packet-only Grok Build reviewer and uses Grok Build
-in the subscription dashboard. A synthetic live review imported successfully.
-The [status checks](../subscription-status-sources.md#grok-build) verified
-sign-in, plan, remaining quota and reset. A real project review imported
-successfully on retry under a verified macOS host sandbox. Native strict
-sandbox startup and saved-profile migration remain open.
+The opt-in migration is complete as of December 12, 2026, for packet-only
+reviews under the verified macOS arm64 host sandbox. The installed preview.13
+skill and CLI v0.1.10 passed the [live verification](#preview13-live-verification)
+with Grok Build 1.0.106. The dashboard and default status report also use
+Grok Build, and the [status checks](../subscription-status-sources.md#grok-build)
+verified sign-in, plan, remaining quota and reset. A real project review
+previously imported on retry under the macOS host sandbox.
+
+[Native strict startup](../tickets/grok-build-native-strict-startup.md) has a
+separate open ticket. Existing Cursor profiles can migrate explicitly. Their
+old records retain the original transport identity.
 
 ## Verified inputs
 
@@ -63,8 +68,8 @@ requested through the CLI. Internal reasoning effort was unmeasured.
 The local native sandbox rejected a Docker runtime socket symlink before
 starting the model. The successful turn used an independent macOS sandbox with
 verified off-workspace read/write and runtime-socket restrictions. The pilot
-establishes this host-specific path for a synthetic packet. Native startup
-and safeguards for project packets still need qualification.
+established this host-specific path for a synthetic packet. Native startup
+and project packets remained open at that stage.
 
 ## 3. Verify and add subscription status separately
 
@@ -210,3 +215,26 @@ The follow-up confirmed all three changes and found stale launch guidance in
 the Grok preview. The command output and backend reference now direct callers
 to prepare each attempt and use its supplied launch arguments and environment.
 The preview test checks that guidance alongside the prepared import path.
+
+### Preview.13 live verification
+
+On December 12, 2026, the installed skill and CLI v0.1.10 matched the
+preview.13 release archives. Grok Build 1.0.106 reviewed a one-file synthetic
+pluralization patch using `grok-4.7`. All three host fixture checks passed.
+The launch used the configured `auto` effort, which the bounded review policy
+resolved to `medium`.
+
+The first process was reaped when the running receipt omitted the resolved
+effort. It emitted no startup or terminal bytes. The host recorded the
+interruption and retried the same assignment and frozen prompt in a fresh
+runtime with the resolved effort recorded. Sandbox canaries verified access
+inside the workspace, read-only OAuth, and denial of checkout reads,
+off-workspace writes, child processes, and unapproved local sockets.
+
+The first event passed the startup check for the recorded session, model,
+OAuth, and empty tools, MCP servers, and skills. Grok returned `pass` with
+zero findings in one tool-free turn. CLI v0.1.10 imported the original
+terminal bytes and verified the event-stream hash. The task completed and
+passed committed-state and integrity checks at revision 17 with no completion
+blockers. Both disposable runtimes were removed. This closes the opt-in
+migration for the tested preview and host sandbox.
