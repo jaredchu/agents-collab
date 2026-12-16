@@ -7,7 +7,7 @@
   <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
   <title>Agents Collab — Configurable AI collaboration and independent review</title>
-  <meta name="description" content="Request an independent review from Freehand with the source skill, or use the published Codex CLI beta on macOS arm64.">
+  <meta name="description" content="Request an independent review from Freehand with Agents Collab preview.14. Choose a separate reviewer and keep your profile private.">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js" defer></script>
   <link rel="canonical" href="https://agents-collab.com/">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Agents Collab">
   <meta property="og:title" content="Agents Collab — Configurable AI collaboration and independent review">
-  <meta property="og:description" content="Request an independent review from Freehand with the source skill, or use the published Codex CLI beta on macOS arm64.">
+  <meta property="og:description" content="Request an independent review from Freehand with Agents Collab preview.14. Choose a separate reviewer and keep your profile private.">
   <meta property="og:url" content="https://agents-collab.com/">
   <meta property="og:image" content="https://agents-collab.com/assets/mark.png">
   <meta property="og:image:width" content="512">
@@ -24,10 +24,10 @@
   <meta property="og:image:alt" content="Agents Collab abstract evergreen and rust mark">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Agents Collab — Configurable AI collaboration and independent review">
-  <meta name="twitter:description" content="Request an independent review from Freehand with the source skill, or use the published Codex CLI beta on macOS arm64.">
+  <meta name="twitter:description" content="Request an independent review from Freehand with Agents Collab preview.14. Choose a separate reviewer and keep your profile private.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/#page","url":"https://agents-collab.com/","name":"Agents Collab — Configurable AI collaboration and independent review","description":"Request an independent review from Freehand with the source skill, or use the published Codex CLI beta on macOS arm64.","inLanguage":"en","dateModified":"2026-12-06","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/#page","url":"https://agents-collab.com/","name":"Agents Collab — Configurable AI collaboration and independent review","description":"Request an independent review from Freehand with Agents Collab preview.14. Choose a separate reviewer and keep your profile private.","inLanguage":"en","dateModified":"2026-12-16","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"}}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -49,23 +49,23 @@
   <main id="main">
     <article class="page">
       <h1>Get an independent review from Freehand.</h1>
-      <p class="lede">In the source workflow, Freehand sends an existing change to a separate reviewer. Compare the findings with the exact version you asked it to review.</p>
+      <p class="lede">Ask Freehand to send an existing change to a separate reviewer. Check the findings against the exact version the reviewer saw.</p>
       <p class="next-links cta">
-        <a href="guide/#install">Install and configure it</a>
+        <a href="guide/#install">Set up Freehand</a>
+        <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-skill.zip">Download the skill ZIP</a>
       </p>
-      <p class="page-meta">Explicit-review beta <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13">v0.2.0-preview.13</a> is available as a GitHub prerelease. <a href="guide/#beta-workflow">See the tested review workflow</a>.</p>
+      <p class="page-meta"><a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14">v0.2.0-preview.14</a> · <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS">SHA256SUMS</a> · <a href="guide/#backend">Optional CLI for macOS arm64</a></p>
+
+      <h2 id="install">Ask for a review</h2>
+      <p>After <a href="guide/#profile">configuring a reviewer</a>, start a fresh Freehand session in your trusted project. Replace the example path with your change.</p>
+      <div class="code-block">
+        <p class="code-label">Freehand · review only</p>
+        <pre><code id="review-prompt">Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.</code></pre>
+      </div>
+      <p>Start with one Claude CLI reviewer and manual records. To use a separate Freehand reviewer, choose the <a href="guide/#backend">matching preview.14 backend</a>. The lead cannot review its own work independently.</p>
 
       <img class="collab-comic" src="assets/agents-collab-undercover-bug.jpg" width="1774" height="887" loading="lazy"
            alt="Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”">
-
-      <h2 id="install">Start with Freehand</h2>
-      <p>Use the <a href="guide/#freehand">Freehand source setup</a> for interactive review. The published beta below uses Codex CLI on macOS arm64.</p>
-      <h3>Install the Codex beta</h3>
-      <div class="code-block">
-        <p class="code-label">shell · install for Codex</p>
-        <pre><code id="install-command"><!--email_off-->npx skills add jaredchu/agents-collab@v0.2.0-preview.13 --skill agents-collab --global --agent codex<!--/email_off--></code></pre>
-      </div>
-      <p>See the <a href="guide/#install">installation guide</a> for requirements, the release ZIP, and profile setup. Running the command again can replace an existing skill install.</p>
 
       <h2 id="boundary"><span class="num">The idea in one picture</span>Two kinds of knowledge</h2>
       <p>A project needs to know what was decided and why. It does not need to know which model one person prefers to write with, at which reasoning level, or where that person keeps review receipts.</p>
@@ -105,7 +105,7 @@
       <p>Agents Collab helps a lead session coordinate independent reviews across providers. The package contains instructions, configuration and review references, inert templates, profile helpers, an optional CLI adapter and installer, and the MIT <code>LICENSE</code>. A lead assistant session follows the procedure and calls models with its own tools. The optional Rust backend stores frozen source, sealed packets and local task records. <a href="guide/#backend">Backend setup and current platform limits</a>.</p>
       <ul class="limits" aria-label="Limits">
         <li><strong>Host-led.</strong> Manual records remain available. The optional backend adds snapshots and structural gates; it supplies no model dispatcher or deadline supervisor.</li>
-        <li><strong>Beta scope.</strong> The qualified path uses explicit invocation, a Codex CLI lead, one Claude CLI reviewer and manual records on macOS arm64.</li>
+        <li><strong>Preview scope.</strong> Ask for an explicit review of an existing change. The experimental scheduled helper ships without a runner or permissions. It does not start a schedule.</li>
         <li><strong>Accepted is not attested.</strong> An interface accepting a model or effort request is not runtime proof of it.</li>
         <li><strong>Fresh is not isolated.</strong> A fresh reviewer context is not filesystem isolation.</li>
         <li><strong>Structure is not access.</strong> The validator never checks that a model exists or that you can use it.</li>
@@ -116,7 +116,7 @@
 
       <h2 id="answers">Questions about Agents Collab</h2>
       <h3>Does installing it enable automatic collaboration?</h3>
-      <p>Automatic activation remains unverified. <a href="guide/#invoke">Invoke <code>$agents-collab</code> explicitly</a> for a task. Model access is separate, and routine solo work normally stays with the lead.</p>
+      <p>Automatic activation remains unverified. <a href="guide/#invoke">Ask Freehand for a review explicitly</a> for a task. Model access is separate, and routine solo work normally stays with the lead.</p>
       <h3>Does the Rust CLI connect the models directly?</h3>
       <p>No. It stores artifacts, packets, assignments and review records. The host still passes context and calls the models. The current packaged backend supports macOS arm64 and local APFS; manual coordination remains available.</p>
 
@@ -126,14 +126,14 @@
         <li><span class="meta">Mid-October → November 2026</span><a href="story/">Story: from copied model rules to a profile</a><p>The earlier per-project setup, the drift it caused, and the cleanup afterwards.</p></li>
         <li><span class="meta">7 November 2026</span><a href="research/">Research: the team that already existed</a><p>Why a fixed architect/builder/reviewer team was dropped for a narrower problem.</p></li>
         <li><span class="meta">9 November 2026</span><a href="experiments/">Experiments: recovered quality pilot, routing gate and earlier trials</a><p>Frozen public inputs, completed grading, primary counts and sensitivity, and earlier negative results.</p></li>
-        <li><span class="meta">Reference</span><a href="guide/">Guide: install, configure, invoke</a><p>Pinned install commands, a guarded manual copy, profile setup, and validation.</p></li>
+        <li><span class="meta">Reference</span><a href="guide/">Guide: install, configure, invoke</a><p>Verify the ZIP, install without overwriting a skill, and check your profile.</p></li>
       </ul>
     </article>
   </main>
 
   <footer class="site-footer">
     <div class="inner">
-      <p>Agents Collab · Explicit-review beta · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13">v0.2.0-preview.13</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
+      <p>Agents Collab · Freehand preview · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14">v0.2.0-preview.14</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
       <p>A project by <a href="https://cv.jaredchu.com/">Jared Chu</a>.</p>
       <p>The site code adds no analytics or forms. Experiment summaries are sanitized; raw evidence is private.</p>
     </div>

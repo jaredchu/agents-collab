@@ -2,10 +2,12 @@
 
 ## Purpose
 
-On December 15, 2026, the owner selected Freehand as the primary lead. The
-[source workflow](guide.md#freehand-setup) covers explicit review of an existing
-change. Other leads are best effort. The published preview.13 beta still uses
-Codex CLI, manual records and one Claude CLI reviewer on macOS arm64. The public journal describes the design
+On December 15, 2026, the owner selected interactive Freehand as the primary
+lead for [explicit review of existing changes](guide.md#freehand-setup).
+[Preview.14](releases/v0.2.0-preview.14.md) was published on December 16 with
+that workflow. Other leads are best effort. The earlier preview.13 beta used
+Codex CLI, manual records and one Claude CLI reviewer on macOS arm64.
+The public journal describes the design
 and experiments. [Public journal](https://agents-collab.com) ·
 [Source repository](https://github.com/jaredchu/agents-collab) · [Project history](history.md)
 
@@ -41,6 +43,18 @@ invocation remains the supported fallback.
   [Site verification](verification-history.md#analytics-injection-disabled-11-november-2026)
 
 ## Current status
+
+### Preview.14 prerelease
+
+The [public prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14) targets the [verified commit](https://github.com/jaredchu/agents-collab/commit/e99e89f532ad152f6e737517e97627710b3479c6).
+The pinned gate passed all 690 offline tests. The release-mode build and
+anonymous downloads matched the tested 26-file skill ZIP and remapped
+macOS arm64 CLI. Both preview.13 and preview.14 report CLI 0.1.10; use
+the matching archive and check capabilities. [Verification and open limits](tickets/transport-08-release-regression.md#december-16-preview14-publication)
+
+The prerelease did not merge the release branch or deploy the site.
+The latest stable release remained v0.1.1. Explicit review is not evidence
+of reliable automatic activation, writer isolation or unattended execution.
 
 The [Experiments page](https://agents-collab.com/experiments/#matched-effort)
 summarizes the matched Opus review and writer trials on synthetic fixtures.
@@ -931,14 +945,14 @@ configured Claude CLI reviewer.
   The [combined offline check](tickets/transport-08-release-regression.md#december-16-combined-scheduled-host-qualification)
   passed all 690 tests without skips, including 17 scheduled-worker tests.
   Closing SQLite connections in the Freehand fixtures prevented warnings
-  from corrupting a captured refusal in a controlled reproduction. Include
-  that test fix in the final [pinned gate](cli.md#local-regression-gate).
-  No live scheduled work or release is authorized.
+  from corrupting a captured refusal in a controlled reproduction. The
+  [pinned gate](cli.md#local-regression-gate) included the fixture fix.
+  Preview.14 shipped as a prerelease only. Keep live scheduled work on hold.
   The [release input comparison](tickets/transport-08-release-regression.md#december-16-release-input-comparison)
   distinguished the tested 24-file skill from the 26-file source and local
   installation. The existing local download ZIP contains an older Swift
   helper. The build tests check fresh archives, not existing downloads.
-  Rebuild from explicitly selected inputs and compare the release files.
+  Preview.14 used fresh builds and the published archive bytes matched.
   The packaged skill admitted 11 non-native configurations and refused 11
   invalid cases without launching workers. This verifies role selection only.
   The [Freehand reviewer check](tickets/transport-08-release-regression.md#december-16-freehand-reviewer-removal-checks)
@@ -996,7 +1010,7 @@ configured Claude CLI reviewer.
   reproduced the installed pair. Keep that CLI local because it embeds build
   paths. The separate [remapped candidate](tickets/transport-08-release-regression.md#december-16-remapped-release-candidate)
   reproduced across four builds on the same host and passed all 673 offline
-  tests and 46 replays. It is not installed or released.
+  tests and 46 replays. The preview.14 release reproduced this CLI archive.
   The [pinned two-file gate](tickets/transport-08-release-regression.md#december-16-two-file-regression-gate)
   passed all 673 tests without skips. The 60 offline writer evaluations include
   [two-file wrapper checks](tickets/transport-04-antigravity-writer.md#december-16-two-file-prompt-and-wrapper-regressions),

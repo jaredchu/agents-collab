@@ -11,24 +11,25 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[v0.2.0-preview.13 downloads](releases/v0.2.0-preview.13.md#downloads)
-include CLI v0.1.10 for macOS arm64 and `SHA256SUMS`. Verify your archive's digest
-against its `SHA256SUMS` before installation.
+[preview.14 downloads](releases/v0.2.0-preview.14.md#downloads)
+include CLI v0.1.10 for macOS arm64. Verify the archive SHA-256 against that
+release's `SHA256SUMS`, not the website download list. Preview.13 has the
+same CLI version and archive name but different bytes. Use the preview.14
+skill and archive together. Check `agents-collab backend capabilities --json`
+for `finding_identity: 1` and the selected transport.
 
-Automatic Antigravity chunking requires the updated skill and a CLI with
-the `agy_auto_chunks` capability, included in v0.1.7. For subscription
-status and watch, use CLI v0.1.7. Grok Build review also
-works with compatible v0.1.3 builds.
-Antigravity review with CLI records also works with compatible
-v0.1.2 builds. The read-only `backend capabilities --json` probe must list
-every configured external reviewer transport. The
-[single-turn Antigravity stream check](#check-a-single-turn-antigravity-stream)
-is available in CLI v0.1.8.
+Earlier versions introduced Grok Build review (v0.1.3), Antigravity review
+(v0.1.2), automatic chunking and subscription status/watch (v0.1.7), and the
+[single-turn stream check](#check-a-single-turn-antigravity-stream) (v0.1.8).
+These are historical milestones, not upgrade targets. For preview.14, check
+that each external transport is listed, and require `agy_auto_chunks` for
+automatic Antigravity chunking.
 
 For [FreeHand reviewing](#import-a-freehand-review-with-its-event-stream)
 or [FreeHand writing](#complete-a-freehand-writer-with-its-event-stream), use
-the preview.13 skill with CLI v0.1.10. The experimental route expects a
-separately installed FreeHand CLI 0.1.5 and host-supervised execution.
+the preview.14 pair. Live delegated edits remain on hold. The experimental
+route expects a separately installed FreeHand CLI 0.1.5 and host-supervised
+execution.
 Older backends cannot open FreeHand writer records in format 9.
 
 For a release candidate, use the [path-remapped build](#path-remapped-release-build).
@@ -44,11 +45,12 @@ The archive contains the executable, MIT notice and a version/platform/binary-ha
 manifest; `SHA256SUMS` accompanies it. Only macOS arm64 packaging is currently
 supported. See [build instructions](#build-and-checks) below.
 
-Install a trusted archive using its expected digest, then explicitly enable it:
+Install a trusted archive using its expected digest, then explicitly enable it.
+These commands use the Freehand project-local skill from the project root:
 
 ```sh
-python3 ~/.agents/skills/agents-collab/scripts/install_backend.py --archive "$collab_archive" --sha256 "$collab_sha256" --enable
-python3 ~/.agents/skills/agents-collab/scripts/backend.py status
+python3 .agents/skills/agents-collab/scripts/install_backend.py --archive "$collab_archive" --sha256 "$collab_sha256" --enable
+python3 -B .agents/skills/agents-collab/scripts/backend.py status
 ```
 
 The variables name your selected archive and its SHA-256. The default binary

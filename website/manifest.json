@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "Agents Collab content map",
   "url": "https://agents-collab.com/",
-  "description": "Navigation and evidence for Agents Collab and its scoped explicit-review beta.",
+  "description": "Navigation and evidence for Agents Collab, including explicit review with Freehand.",
   "creator": {
     "name": "Jared Chu",
     "url": "https://cv.jaredchu.com/"
@@ -12,12 +12,12 @@
     {
       "title": "Agents Collab — Configurable AI collaboration and independent review",
       "url": "https://agents-collab.com/",
-      "description": "Request an independent review from Freehand with the source skill, or use the published Codex CLI beta on macOS arm64."
+      "description": "Request an independent review from Freehand with Agents Collab preview.14. Choose a separate reviewer and keep your profile private."
     },
     {
       "title": "Agents Collab setup guide — Install, configure and review",
       "url": "https://agents-collab.com/guide/",
-      "description": "Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64."
+      "description": "Install the preview.14 skill in a trusted project, configure a reviewer and request an independent review in Freehand."
     },
     {
       "title": "AI agent collaboration research — Agents Collab",
