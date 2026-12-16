@@ -12,12 +12,12 @@
     {
       "title": "Agents Collab — Configurable AI collaboration and independent review",
       "url": "https://agents-collab.com/",
-      "description": "Request an independent review from Codex CLI on macOS arm64 using a configured Claude CLI reviewer and manual records."
+      "description": "Request an independent review from Freehand with the source skill, or use the published Codex CLI beta on macOS arm64."
     },
     {
       "title": "Agents Collab setup guide — Install, configure and review",
       "url": "https://agents-collab.com/guide/",
-      "description": "Install Agents Collab and request an independent Claude CLI review from Codex CLI on macOS arm64 using manual records."
+      "description": "Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64."
     },
     {
       "title": "AI agent collaboration research — Agents Collab",

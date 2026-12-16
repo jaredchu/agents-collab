@@ -124,7 +124,7 @@ class FreeHandRenderingTests(unittest.TestCase):
             self.assertLessEqual(len(namespace + "-F999"), 40)
             self.assertIn("JSON boolean true or false", extra)
             self.assertIn(f"{namespace}-F<number>", extra)
-        for transport in ("codex-native", "claude-cli", "antigravity-cli", "cursor-cli", "grok-build-cli"):
+        for transport in ("codex-native", "claude-cli", "antigravity-cli", "grok-build-cli"):
             self.assertEqual(backend.output_contract("reviewer", "review-1", ids[1], ids[1], transport=transport),
                              backend.output_contract("reviewer", "review-1", ids[1], ids[1]))
 
@@ -378,7 +378,11 @@ class FreeHandEngineTests(FreeHandEngineCase):
         self.assertEqual(dispatch["message_sha256"], hashlib.sha256(dispatch["message"].encode()).hexdigest())
         self.assertTrue(dispatch["message"].startswith(backend.FREEHAND_DISPATCH_TITLE + "\nAssignment: review-1\n"))
         self.assertIn("JSON boolean true or false", dispatch["message"])
-        self.assertIn("review-1-F<number>", dispatch["message"])
+        # The current CLI agrees on finding identity: local IDs and prior_refs, no namespaced IDs.
+        self.assertIn("F1, F2, ... with no assignment prefix", dispatch["message"])
+        self.assertNotIn("review-1-F<number>", dispatch["message"])
+        self.assertEqual((dispatch["final_output"]["template"]["schema_version"],
+                          dispatch["final_output"]["template"]["prior_refs"]), (2, []))
         self.assertIn("existing authentication", dispatch["limits"])
         self.refused("supports only a configured codex-native", "native-dispatch", "--record", record,
                      "--assignment", "review-1")
@@ -856,7 +860,7 @@ class FreeHandWriterEngineTests(FreeHandEngineCase):
         self.assertEqual((unchanged["revision"], unchanged["record"]["assignments"][0]["state"]),
                          (revision, "launching"))
 
-        with sqlite3.connect(Path(record) / "state.sqlite3") as db:
+        with contextlib.closing(sqlite3.connect(Path(record) / "state.sqlite3")) as db:
             saved = db.execute("SELECT body FROM state WHERE singleton=1").fetchone()[0]
             drift = json.loads(saved)
             wrong_artifact = "0" * 64
@@ -874,6 +878,7 @@ class FreeHandWriterEngineTests(FreeHandEngineCase):
             self.assertEqual((denied["revision"], denied["record"]["assignments"][0]["state"]),
                              (revision, "launching"))
             db.execute("UPDATE state SET body=? WHERE singleton=1", (saved,))
+            db.commit()
 
         output.write_text(report)
         original = stream(report, middle=tools, result={"usage": {"tool_calls": 1}})
@@ -929,7 +934,7 @@ class FreeHandWriterEngineTests(FreeHandEngineCase):
                           "--boundary-observations", "Synthetic launch intent")
                 check = ("check", "--record", record)
                 error = "FreeHand writer assignment differs from its frozen selection"
-                with sqlite3.connect(Path(record) / "state.sqlite3") as db:
+                with contextlib.closing(sqlite3.connect(Path(record) / "state.sqlite3")) as db:
                     def body():
                         return db.execute("SELECT body FROM state WHERE singleton=1").fetchone()[0]
 
@@ -1998,7 +2003,7 @@ class FreeHandWriterEngineTests(FreeHandEngineCase):
 
                 # Keep the native receipt and its retained event consistent with
                 # one another, while changing the claimed session owner.
-                with sqlite3.connect(Path(record) / "state.sqlite3") as db:
+                with contextlib.closing(sqlite3.connect(Path(record) / "state.sqlite3")) as db:
                     original = db.execute("SELECT body FROM state WHERE singleton=1").fetchone()[0]
                     state = json.loads(original)
                     observation = state["assignments"][1]["observations"][-1]
@@ -2072,7 +2077,7 @@ class FreeHandWriterEngineTests(FreeHandEngineCase):
                     "--reason", "Synthetic acceptance")
         acceptance = {"artifact": context["artifact"], "authority": "lead",
                       "reason": "Synthetic acceptance", "decision_evidence": [context["artifact"]]}
-        with sqlite3.connect(Path(record) / "state.sqlite3") as db:
+        with contextlib.closing(sqlite3.connect(Path(record) / "state.sqlite3")) as db:
             original = db.execute("SELECT body FROM state WHERE singleton=1").fetchone()[0]
 
             def rejected(state, error):
@@ -2195,6 +2200,7 @@ class FreeHandWriterEngineTests(FreeHandEngineCase):
             rejected(state, "missing its compatibility fence")
 
             db.execute("UPDATE state SET schema_version=9, body=? WHERE singleton=1", (original,))
+            db.commit()
         self.assertEqual(self.ok(*complete)["state"], "completed")
 
 

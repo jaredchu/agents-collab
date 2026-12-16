@@ -3,10 +3,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const AGY_TRANSPORT: &str = "antigravity-cli";
-pub const CURSOR_TRANSPORT: &str = "cursor-cli";
+pub const AGY_WRITER: &str = "antigravity-cli-writer";
+// Historical records retain the original transport identity.
+pub const RETIRED_CURSOR_TRANSPORT: &str = "cursor-cli";
+pub const CURSOR_RETIREMENT: &str = "cursor-cli is retired. Explicitly configure an available reviewer such as grok-build-cli and update the profile's reviewer candidates and recipes. Historical records remain readable.";
 pub const GROK_TRANSPORT: &str = "grok-build-cli";
+pub const GROK_WRITER: &str = "grok-build-writer";
 pub const FREEHAND_TRANSPORT: &str = "freehand-cli";
-pub const REVIEW_ONLY_TRANSPORTS: [&str; 3] = [AGY_TRANSPORT, CURSOR_TRANSPORT, GROK_TRANSPORT];
+pub const REVIEW_ONLY_TRANSPORTS: [&str; 2] = [AGY_TRANSPORT, GROK_TRANSPORT];
 /// Delegated writers that may appear in an ordered writer recipe.
 pub const RECIPE_WRITER_TRANSPORTS: [&str; 3] = ["codex-native", "claude-cli", FREEHAND_TRANSPORT];
 /// Effort names FreeHand accepts with `--effort`; `interface-default` omits it.
@@ -83,10 +87,24 @@ fn members(p: &Profile, v: &[String], nonempty: bool) -> Result<()> {
             .get(n)
             .ok_or_else(|| anyhow::anyhow!("unknown reviewer"))?;
         ensure!(a.transport != "host", "host cannot be reviewer");
+        ensure!(
+            !matches!(a.transport.as_str(), GROK_WRITER | AGY_WRITER),
+            "writer transport cannot be reviewer"
+        );
     }
     Ok(())
 }
 impl Profile {
+    pub fn require_active_transports(&self) -> Result<()> {
+        ensure!(
+            self.agents
+                .values()
+                .all(|agent| agent.transport != RETIRED_CURSOR_TRANSPORT),
+            "{CURSOR_RETIREMENT}"
+        );
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         ensure!(self.version == 1, "unsupported profile version");
         ensure!(
@@ -117,8 +135,9 @@ impl Profile {
                     "codex-native",
                     "claude-cli",
                     AGY_TRANSPORT,
-                    CURSOR_TRANSPORT,
+                    AGY_WRITER,
                     GROK_TRANSPORT,
+                    GROK_WRITER,
                     FREEHAND_TRANSPORT
                 ]
                 .contains(&a.transport.as_str()),
@@ -131,16 +150,17 @@ impl Profile {
             hosts += usize::from(a.transport == "host");
             ensure!(effort_name(&a.reasoning), "invalid reasoning");
             ensure!(
-                a.transport != CURSOR_TRANSPORT || a.reasoning == "interface-default",
-                "cursor-cli requires interface-default; select effort in the exact model identifier"
-            );
-            ensure!(
-                a.transport != CURSOR_TRANSPORT || a.model != "auto",
-                "cursor-cli requires an exact model identifier, not auto"
-            );
-            ensure!(
                 a.transport != GROK_TRANSPORT || a.model != "auto",
                 "grok-build-cli requires an exact model identifier, not auto"
+            );
+            ensure!(
+                a.transport != GROK_WRITER || (a.model == "grok-4.7" && a.reasoning == "medium"),
+                "grok-build-writer requires qualified model grok-4.7 and medium effort"
+            );
+            ensure!(
+                a.transport != AGY_WRITER
+                    || (a.model == "gemini-4-neon" && a.reasoning == "medium"),
+                "antigravity-cli-writer requires Gemini 4 Neon and medium effort"
             );
             ensure!(
                 a.transport != FREEHAND_TRANSPORT || a.model != "auto",

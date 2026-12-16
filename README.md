@@ -1,12 +1,14 @@
 # Agents Collab
 
-Agents Collab is a Codex skill for delegating coding work and getting
-independent reviews across providers. Configure who writes
-the change and who reviews it, then give each reviewer the same frozen version
-of the change. Claude Code can write or review. Gemini through Antigravity and
+Agents Collab helps you request an independent review from Freehand.
+The interactive session gives each reviewer the same frozen change in a
+separate session. Claude Code can write or review. Gemini through Antigravity and
 Grok through Grok Build can review. The optional CLI backend also supports
 experimental FreeHand [writing](docs/guide.md#add-an-experimental-freehand-writer) and
 [review](docs/guide.md#add-an-experimental-freehand-reviewer).
+The source CLI also supports an opt-in
+[Grok writer proposal](docs/cli.md#run-and-complete-an-authenticated-grok-writer-proposal)
+with approved ACP file tools, host checks and independent review.
 
 [Quick start](#quick-start) · [Setup guide](docs/guide.md) ·
 [Experiments](docs/experiments.md) · [Project website](https://agents-collab.com)
@@ -23,6 +25,21 @@ experimental FreeHand [writing](docs/guide.md#add-an-experimental-freehand-write
 > [Changelog](CHANGELOG.md)
 
 ## Quick start
+
+### Freehand (source checkout)
+
+Use the [Freehand setup](docs/guide.md#freehand-setup) to install the source
+skill in a trusted project. Choose one configured Claude CLI reviewer for
+manual records or a separate Freehand reviewer with a compatible CLI backend.
+In a fresh interactive session, ask:
+
+```text
+Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.
+```
+
+Other lead clients are best effort. The prerelease below predates this setup.
+
+### Published Codex beta
 
 Browse the [Agents Collab skill on skills.sh](https://www.skills.sh/jaredchu/agents-collab/agents-collab).
 
@@ -62,8 +79,7 @@ reviewer, and records the findings and terminal receipt. See the
 [tested workflow](docs/guide.md#explicit-review-beta).
 
 Prefer no Node.js? Use the [manual ZIP or checkout instructions](docs/guide.md#manual-installation).
-The workflow currently targets a Codex lead. Other lead assistants require
-separate validation. Report setup problems or documentation gaps through
+Report setup problems or documentation gaps through
 [GitHub Issues](https://github.com/jaredchu/agents-collab/issues).
 
 ## Evaluation and limits
@@ -116,11 +132,11 @@ Read these before relying on it:
   The manual path has no executable lifecycle enforcement. The optional Rust
   backend adds local snapshots, packets and structural gates; it supplies no
   automatic dispatcher, deadline supervisor or model/authority attestation.
-- **Codex-led pilot.** The design targets a Codex lead with native subagents,
-  Claude CLI and packet-only [Antigravity](docs/guide.md#add-an-antigravity-reviewer)
-  and [Grok Build](docs/guide.md#add-a-grok-build-reviewer) reviews. It also supports
-  [legacy Cursor profiles](docs/guide.md#add-a-cursor-reviewer).
-  Other lead assistants need their own validation.
+- **Host capabilities.** Only hosts with native delegation can use `codex-native`.
+  Other worker routes include Claude CLI and packet-only [Antigravity](docs/guide.md#add-an-antigravity-reviewer)
+  and [Grok Build](docs/guide.md#add-a-grok-build-reviewer) reviews.
+  [Migrate existing Cursor profiles](docs/guide.md#migrate-an-existing-cursor-profile).
+  A Freehand host cannot substitute a CLI worker for a frozen native reviewer.
 - **Accepted effort is not attested effort.** An interface accepting a requested
   model or reasoning level differs from runtime attestation. A model's claim
   about itself is not evidence.

@@ -961,7 +961,9 @@ class RealBackendTests(unittest.TestCase):
         self.assertEqual((state["baseline_review_limit"], state["effective_review_limit"]), (0, 1))
         for field in ("spec", "profile", "profile_hash", "assignments", "reviews", "findings", "state"):
             self.assertEqual(state["record"][field], before[field])
-        self.assertEqual(state["record"]["schema_version"], 3)
+        # The accepted shipped review uses finding identity, so the record already carries that
+        # fence (format 10); the extension keeps the highest format instead of its own format 3.
+        self.assertEqual((before["schema_version"], state["record"]["schema_version"]), (10, 10))
         self.assertEqual(self.profile.read_bytes(), self.original_profile)
         self.assertEqual(self.config.read_bytes(), selector_bytes)
         # The helper keeps raw contract bytes and uses the ordinary CAS mutation.

@@ -1,11 +1,17 @@
 #![cfg(unix)]
 mod agy_review;
+mod agy_writer;
+mod finding_identity;
 mod freehand_review;
+mod grok_acp;
+mod grok_writer;
 mod profile;
 mod snapshot;
 mod storage;
 pub mod subscription;
 use anyhow::{Context, Result, bail, ensure};
+/// Finding identity contract version that `backend capabilities` advertises.
+pub use finding_identity::CAPABILITY as FINDING_IDENTITY;
 use profile::Profile;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -113,6 +119,8 @@ struct TaskSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     writer_recipe: Option<WriterRecipeRun>,
     editable_scope: Vec<String>,
+    #[serde(default, skip_serializing_if = "flag_is_off")]
+    agy_create_with_scratch: bool,
     reviewers: Vec<String>,
     #[serde(default, skip_serializing_if = "flag_is_off")]
     review_required: bool,
@@ -274,6 +282,16 @@ struct Receipt {
     absence_established: bool,
     #[serde(default, skip_serializing_if = "flag_is_off")]
     agy_chunks: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grok_writer: Option<grok_writer::Completion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grok_resume: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agy_launch_nonce: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agy_resume: Option<agy_writer::Resume>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agy_writer: Option<agy_writer::Completion>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -307,6 +325,17 @@ struct ReviewSpec {
     fresh_session: String,
     automatic_context: String,
     tool_boundary: String,
+    /// Qualified keys of findings from accepted earlier reviews that this
+    /// review refers to. Required, possibly empty, under finding identity
+    /// (`schema_version` 2) and absent from a legacy review, whose recorded
+    /// shape is unchanged. A present field is an array: an explicit null is
+    /// not absence, so every engine refuses it under either contract.
+    #[serde(
+        default,
+        deserialize_with = "finding_identity::present_array",
+        skip_serializing_if = "Option::is_none"
+    )]
+    prior_refs: Option<Vec<String>>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Review {
@@ -435,11 +464,40 @@ fn validate_task(t: &TaskSpec, p: &Profile) -> Result<()> {
         );
     }
     let writer = p.agent(&t.writer)?;
+    if t.agy_create_with_scratch {
+        ensure!(
+            writer.transport == profile::AGY_WRITER
+                && agy_writer::create_scope(&t.editable_scope)
+                && t.required_checks.as_slice() == [agy_writer::SANDBOX_CHECK],
+            "Agy creation requires one sandbox-safe path and exactly the sandbox-boundary check"
+        );
+        agy_writer::check_create_destination(&t.repository, &t.editable_scope[0])?;
+    }
     ensure!(
         !profile::REVIEW_ONLY_TRANSPORTS.contains(&writer.transport.as_str()),
         "{} is available only for reviewers",
         writer.transport
     );
+    if writer.transport == profile::GROK_WRITER {
+        ensure!(
+            !t.editable_scope.is_empty()
+                && !t.required_checks.is_empty()
+                && !t.reviewers.is_empty(),
+            "Grok writer requires exact file scope, required checks and independent review"
+        );
+    }
+    if writer.transport == profile::AGY_WRITER {
+        ensure!(
+            (t.editable_scope.len() == 1 || agy_writer::two_file_scope(&t.editable_scope))
+                && t.required_checks
+                    .iter()
+                    .any(|name| name == agy_writer::SANDBOX_CHECK)
+                && !t.reviewers.is_empty()
+                && !t.review_required
+                && t.writer_recipe.is_none(),
+            "Agy writer requires one scoped file or two sandbox-safe scoped files, sandbox-boundary check and independent review"
+        );
+    }
     if let Some(recipe) = &t.writer_recipe {
         ensure!(!t.review_required, "opt-in route permits no writer recipe");
         if let Some(effort) = &recipe.effort {
@@ -492,7 +550,10 @@ fn validate_task(t: &TaskSpec, p: &Profile) -> Result<()> {
     for n in &t.reviewers {
         let a = p.agent(n)?;
         ensure!(
-            a.transport != "host" && n != &t.writer,
+            !matches!(
+                a.transport.as_str(),
+                "host" | profile::GROK_WRITER | profile::AGY_WRITER
+            ) && n != &t.writer,
             "writer/host cannot be independent reviewer"
         );
     }
@@ -546,7 +607,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
                 "task missing or unsupported schema; preserve originals for explicit migration",
             )?;
         ensure!(
-            matches!(version, 1..=4 | 6..=9),
+            matches!(version, 1..=4 | 6..=18),
             "unsupported schema; explicit migration required"
         );
     }
@@ -556,7 +617,7 @@ fn connection(root: &Path, create: bool) -> Result<Connection> {
     c.pragma_update(None, "journal_mode", "DELETE")?;
     c.pragma_update(None, "synchronous", "FULL")?;
     if create {
-        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8,9)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
+        c.execute_batch("CREATE TABLE IF NOT EXISTS state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8,9,10,11,12,13,14,15,16,17,18)), revision INTEGER NOT NULL, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS operations (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL, revision INTEGER NOT NULL);")?;
     }
     Ok(c)
 }
@@ -569,12 +630,12 @@ fn load(c: &Connection) -> Result<State> {
         )
         .context("task missing or unsupported schema; explicit migration required")?;
     ensure!(
-        matches!(version, 1..=4 | 6..=9),
+        matches!(version, 1..=4 | 6..=18),
         "unsupported schema; explicit migration required"
     );
     let s: State = parse(body.as_bytes())?;
     ensure!(
-        matches!(s.schema_version, 1..=4 | 6..=9) && s.schema_version == version as u64,
+        matches!(s.schema_version, 1..=4 | 6..=18) && s.schema_version == version as u64,
         "unsupported state schema"
     );
     ensure!(
@@ -782,7 +843,7 @@ fn blockers(s: &State) -> Vec<String> {
         {
             b.push(format!(
                 "material finding {} unresolved/incompatible",
-                f.spec.id
+                finding_identity::label(s, f)
             ));
         }
         if f.spec.material
@@ -793,7 +854,7 @@ fn blockers(s: &State) -> Vec<String> {
         {
             b.push(format!(
                 "finding {} needs repaired artifact and follow-up review",
-                f.spec.id
+                finding_identity::label(s, f)
             ));
         }
     }
@@ -994,7 +1055,8 @@ fn summary(s: &State, record_sha256: Option<&str>) -> Value {
     let mut result = json!({"schema_version":1,"task":s.spec.task,"revision":s.revision,"state":s.state,"blockers":blockers(s),
         "next_permitted_operations":operations,
         "baseline_review_limit":s.profile.review.max_followup_rounds,"effective_review_limit":effective_review_limit(s),
-        "review_extensions":s.review_extensions,"record":s,"live_source":live_source(s)});
+        "review_extensions":s.review_extensions,"record":s,"live_source":live_source(s),
+        "finding_keys":finding_identity::listing(s)});
     if let Some(digest) = record_sha256 {
         result["record"]["record_sha256"] = json!(digest);
     }
@@ -1220,6 +1282,17 @@ fn validate_observation_transition(
         "superseded invocation cannot resume or produce a second result slot"
     );
     if r.state == "launching" {
+        if r.agy_resume.is_some() {
+            ensure!(
+                launched
+                    && state == "interrupted"
+                    && r.reconciled
+                    && r.absence_established
+                    && r.invocation.is_none(),
+                "Agy continuation requires a reconciled interrupted assignment and a new launch intent"
+            );
+            return Ok(());
+        }
         ensure!(
             state == "prepared" && !launched,
             "no retry/duplicate launch: reconcile existing intent; no automatic redispatch"
@@ -1421,8 +1494,12 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<Option<Value>> {
         !s.reviews.iter().any(|v| v.spec.assignment == a.spec.id),
         "valid result already imported; no redispatch/rewrite"
     );
+    let at = now();
+    agy_writer::check_recovery_time(a, &a.observations, &r, at)?;
     let mut launch = None;
-    if r.state == "launching" {
+    if r.agy_resume.is_some() {
+        launch = Some(json!({"resumed_at": at, "deadline": a.deadline}));
+    } else if r.state == "launching" {
         ensure!(
             s.profile.bounds.enforcement != "required",
             "record-only CLI cannot validate a deadline supervisor; required timing blocks launch"
@@ -1431,7 +1508,7 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<Option<Value>> {
             s.profile.effort_check != "runtime-attestation",
             "record-only CLI cannot validate independent runtime effort attestation"
         );
-        let start = now();
+        let start = at;
         a.launch_at = Some(start);
         if a.continuation.is_none() {
             a.deadline = Some(launch_deadline(&s.profile, &a.spec.role, start)?);
@@ -1442,7 +1519,7 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<Option<Value>> {
     }
     a.state = r.state.clone();
     a.observations.push(Observation {
-        at: now(),
+        at,
         receipt: r,
         raw,
         freehand_evidence: None,
@@ -1603,8 +1680,16 @@ fn check_continuation_session(
     Ok(())
 }
 
-fn review_validate(s: &State, r: &ReviewSpec, citable: Citable<'_>) -> Result<()> {
-    ensure!(r.schema_version == 1, "unsupported review schema");
+fn review_validate(
+    s: &State,
+    r: &ReviewSpec,
+    citable: Citable<'_>,
+    verified: &freehand_review::Verified,
+) -> Result<()> {
+    ensure!(
+        matches!(r.schema_version, 1 | finding_identity::REVIEW_SCHEMA),
+        "unsupported review schema"
+    );
     let a = s
         .assignments
         .iter()
@@ -1634,39 +1719,58 @@ fn review_validate(s: &State, r: &ReviewSpec, citable: Citable<'_>) -> Result<()
         Some(r.fresh_session.as_str()),
     )?;
     // What the record at this revision decides: every verification object is
-    // citable and no finding identity repeats an earlier review's. Retained
-    // replay applies both rules from committed provenance at the import
-    // revision, to typed accepted and incomplete reviews and to every
-    // rejection it must confirm. The evidence shape was checked above.
+    // citable, no finding identity repeats an earlier review's and every
+    // prior reference names a recorded finding. Retained replay applies these
+    // rules from committed provenance at the import revision, to typed
+    // accepted and incomplete reviews and to every rejection it must
+    // confirm. The evidence shape was checked above. The recorded findings
+    // are the ones that replay derived from the accepted originals, which
+    // the cached findings were verified to equal before this mutation.
     citable.check(r)?;
-    check_new_findings(r, |id| s.findings.iter().any(|x| x.spec.id == id))
+    verified.new_findings(r)
 }
 
-/// No finding of `r` repeats an identity that `recorded` reports for the
-/// findings that earlier accepted reviews added to the record. An incomplete
-/// or rejected review adds none. Live review validation applies this before
-/// either disposition, and retained replay shares it for typed reviews, for
-/// every rejection it must confirm, and for a current-specification original
-/// in a record before format 9 before that import can prove a citation.
-fn check_new_findings(r: &ReviewSpec, recorded: impl Fn(&str) -> bool) -> Result<()> {
-    ensure!(
-        !r.findings.iter().any(|f| recorded(f.id.as_str())),
-        "duplicate finding identity"
-    );
+/// The finding identity rule that reads the record: `local` reports a bare
+/// finding ID and `recorded` a qualified key that an earlier accepted review
+/// added to the record. An incomplete or rejected review adds none. A legacy
+/// review (`schema_version` 1) repeats no recorded bare ID. A review under
+/// finding identity names only recorded keys in `prior_refs` and derives new
+/// keys from its own assignment; see `finding_identity::check_recorded`. Live
+/// review validation applies this before either disposition, and retained
+/// replay shares it for typed reviews, for every rejection it must confirm,
+/// and for a current-specification original in a record before format 9
+/// before that import can prove a citation.
+fn check_new_findings(
+    r: &ReviewSpec,
+    local: impl Fn(&str) -> bool,
+    recorded: impl Fn(&str) -> bool,
+) -> Result<()> {
+    finding_identity::check_recorded(r, local, recorded)
+}
+
+fn check_finding_ids(r: &ReviewSpec) -> Result<()> {
+    let mut ids = BTreeSet::new();
+    for finding in &r.findings {
+        component(&finding.id)?;
+        ensure!(ids.insert(&finding.id), "duplicate finding identity");
+    }
     Ok(())
 }
 
 /// Structure of a current-format review that the review alone decides: a
 /// supported schema and verdict, nonempty limit, session, context and tool
 /// observations, at least one well-formed verification entry (which may be
-/// explicitly unknown), well-formed findings with distinct identities, and no
+/// explicitly unknown), well-formed findings with distinct identities, the
+/// identity structure of its contract (`finding_identity::check_structure`:
+/// no `prior_refs` in a legacy review; otherwise canonical, distinct prior
+/// references to other assignments and reviewer-local finding IDs), and no
 /// material finding under a passing verdict. Live review validation applies it
 /// before a review is accepted or recorded as incomplete, and retained replay
 /// applies it to both dispositions of every record whose originals parse as
 /// the current specification. It reads no record state, so it gives the same
 /// answer at every revision.
 fn check_review_structure(r: &ReviewSpec) -> Result<()> {
-    ensure!(r.schema_version == 1, "unsupported review schema");
+    finding_identity::check_structure(r)?;
     ensure!(
         ["pass", "changes_required", "blocked"].contains(&r.verdict.as_str()),
         "invalid review verdict"
@@ -1682,10 +1786,8 @@ fn check_review_structure(r: &ReviewSpec) -> Result<()> {
     for e in &r.verification {
         check_evidence_shape(e)?;
     }
-    let mut ids = BTreeSet::new();
+    check_finding_ids(r)?;
     for f in &r.findings {
-        component(&f.id)?;
-        ensure!(ids.insert(&f.id), "duplicate finding identity");
         for (v, label) in [
             (&f.location, "location/requirement"),
             (&f.scenario, "scenario"),
@@ -2059,6 +2161,10 @@ fn mutate(
         "packet seal" => {
             let spec: PacketSpec = decode(input)?;
             packet_validate(s, &spec)?;
+            if spec.purpose == "review" {
+                grok_writer::check_final_artifact(s, root)?;
+                agy_writer::check_review_artifact(s, root, &spec, None)?;
+            }
             // Freeze verbatim task requirements and boundaries together with the common body.
             let bytes = encoded(&packet_body(s, &spec)?)?;
             let id = put(root, &bytes)?;
@@ -2166,8 +2272,20 @@ fn mutate(
             )
         }
         "assignment handoff" => handoff(s, root, input, actor, verified),
-        "assignment observe" => {
+        "assignment observe" | "writer launch-agy" | "writer complete-agy" => {
             let receipt: Receipt = decode(input)?;
+            agy_writer::authorized(s, &receipt, command, actor)?;
+            agy_writer::check_next(s, root, &receipt)?;
+            grok_writer::check_next(s, root, &receipt)?;
+            if receipt.grok_writer.is_some() || receipt.grok_resume.is_some() {
+                ensure!(
+                    s.spec
+                        .decision_authorities
+                        .iter()
+                        .any(|authority| authority == actor),
+                    "Grok writer evidence requires a declared decision authority"
+                );
+            }
             let freehand_writer = s
                 .assignments
                 .iter()
@@ -2178,6 +2296,7 @@ fn mutate(
             );
             let id = put(root, raw)?;
             register(s, id.clone(), "invocation-receipt");
+            let assignment = receipt.assignment.clone();
             let mut result = json!({"recorded":true});
             // A launch intent commits its authoritative launch time and
             // deadline with this operation; replay checks the cache against it.
@@ -2186,12 +2305,25 @@ fn mutate(
             {
                 fields.extend(launch);
             }
+            if command == "writer launch-agy" {
+                let binding = agy_writer::launch_binding(s, root, &assignment)?;
+                result["binding_sha256"] = json!(hash(&encoded(&binding)?));
+                result["binding"] = binding;
+            }
             Ok(result)
         }
         "writer complete-freehand" => complete_freehand_writer(s, root, input),
         "review import" | "review import-chunked" | "review import-freehand" => {
             // Transport evidence reported with every outcome of its import.
             let mut always = serde_json::Map::new();
+            // Every disposition records that an engine with this finding
+            // identity version judged the import. Replay reads it to tell a
+            // review that an earlier engine refused for its schema alone
+            // from one this contract judged.
+            always.insert(
+                finding_identity::JUDGED_FIELD.into(),
+                json!(finding_identity::CAPABILITY),
+            );
             let mut owner: Option<String> = None;
             let mut references = freehand_review::ReviewReferences::default();
             // A format 9 review may cite only what retained replay proves
@@ -2208,10 +2340,10 @@ fn mutate(
             let checked = if command == "review import-chunked" {
                 let paths: agy_review::Import = decode(input)?;
                 let terminal = agy_review::private_read(root, &paths.result)?;
-                let review: ReviewSpec = parse(&terminal)?;
+                let review = freehand_review::parse_review(&terminal, &Default::default(), true)?;
                 // Chunked prevalidation runs before this import registers
                 // anything, so no newly registered object is citable.
-                review_validate(s, &review, Citable::at(provable, &s.objects, &[]))?;
+                review_validate(s, &review, Citable::at(provable, &s.objects, &[]), verified)?;
                 let assignment = s
                     .assignments
                     .iter()
@@ -2329,14 +2461,14 @@ fn mutate(
             if command != "review import-chunked" {
                 pending.push(&id);
             }
-            let result = freehand_review::parse_review(raw, &references).and_then(|r| {
+            let result = freehand_review::parse_review(raw, &references, true).and_then(|r| {
                 if let Some(owner) = &owner {
                     ensure!(
                         &r.assignment == owner,
                         "review assignment does not match the registered FreeHand output destination"
                     );
                 }
-                review_validate(s, &r, Citable::at(provable, &s.objects, &pending))?;
+                review_validate(s, &r, Citable::at(provable, &s.objects, &pending), verified)?;
                 Ok(r)
             });
             match result {
@@ -2409,13 +2541,12 @@ fn mutate(
                 s.spec.decision_authorities.contains(&d.authority) && actor == d.authority,
                 "decision authority/actor is not declared; declaration is not independent authorization proof"
             );
-            let f = s
-                .findings
-                .iter_mut()
-                .find(|f| f.spec.id == d.finding)
-                .context("unknown finding")?;
-            f.disposition = Some(d);
-            Ok(json!({"recorded":true}))
+            // A qualified key selects exactly one finding. A bare ID is the
+            // legacy lookup, refused when more than one finding has it.
+            let index = finding_identity::resolve(s, &d)?;
+            let key = finding_identity::recorded_key(s, &s.findings[index]);
+            s.findings[index].disposition = Some(d);
+            Ok(json!({"recorded":true,"finding":key}))
         }
         "task activate" => {
             check_bound_source(s)?;
@@ -2449,6 +2580,8 @@ fn mutate(
             ensure!(s.state == "active", "only active task can complete");
             let b = blockers(s);
             ensure!(b.is_empty(), "completion blocked: {}", b.join("; "));
+            grok_writer::check_final_artifact(s, root)?;
+            agy_writer::check_final_artifact(s, root)?;
             ensure!(
                 s.current_artifact.as_deref() == Some(&completion.artifact),
                 "completion identity mismatch"
@@ -2653,6 +2786,7 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
         256 * 1024,
     )?;
     let profile: Profile = parse(&profile_raw)?;
+    profile.require_active_transports()?;
     profile.validate()?;
     validate_task(&spec, &profile)?;
     if let Some(recipe) = &spec.writer_recipe {
@@ -2765,6 +2899,18 @@ fn create(req: &Request, raw: &[u8], actor: &str, key: &str, expected: u64) -> R
     if freehand_writer_task(&s)? {
         // Reviewer-only engines would accept a bare writer completion.
         s.schema_version = s.schema_version.max(freehand_review::WRITER_RECORD_FORMAT);
+    }
+    if s.profile.agent(&s.spec.writer)?.transport == profile::GROK_WRITER {
+        s.schema_version = grok_writer::RECORD_FORMAT;
+    }
+    if s.profile.agent(&s.spec.writer)?.transport == profile::AGY_WRITER {
+        s.schema_version = if s.spec.agy_create_with_scratch {
+            agy_writer::CREATE_RECORD_FORMAT
+        } else if s.spec.editable_scope.len() == 2 {
+            agy_writer::RECOVERY_RECORD_FORMAT
+        } else {
+            agy_writer::RECORD_FORMAT
+        };
     }
     let id = put(&root, &profile_raw)?;
     register(&mut s, id, "profile/private-resolved-preferences");
@@ -2885,6 +3031,19 @@ pub fn run(req: Request) -> Result<Value> {
                 if let Some(digest) = record_sha256 {
                     checked["record_sha256"] = json!(digest);
                 }
+                // Older helpers render from a verified launch intent before probing a
+                // provider. Keep the record readable while withholding dispatch proof.
+                if s.state == "active"
+                    && s.assignments.iter().any(|assignment| {
+                        assignment.state == "launching"
+                            && assignment.requested.transport == profile::RETIRED_CURSOR_TRANSPORT
+                    })
+                {
+                    checked["integrity"] = json!("verified_read_only");
+                    checked["historical_integrity"] = json!("verified");
+                    checked["committed_status"] = json!("verified_read_only");
+                    checked["dispatch_blocker"] = json!(profile::CURSOR_RETIREMENT);
+                }
                 // A record before format 9 may preserve a rejection that
                 // replay could not confirm; report it and its limit. The
                 // result shape is unchanged when there is none.
@@ -2994,6 +3153,7 @@ pub fn run(req: Request) -> Result<Value> {
         !matches!(s.state.as_str(), "completed" | "cancelled") || req.command == "task reconcile",
         "terminal task is immutable except reconciliation; no round reset"
     );
+    s.profile.require_active_transports()?;
     let previous_state = s.state.clone();
     let result = mutate(&mut s, root, &req.command, &input, &raw, actor, &verified)?;
     // Fence chunked records from older engines, including existing prototype
@@ -3008,8 +3168,18 @@ pub fn run(req: Request) -> Result<Value> {
     if freehand_task(&s) {
         s.schema_version = s.schema_version.max(freehand_review::RECORD_FORMAT);
     }
-    if freehand_writer_task(&s)? {
+    let writer_fence = freehand_writer_task(&s)?;
+    if writer_fence {
         s.schema_version = s.schema_version.max(freehand_review::WRITER_RECORD_FORMAT);
+    }
+    // An accepted review under finding identity records reviewer-local IDs,
+    // which an older engine would read as task-wide ones and resolve to the
+    // first match. Fence the record and keep its replay rules.
+    if s.reviews
+        .iter()
+        .any(|review| review.spec.schema_version == finding_identity::REVIEW_SCHEMA)
+    {
+        s.schema_version = finding_identity::fence(s.schema_version, writer_fence);
     }
     let id = put(root, &raw)?;
     register(&mut s, id, "operation/input-original");
@@ -3054,7 +3224,7 @@ pub fn run(req: Request) -> Result<Value> {
         // Rebuild historical CHECK constraints transactionally. Keep the old
         // row intact until the final update; rollback preserves its marker/body.
         tx.execute_batch("ALTER TABLE state RENAME TO state_previous_format;
-            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8,9)), revision INTEGER NOT NULL, body TEXT NOT NULL);
+            CREATE TABLE state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL CHECK(schema_version IN (1,2,3,4,6,7,8,9,10,11,12,13,14,15,16,17,18)), revision INTEGER NOT NULL, body TEXT NOT NULL);
             INSERT INTO state SELECT * FROM state_previous_format;
             DROP TABLE state_previous_format;")?;
     }

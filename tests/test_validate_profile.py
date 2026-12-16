@@ -92,11 +92,10 @@ class ShippedProfiles(ValidatorCase):
 
     def test_writer_recipe_requires_ordered_distinct_delegates(self):
         data = base_profile()
-        data["agents"]["cursor"] = {"model": "synthetic-medium", "transport": "cursor-cli", "reasoning": "interface-default"}
         recipes = data["routing"]["writer_recipes"] = {"E-Team": ["writer", "rev1"]}
         self.assertValid(data)
         for members, suffix in (([], ""), (["writer", "writer"], "[1]"), (["lead"], "[0]"),
-                                (["current-session"], "[0]"), (["cursor"], "[0]"), (["missing"], "[0]")):
+                                (["current-session"], "[0]"), (["missing"], "[0]")):
             with self.subTest(members=members):
                 recipes["E-Team"] = members
                 self.assertOnlyIssuesAt(data, "routing.writer_recipes.E-Team" + suffix)
@@ -329,6 +328,36 @@ class References(ValidatorCase):
 
 
 class ModelTransport(ValidatorCase):
+    def test_grok_writer_requires_qualified_controls_and_writer_role(self):
+        data = base_profile()
+        data["agents"]["writer"] = {
+            "transport": "grok-build-writer", "model": "grok-4.7", "reasoning": "medium",
+        }
+        self.assertValid(data)
+        for field, invalid in (("model", "auto"), ("reasoning", "high")):
+            with self.subTest(field=field):
+                invalid_profile = copy.deepcopy(data)
+                invalid_profile["agents"]["writer"][field] = invalid
+                self.assertOnlyIssuesAt(invalid_profile, f"agents.writer.{field}")
+        data["review"]["candidates"] = ["writer"]
+        self.assertOnlyIssuesAt(data, "review.candidates[0]")
+
+    def test_review_only_profiles_refuse_writer_routes(self):
+        for transport in ("antigravity-cli", "grok-build-cli"):
+            with self.subTest(transport=transport):
+                data = base_profile()
+                data["agents"]["rev1"]["transport"] = transport
+                self.assertValid(data)
+
+                for route in ("small_writer", "substantial_writer"):
+                    with self.subTest(route=route):
+                        profile = copy.deepcopy(data)
+                        profile["routing"][route] = "rev1"
+                        self.assertOnlyIssuesAt(profile, f"routing.{route}")
+
+                data["routing"]["writer_recipes"] = {"pair": ["writer", "rev1"]}
+                self.assertOnlyIssuesAt(data, "routing.writer_recipes.pair[1]")
+
     def test_current_requires_host(self):
         for transport in ("claude-cli", "codex-native"):
             with self.subTest(transport=transport):

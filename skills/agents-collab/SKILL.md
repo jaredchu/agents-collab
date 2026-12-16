@@ -1,15 +1,38 @@
 ---
 name: agents-collab
-description: For Codex-led sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity, Grok Build, and legacy Cursor CLIs can review under a Codex lead. FreeHand can write or review experimentally with CLI records. Use the commit attribution reference for requested AI commit credit.
+description: For interactive Freehand sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity and Grok Build CLIs can review when their transports are available. FreeHand can write or review experimentally with CLI records. Use the commit attribution reference for requested AI commit credit.
 ---
 
 # Agents Collab
 
 The lead owns scope, integration and the final report. Profiles supply
-preferences within existing authority. Collaboration requires a supported
-Codex lead. Standalone Claude Code can use the attribution helper. Backend
+preferences within existing authority. Freehand is the primary lead for explicit
+review of an existing change. Other leads are best effort. Standalone
+Claude Code can use the attribution helper. Backend
 helpers record work. The host dispatches workers, supervises deadlines and
 checks what actually ran.
+
+## Lead and reviewer roles
+
+The interactive Freehand session is the `host`, not an independent reviewer.
+Use a fresh reviewer session and a neutral packet. Start with one configured
+`claude-cli` reviewer and manual records, or use a compatible CLI backend
+for a separate [Freehand reviewer](references/review-protocol.md#fresh-freehand-cli-review).
+The `freehand-cli` transport names a worker, not the lead. It requires CLI
+records; a Freehand lead alone does not. Neither route requires Codex.
+
+Before creating an assignment, check that this host can actually dispatch
+and supervise it. `codex-native` needs native delegation tools. If a required
+route is unavailable, name the missing capability and leave the work pending.
+Do not substitute another transport, count a self-review, or start another
+record to bypass a frozen reviewer. On resume, verify the existing packet,
+artifact and receipt before reusing a result. Never redispatch completed work.
+This review route does not qualify automated writing or scheduled sessions.
+
+A separate [experimental scheduled host](references/scheduled-worker.md)
+can supervise one recorded packet-only assignment with a preapproved isolated
+runner. No runner or grant is supplied; scheduler metadata alone never permits
+dispatch. Keep scheduled work pending unless separately authorized and tested.
 
 ## 1. Classify
 
@@ -99,10 +122,11 @@ deadline, enforcement and launch intent before dispatch. Reconcile an
 uncertain launch or handoff before retrying. Retry only after confirming
 absence, with the same assignment and deadline.
 
-If the Codex lead hits quota, checkpoint and stop. If Claude hits quota,
+If the lead hits quota, checkpoint and stop. If Claude hits quota,
 retain the unfinished stage and receipts, and offer the owner the choice to
-wait or continue with an available configured Codex model. Continue only with
-explicit recorded approval and confirmed absence of the old invocation.
+wait or, only on a host with native delegation, continue with an available
+configured Codex model. Continue only with explicit recorded approval and
+confirmed absence of the old invocation.
 Preserve the original assignment slot, deadline and experiment status. Use
 [CLI continuation](references/backend.md#quota-aware-continuation) with CLI
 records or the [manual continuation](references/review-protocol.md#dispatch-from-manual-records)

@@ -2,7 +2,7 @@
 
 import install_backend as safe
 
-SUPPORTED_VERSIONS = ("1.5.24", "1.5.25")
+SUPPORTED_VERSIONS = ("1.5.24", "1.5.25", "1.5.30", "1.5.31")
 ACCESS_POLICY = "Experimental agy-chunks-v1; host controls dispatch and tool restrictions; report actual limits"
 # Leave room for the wrapper and favor turns close to the tested 133 KB chunks.
 BODY_BYTES = 140_000

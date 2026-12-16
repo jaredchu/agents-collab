@@ -33,9 +33,6 @@ pub struct CommandOutput {
 pub trait ProbeRunner {
     fn find_executable(&self, name: &str) -> Option<PathBuf>;
     fn one_shot(&mut self, executable: &Path, args: &[&str]) -> Result<CommandOutput, Reason>;
-    fn cursor_version(&mut self, executable: &Path) -> Result<CommandOutput, Reason> {
-        self.one_shot(executable, &["--version"])
-    }
     fn agy_account(&mut self, _executable: &Path) -> Result<Option<AgyAccount>, Reason> {
         Ok(None)
     }
@@ -217,13 +214,6 @@ impl ProbeRunner for SystemRunner {
 
     fn one_shot(&mut self, executable: &Path, args: &[&str]) -> Result<CommandOutput, Reason> {
         self.launch(executable, args, false)?.finish()
-    }
-
-    fn cursor_version(&mut self, executable: &Path) -> Result<CommandOutput, Reason> {
-        // The generic agent name can resolve to Grok before identification.
-        let mut command = Self::grok_command(executable);
-        command.arg("--version");
-        self.launch_command(command, false)?.finish()
     }
 
     fn agy_account(&mut self, executable: &Path) -> Result<Option<AgyAccount>, Reason> {

@@ -27,13 +27,17 @@ Separate these observations in the result.
 - Subscription or entitlement status when the provider exposes it.
 - Usage, quota and reset information when the provider exposes it.
 
-Treat authentication, subscription entitlement, remaining quota and access to
-a particular model as separate observations. Keep unavailable or unknown fields
-explicit and identify the source of each reported value.
+Treat authentication, subscription plan entitlement, remaining quota, access
+to an individual model, and successful model turns as separate observations.
+Runtime observations of sign-in, plan, or remaining quota do not establish
+access to an individual model or confirm that a model turn will succeed. Keep
+unavailable or unknown fields explicit and attribute each reported value to
+its provider status surface.
 
 The existing [profile validator](../../skills/agents-collab/scripts/validate_profile.py)
-checks structure. The new command should report runtime observations separately
-from profile validation.
+checks configuration structure. The command reports runtime status
+observations separately from profile validation, leaving unverified fields
+unknown.
 
 ## Done when
 

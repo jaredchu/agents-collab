@@ -497,10 +497,11 @@ backend selector is written.
 
 ## Quota-aware continuation
 
-The host owns quota diagnosis, the user prompt and actual dispatch. If the Codex
-lead lacks quota, checkpoint and stop; do not promote Claude. For an unavailable
-Claude collaborator, retain the packet, partial outputs and failed receipt and
-present **Wait for Claude / Continue with an available configured Codex model**.
+The host owns quota diagnosis, the user prompt and actual dispatch. If the lead
+lacks quota, checkpoint and stop; do not promote Claude. If Claude is unavailable,
+retain the packet, partial outputs and failed receipt. Without native
+delegation, keep the slot pending and wait. Only a host with native delegation
+can present **Wait for Claude / Continue with an available configured Codex model**.
 Waiting leaves the stage interrupted. Never silently substitute, use another
 account or select a paid access path. Required named models or diversity still
 need an explicit authorized amendment; a preference permits same-model fresh
@@ -569,6 +570,15 @@ record unchanged. A successful check describes the location at that moment.
 Repeat it if the launch is delayed or the location changes. Launch with the
 selected model and effort and attach the actual invocation identity once the
 host exposes it.
+
+For a reviewer replacement, the check also requires the
+[finding identity agreement](#finding-identity) and stops with the upgrade
+instruction without it. It returns `finding_identity` and
+`prior_finding_keys`, the keys of findings from accepted reviews of earlier
+packets. No renderer writes a continuation message. Use the `schema_version` 2
+contract in the replacement message and copy those keys into it as the
+findings the reviewer may cite in `prior_refs`. A replacement for a chunked
+Antigravity review keeps the earlier contract and returns neither field.
 
 For a replacement configured with `inherit`, pass the active `--lead-effort LEVEL`
 to `observe --state launching`. Use `effort_resolution.resolved` from the
@@ -719,8 +729,9 @@ registered assignment, packet and artifact identities.
 | `codex-native` | [Native dispatch](#native-dispatch) |
 | `claude-cli` | [Claude dispatch](#claude-dispatch) |
 | `antigravity-cli` | [Antigravity dispatch](#antigravity-dispatch) |
+| `antigravity-cli-writer` | [Supervised Antigravity writer](#supervised-antigravity-writer) |
 | `grok-build-cli` | [Grok Build preparation and dispatch](#grok-build-dispatch) |
-| `cursor-cli` | [Cursor dispatch](#cursor-dispatch) |
+| `grok-build-writer` | [Grok proposal and approved file turn](#grok-build-dispatch) |
 | `freehand-cli` | [FreeHand dispatch](#freehand-dispatch) |
 
 Every renderer, Grok Build attempt preparation (including a retry) and
@@ -807,7 +818,7 @@ does not launch a process. CLI 0.1.2 or newer is required for an Antigravity pro
 The [experimental chunked path](review-protocol.md#experimental-chunked-antigravity-review)
 uses the recorded automatic launch selection or the explicit packet policy
 set by `context --agy-chunks`. `agy-dispatch` returns strictly bounded `turns` for `agy`
-1.5.24 and 1.5.25. The adapter submits the private result and streams to the CLI's
+1.5.24, 1.5.25, 1.5.30 and 1.5.31. The adapter submits the private result and streams to the CLI's
 `review import-chunked` operation. The CLI reconstructs the plan from the
 sealed source, checks the original sent and received streams, verifies the
 byte-exact final local generation record and position witnesses, and commits
@@ -816,18 +827,69 @@ Sealing an explicit packet or recording automatic chunking upgrades the
 record to format 7. The adapter checks `agy_chunk_import` for chunked dispatch
 and for sealing with `--agy-chunks`.
 
-#### Cursor dispatch
+#### Supervised Antigravity writer
 
-For an ordinary `cursor-cli` reviewer, `cursor-dispatch --record RECORD
---assignment ID` applies the same checks. It adds an `argv` array and a
-`workspace_config` object for an isolated working directory's `.cursor/cli.json`.
-The renderer verifies the resolved `agent` with `--version` before returning
-the packet. Run the absolute executable in `argv[0]` to keep the verified
-target even if the `agent` alias changes.
-Use the [Cursor review procedure](review-protocol.md#fresh-cursor-cli-review)
-to capture the exact terminal message. Use a compatible CLI 0.1.2 build or newer.
+Use `antigravity-cli-writer` explicitly in a supervised task. The source CLI
+reports `agy_writer: 4`. Version 2 is the minimum for one existing file, 3
+for two existing files and 4 for `--agy-create-with-scratch`. Check the
+separate recovery capability for continuation. Never infer capabilities
+from a release version. `assignment --role writer` commits
+`writer launch-agy` and returns the sealed launch binding. Verify
+`task check` and give that binding to the isolated macOS guest
+supervisor in `scripts/agy_writer_macos/`. Run the qualified client on
+the existing subscription with one scoped MCP edit tool and a
+separately sandboxed acceptance process. Record the ACP session and
+child PID with `observe --state running` before delivering the owner's
+exact, one-time approval. Preserve the binding, direction-tagged ACP
+transcript, tool and test observations, and the child-exit and stdout
+EOF evidence in the task's private host directory.
+
+Assemble the receipt with `make-receipt.py` and use
+`command --entity writer --action complete-agy`. The backend validates
+the assignment, packet, session, approval, edit, child exit and tests
+in the same import. Replay with `task check`. Freeze the whole source
+inventory with the approved edit unstaged. The backend compares that
+inventory to the launch baseline at review seal and task completion.
+Proceed through independent review for task acceptance.
+
+##### Continue an interrupted two-file Agy write
+
+This path requires record format 18 and `agy_writer_recovery: 1`. It
+supports one continuation after the first of two existing files was
+written. Reap the original writer and tool, reconcile their absence in
+an `interrupted` receipt, and keep the original owner grant, exact
+proposal, and the supervisor's private `checkpoint/` directory.
+
+Reserve a new launch on the original assignment using `command --entity
+writer --action launch-agy --input RECEIPT`. The launch receipt needs a
+fresh `agy_launch_nonce`, `reconciled` and `absence_established` set to
+true, and an `agy_resume` object. Supply the interruption receipt hash
+as `interruption`, the original approval envelope as `approval`, the
+two exact proposed texts as `proposed`, the checkpoint's two retained
+texts as `retained`, and its tool log and ACP stream as `tool_log` and
+`acp_jsonl`. Keep both file arrays in the original scope order.
+
+Give the guest the returned version-5 binding, its digest, the second
+file's original bytes in `before.txt`, and the preserved first file in
+`preserved.txt`. Record the new ACP session as running with reconciled
+absence of the previous session. Grant only the exact remaining write
+through a fresh owner approval. The launcher and file tool enforce the
+original deadline. Import using the existing `complete-agy` path and
+verify both files before sealing the artifact for review.
 
 #### Grok Build dispatch
+
+For a `grok-build-writer`, use `grok-writer-run` and `grok-writer-acp`
+as described in [configuration](configuration.md). If the latter reports a
+recorded interruption, inspect `show` and `check` before doing anything
+else. Only a committed Grok interruption with a reaped child, complete
+callback exchanges and confirmed partial work can resume. With
+`grok_writer_recovery: 1`, the same authority may run `grok-writer-acp
+--resume` once with the same record, assignment and approval file.
+The new ACP session gets only unfinished edits and fresh grants. Keep both
+transcripts. Check all approved files together, complete with the original
+inference ID and obtain independent review. Never resume on an ambiguous
+exit, use a reviewer retry, or reset the assignment deadline.
 
 For a `grok-build-cli` reviewer, `grok-dispatch --record RECORD --assignment ID`
 previews the witnessed message and headless arguments. Before every launch,
@@ -1028,7 +1090,7 @@ treat the review as unresolved. The schema:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "assignment": "ASSIGNMENT_ID",
   "artifact": "ARTIFACT_HASH",
   "packet": "PACKET_HASH",
@@ -1038,13 +1100,15 @@ treat the review as unresolved. The schema:
   "findings": [],
   "fresh_session": "Observed session boundary or uncertainty",
   "automatic_context": "Observed instructions, memory, hooks and plugins",
-  "tool_boundary": "Actual available tools and source-write restriction"
+  "tool_boundary": "Actual available tools and source-write restriction",
+  "prior_refs": []
 }
 ```
 
 All shown top-level fields are required and extra fields are refused.
-`schema_version` is integer `1`; `verification` is a nonempty array and `findings`
-is an array. `limits`, `fresh_session`, `automatic_context` and `tool_boundary`
+`schema_version` is integer `2`; `verification` is a nonempty array, and
+`findings` and `prior_refs` are arrays. `limits`, `fresh_session`,
+`automatic_context` and `tool_boundary`
 are nonempty **strings**, never lists. Each verification item has exactly the
 string fields `category`, `description` and `object`; its object must be a
 registered evidence hash, not an invented test-output hash.
@@ -1058,9 +1122,78 @@ Verdicts are `pass`, `changes_required` or `blocked`. Verification categories ar
 `source_claim`, `verified_observation`, `interpretation`, `reviewer_opinion`,
 `unknown` and `unavailable`. Each finding has nonempty `id`, `location`,
 `scenario`, `evidence`, `uncertainty` and `recommendation`, plus boolean
-`material`. Finding IDs stay unique across reviewers and rounds. Prefix each finding ID with the exact
-assignment ID and a hyphen, such as `review-1-F1`. A pass cannot contain
-material findings. The assignment must first be observed `completed`.
+`material`. A pass cannot contain material findings. The assignment must first
+be observed `completed`.
+
+### Finding identity
+
+Each review numbers its own findings: `F1`, `F2` and so on, with no assignment
+prefix. An ID is unique within its review only, so two reviewers and a later
+round may each report `F1`. The record CLI derives the full key of every finding
+as `ASSIGNMENT_ID/LOCAL_ID`, with each part percent-encoded (letters, digits,
+`-`, `.`, `_` and `~` stay literal; every other byte becomes uppercase `%XX`).
+`review-1/F1` and `review-2/F1` are different findings. `show` lists each key in
+`finding_keys` with its assignment, local ID, review, artifact and decision.
+
+`findings` holds only what this review reports as new. A review that refers to a
+finding from an earlier accepted review of the same task, for example to say it
+is fixed or still open, puts that finding's full key in `prior_refs` and does not
+repeat it in `findings`. A rendered dispatch message lists the keys the reviewer
+may cite. For a [quota replacement](#dispatch-the-quota-replacement), whose
+message the lead writes, `check-replacement-output` returns them. A
+current-client initial review and its follow-up, shortened to the two fields:
+
+```text
+review-1    (initial)    "findings": [{"id": "F1", ...}],  "prior_refs": []
+review-2    (initial)    "findings": [{"id": "F1", ...}],  "prior_refs": []
+review-1-r2 (follow-up)  "findings": [],                   "prior_refs": ["review-1/F1", "review-2/F1"]
+review-2-r2 (follow-up)  "findings": [{"id": "F1", ...}],  "prior_refs": ["review-2/F1"]
+```
+
+These four results import unedited and record three findings: `review-1/F1`,
+`review-2/F1` and `review-2-r2/F1`. Import rejects, with the original bytes
+retained and accepted state unchanged:
+
+- two findings with the same ID in one review;
+- a `prior_refs` entry that is repeated, not in the canonical encoding, names the
+  review's own assignment, or names no finding of an accepted earlier review of
+  this task (unknown or belonging to another task);
+- a finding ID that contains `/`: an earlier finding is cited in `prior_refs`,
+  never reported as new under its earlier assignment.
+
+A rejected result does not use up the assignment's one valid result. Obtain a
+corrected terminal result through the documented retry for that transport and
+import it for the same assignment. The assignment, deadline and round limits are
+unchanged; a completed review is never replaced.
+
+The skill and the record CLI must agree on this contract. The CLI's
+`backend capabilities --json` reports `"finding_identity": 1`. Reviewer
+dispatch, the replacement output check for a reviewer, and import of a result
+that declares `schema_version` 2 or `prior_refs`, stop with an upgrade
+instruction when the configured CLI does not
+report the same number; nothing is dispatched, imported or changed, and existing
+records stay readable after the upgrade. The same instruction appears when an
+older CLI is pointed at a record that already holds such reviews. An older skill
+with the current CLI keeps working on the earlier contract below.
+
+A Grok Build preparation receipt records the contract version of its frozen
+prompt as `finding_identity`. An attempt that an earlier skill prepared has no
+such field. Its startup check, import and reconciled retry rebuild the exact
+earlier prompt, and the stored digest must still match. That review returns
+and imports under the earlier contract.
+
+**Earlier contract.** A result with `schema_version` 1 has no `prior_refs`, and
+its finding IDs must be unique across the whole task (the former
+`review-1-F1` prefix convention). The CLI still validates, imports and replays
+such results byte for byte; a reused ID is rejected with the instruction to
+upgrade. [Chunked Antigravity reviews](review-protocol.md#experimental-chunked-antigravity-review)
+still use this contract: their fixed final-turn template is bound by retained
+chunk evidence. That template asks for no assignment prefix, so a chunked
+review that reports an ID another review of the task already recorded, such
+as `F1`, is still rejected. This transport has no finding identity support
+yet. Once a task accepts a `schema_version` 2 review,
+its record moves to format 10 (or 11 for a FreeHand writer record), which an
+older CLI refuses to open.
 
 `import-review` checks the assignment named by the result against the registered
 owner of the input file before applying transport checks. A file registered to
@@ -1069,10 +1202,8 @@ named assignment still determines the applicable transport checks.
 
 `import-review` retains original bytes and exits 1 unless `valid_review` is true
 (`validation: "valid_structure_only"`); rejected or incomplete results stay as
-evidence. For [Cursor terminal recovery](review-protocol.md#fresh-cursor-cli-review),
-the helper retains the complete terminal string in private host storage and
-passes the exact recovered JSON bytes to the CLI. Disclose any explicit host
-adaptation. Structural validity attests neither truth nor authority.
+evidence. Disclose any explicit host adaptation. Structural validity attests
+neither truth nor authority.
 
 ## Dispositions and completion
 
@@ -1087,13 +1218,19 @@ the launched invocation with `observe` first. Record each finding decision
 through the generic command with this `disposition.json`:
 
 ```json
-{"finding":"F1","decision":"addressed","reason":"Follow-up review of the changed artifact passed","evidence":["EVIDENCE_HASH"],"authority":"lead","criterion_compatible":true}
+{"finding":"review-1/F1","decision":"addressed","reason":"Follow-up review of the changed artifact passed","evidence":["EVIDENCE_HASH"],"authority":"lead","criterion_compatible":true}
 ```
 
 ```sh
 $B command --record "$RECORD" --entity finding --action resolve --input "$HOST/disposition.json"
 $B complete --record "$RECORD" --evidence "$EVIDENCE_HASH" --reason "Criteria and checks covered"
 ```
+
+`finding` is the full key from `finding_keys` in `show` and selects exactly one
+finding; the result repeats the key it recorded. A bare ID such as `F1` is the
+earlier lookup and works only while one recorded finding has that ID. When
+several do, the command is refused, changes nothing and lists the full keys to
+choose from.
 
 Decisions are `addressed`, `rejected`, `deferred` or `unresolved`; `authority`
 must equal `--actor`. Addressed material findings need a changed artifact and a

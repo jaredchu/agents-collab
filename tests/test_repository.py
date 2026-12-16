@@ -40,7 +40,7 @@ INSTALL_WRAPPER = re.compile(
 )
 REPO_URL = "https://github.com/jaredchu/agents-collab"
 LICENSE_URL = REPO_URL + "/blob/main/LICENSE"
-PACKAGE_FILE_COUNT = 17
+PACKAGE_FILE_COUNT = 26
 TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".py", ".html", ".css", ".js", ".txt"}
 
 _previous_flag = sys.dont_write_bytecode
@@ -204,7 +204,9 @@ class License(unittest.TestCase):
 
     def test_package_includes_license_and_helper_scripts(self):
         for name in ("LICENSE", "scripts/agy_chunks.py", "scripts/validate_profile.py", "scripts/setup_profile.py",
-                     "scripts/commit_attribution.py", "references/commit-attribution.md"):
+                     "scripts/commit_attribution.py", "references/commit-attribution.md",
+                     "scripts/scheduled_worker.py", "references/scheduled-worker.md",
+                     "scripts/agy_writer_macos/run.sh", "scripts/agy_writer_macos/make-receipt.py"):
             with self.subTest(file=name):
                 self.assertIn(name, build.PACKAGE_FILES)
         self.assertEqual(len(build.PACKAGE_FILES), PACKAGE_FILE_COUNT)
@@ -238,6 +240,16 @@ class License(unittest.TestCase):
 # --- documentation ----------------------------------------------------------------
 
 class Documentation(unittest.TestCase):
+    def test_freehand_writer_procedure_survives_cursor_retirement(self):
+        protocol = (PACKAGE / "references/review-protocol.md").read_text(encoding="utf-8")
+        self.assertNotIn("### Fresh Cursor CLI review", protocol)
+        self.assertIn("## FreeHand CLI writer", protocol)
+        writer = protocol.split("## FreeHand CLI writer", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("freehand-dispatch", writer)
+        for page in ("guide.md", "model-reference.md"):
+            text = (REPO / "docs" / page).read_text(encoding="utf-8")
+            self.assertIn("review-protocol.md#freehand-cli-writer", text)
+
     def test_relative_markdown_links_resolve(self):
         link = re.compile(r"\]\(([^)\s]+)\)")
         docs = [REPO / "README.md", REPO / "CONTRIBUTING.md", REPO / "AGENTS.md"]
@@ -256,6 +268,22 @@ class Documentation(unittest.TestCase):
         data["agents"]["writer"]["model"] = "vendor-a-model-1"
         data["agents"]["reviewer"]["model"] = "vendor-b-model-2"
         self.assertEqual(vp.validate_profile(data), [])
+
+    def test_freehand_project_install_preserves_existing_skill(self):
+        guide = (REPO / "docs/guide.md").read_text(encoding="utf-8")
+        setup = guide.split("### Freehand setup", 1)[1].split("### ", 1)[0]
+        snippet = setup.split("<<'PYTHON'\n", 1)[1].split("\nPYTHON", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / ".agents/skills/agents-collab"
+            cmd = [sys.executable, "-B", "-c", snippet, str(REPO)]
+            subprocess.run(cmd, cwd=tmp, check=True)
+            for name in build.PACKAGE_FILES:
+                self.assertEqual((dest / name).read_bytes(), (PACKAGE / name).read_bytes())
+            skill = dest / "SKILL.md"
+            self.assertRegex(skill.read_text(encoding="utf-8"), r"(?m)^description: .*Freehand")
+            skill.write_text("existing installation", encoding="utf-8")
+            self.assertNotEqual(subprocess.run(cmd, cwd=tmp, capture_output=True).returncode, 0)
+            self.assertEqual(skill.read_text(encoding="utf-8"), "existing installation")
 
     def test_setup_wizard_command_is_documented(self):
         command = "python3 ~/.agents/skills/agents-collab/scripts/setup_profile.py"

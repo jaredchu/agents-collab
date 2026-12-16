@@ -55,7 +55,7 @@ that hashing the patch freezes external services or the whole test environment.
 
 ## Shared checkout handoff
 
-When Codex and Claude Code share a checkout, agree on one writer for overlapping
+When two sessions share a checkout, agree on one writer for overlapping
 paths through the user or an existing authorized task channel. The handoff
 identifies the checkout, relative paths, writer, and whether edits are active,
 held for review or released. Keep private packets, receipts and context contents
@@ -103,8 +103,9 @@ owner's global settings as a workaround.
 
 Use this route after a successful backend status of `mode: manual`. Check its
 `blocked_transports` before preparing a packet or starting a worker.
-Antigravity, Grok Build and FreeHand require CLI records for their evidence checks.
-Report the affected transport as blocked and keep the requested reviewer slot.
+Antigravity, Grok Build and `freehand-cli` workers require CLI records for
+their evidence checks. Report the affected transport as blocked and keep the
+requested reviewer slot. A Freehand host can use manual records with Claude CLI.
 
 For supported transports, retain
 [private assignment and launch state](#private-resume-state-and-project-handoff).
@@ -125,7 +126,6 @@ Choose the recorded transport.
 | --- | --- |
 | `codex-native` | Dispatch through the host with the approved model and effort. Start initial reviewers in fresh sessions without parent history. |
 | `claude-cli` | Follow the [Claude review](#fresh-claude-cli-review) or [Claude writer](#claude-cli-writer) procedure. |
-| `cursor-cli` | Follow the [Cursor review procedure](#fresh-cursor-cli-review) and its manual preflight. |
 
 Record the actual invocation, retain its terminal result, and preserve
 uncertainty about delivery or controls. Apply the
@@ -223,7 +223,7 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    `antigravity-cli` assignment before writing its packet or invoking `agy`.
    Report it as blocked by manual mode. Do not hand-write a packet, witnesses
    or a substitute reviewer. Other configured reviewers, including manual
-   native, Claude CLI or Cursor reviews, can still proceed under their own
+   native or Claude CLI reviews, can still proceed under their own
    procedures. Enabling the backend needs the owner's explicit decision. This
    applies wherever a guide or configuration links here.
 2. Check the installed `agy --help` and `agy models`. Confirm access to the
@@ -280,9 +280,10 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    runtime reasoning or establish filesystem isolation.
 
    When the enabled record CLI's `backend capabilities --json` lists
-   `"agy_single_turn_check": true`, use it after the process exits. It
-   matches the nested Antigravity CLI 1.5.24 and 1.5.25 event format, with a
-   live one-turn check on 1.5.25. Save stdout unchanged in a private `host/`
+   `"agy_single_turn_check": true`, use it after the process exits. It was
+   written for the nested event format of Antigravity CLI 1.5.24 and 1.5.25,
+   with a live one-turn check on 1.5.25. A live wrapped strict single-turn
+   capture on 1.5.30 and two on 1.5.31 also passed it. Save stdout unchanged in a private `host/`
    file. Write a private request with the observed process exit code.
    `invocation` is `null` or the expected conversation UUID. `effort` may be
    `null`.
@@ -358,26 +359,56 @@ exceeds 170,000 UTF-8 bytes. To select it at any size, add `--agy-chunks` when
 sealing the review packet. Use a record CLI that advertises `agy_chunk_import`
 and the same authentication, empty private working directory, and strict tool
 policy as an ordinary Antigravity
-review. The prototype dispatch accepts `agy` 1.5.24 and 1.5.25 and turns off
-credit fallback for the process.
+review. The prototype dispatch accepts `agy` 1.5.24, 1.5.25, 1.5.30 and 1.5.31 and
+turns off credit fallback for the process. It refuses every other version,
+including 1.5.29, which passed only a single-turn review.
 
-1. Seal the packet and create the assignment as usual. Run `agy-dispatch`
+1. Before sealing, remind the reviewer in the packet instructions to return
+   **every** schema 1 field, including `"findings": []` when there are no
+   findings. One 1.5.31 clean response omitted this field. Never add missing
+   fields to the terminal response. Preserve a rejected result as incomplete.
+   Seal the packet and create the assignment as usual. Run `agy-dispatch`
    to obtain the recorded mode. A chunked dispatch has `mode: agy-chunks-v1`
    and `turns` contains exact messages in order.
    The renderer caps every complete message, including its framing, at
    170,000 UTF-8 bytes. It splits on UTF-8 boundaries and preserves the full
    witnessed context across slices. Assess cumulative model context and leave
    room for the reply before launch.
-2. Use the returned `argv` and one fresh process. Send each `turns[i].message`
+2. **Pre-send gate.** Before sending the first turn, inspect the rendered
+   `argv`. Its per-run settings must carry `useG1Credits: false`, strict tool
+   approval and the deny list. On the tested route the argv must also start
+   with the macOS `sandbox-exec` discovery wrapper. Chunked review has been
+   tested only with that wrapper, so stop if it is absent. Confirm that
+   remaining quota is known and not exhausted, and that the process will use
+   the existing subscription login with no API credential, cloud or other
+   route override. Do not send the first turn or advance to a later one,
+   and do not use any paid fallback, after exhausted or unknown quota, an
+   uncertain route or billing state, an unsuccessful result, or any warning
+   about an ignored setting or billing. These checks cover the requested
+   settings and observed outcomes. They do not attest how the client applies
+   credits at runtime.
+3. Use the returned `argv` and one fresh process. Send each `turns[i].message`
    in one `stream-json` stdin user event, and save the exact sent lines in a
-   private `host/` file. Save stdout separately. Wait for each successful
-   result to match its exact `turns[i].ack` after trimming outer whitespace
-   before sending the next message. Verify a single conversation ID, the
-   requested model, and the strict setting. Stop on any ambiguity, unexpected
-   tool step, warning, or failed acknowledgement. The last turn has `ack: null`
-   and requests the full review JSON. Send it, close stdin, and retain its
-   exact response in the registered result file.
-3. After process exit, record completion with the matching conversation ID
+   private `host/` file. Save stdout separately. Verify the requested model
+   and the strict setting at initialization. Before sending the next message,
+   require the result for the message just sent, the `n`th turn counting
+   from 1, to have:
+
+   - the `conversation_id` from the initialization;
+   - `status: SUCCESS`;
+   - `num_turns` exactly equal to `n`;
+   - only `user_input` and `agent_response` steps;
+   - a response that, after trimming outer whitespace, exactly equals that
+     turn's `ack`.
+
+   On any mismatch, ambiguity, unexpected tool step or warning, send nothing
+   further. Stop the process, preserve the sent and received streams and the
+   local database, and treat the assignment as unfinished. The last turn has
+   `ack: null` and requests the full review JSON. It has no acknowledgement
+   to check. Send it, close stdin, and retain its exact response in the
+   registered result file. It must pass the terminal checks of an ordinary
+   Antigravity review and the import checks in the next step.
+4. After process exit, record completion with the matching conversation ID
    and observed exit zero. Run `import-review --record RECORD --input RESULT
    --agy-input SENT_NDJSON --agy-events STDOUT_NDJSON`. Both streams belong
    inside `host/`. The helper routes the import to the record CLI's
@@ -389,7 +420,25 @@ credit fallback for the process.
    witnesses. Missing or conflicting evidence blocks import. Keep the
    original streams private and reconcile a failed attempt before any retry.
 
-This check uses the local database layout verified on both supported versions.
+This check uses the local database layout verified on each supported version.
+On 1.5.31 the wrapped route imported an explicitly chunked two-turn control
+and a four-turn review of 384,662 source bytes. In a separate trial stopped
+after two acknowledgements, cancellation repeated the second acknowledgement
+text with status `ERROR`. Stop and reconcile on any non-success, even if the
+text matches. Do not use an acknowledgement as a review or resume the partial
+conversation. Real quota exhaustion and longer sequences remain unverified.
+
+On 1.5.30, live trials covered one three-turn sequence of framed turns of
+140,452, 55,825 and 3,868 UTF-8 bytes in one conversation, and a forced small
+two-turn control of 3,185 and 3,868 bytes. Longer turn sequences, real quota
+exhaustion and a stop after an acknowledged middle chunk remain untested on
+1.5.30. In a separate trial on that client, the host terminated the process
+during the second data turn after its `user_input` event. The client then
+reported an error, yet the local generation record contained that turn's
+input. A generation record therefore never substitutes for a successful
+acknowledged result. Keep the macOS discovery wrapper for 1.5.30 and 1.5.31, because
+native discovery remains unverified. This qualifies chunked review only; a chunked writer needs
+separate qualification.
 It measures local recorded visibility and structural review validity. Provider request bytes, reasoning,
 filesystem isolation, and general review quality remain outside its evidence.
 The CLI rejects direct `review import` for a chunked Antigravity assignment.
@@ -558,56 +607,9 @@ findings in its first real-patch review. The FreeHand renderer supplies an
 explicit finding example. To retire that instruction, repeat the same
 packet without the example after a client or model upgrade and verify that
 its exact terminal response passes import without changing the fields.
-
-### Fresh Cursor CLI review
-
-1. Resolve and verify Cursor before using its commands. With CLI records,
-   run `backend.py cursor-dispatch --record RECORD --assignment ID` after
-   launch intent is committed, and use the absolute executable in `argv[0]`.
-   In manual mode, run the bundled `backend.py cursor-preflight` with Python
-   and use its absolute `executable`. Both commands resolve `agent` and
-   require a supported Cursor version from a controlled `--version` probe
-   outside the caller's project.
-   A missing or unrecognized executable blocks the review.
-   Use that same absolute path for `--help`, `models`, and `about`
-   when checking CLI support, the exact model, and account tier. A listed
-   model may require a different plan. Keep the existing authorized login
-   and check for API key and endpoint overrides. A quota or access error
-   leaves the review unfinished. Record the interruption and wait for access
-   or a separate authorized decision.
-   With CLI records, create a fresh private directory under the task's
-   host directory. Write `workspace_config` as `.cursor/cli.json` in that
-   directory. This sets per-directory denials for file, shell, web and MCP
-   operations. Use the provided `argv` there, without a shell. Trust applies
-   only to this new directory.
-   Ask mode and the enabled shell sandbox provide separate controls. Actual
-   tool availability and filesystem isolation must be reported as observed.
-2. Pass the exact UTF-8 `message` on stdin and close it. The renderer ends
-   the message with a marker to keep frozen-source whitespace inside the
-   message when Cursor trims the edges of piped input. Compare Cursor's
-   emitted user message when available. Never trim, summarize or omit packet
-   content to fit a model limit.
-3. Check the stream's `system`/`init` model and session ID against the launch
-   and terminal output. Accept only one matching terminal `result` with
-   `subtype: success`, `is_error: false` and process exit 0. Take the exact
-   UTF-8 bytes of its `result` string, including whitespace. Preserve
-   necessary receipts and diagnostics, and omit intermediate stream content.
-   Revalidate the registered private destination, create it exclusively,
-   observe actual completion and import the terminal review.
-   Cursor can concatenate assistant narration with a final review object in
-   the terminal `result`. After observing completion with the invocation ID
-   and exit code `0`, import the full saved string from the registered output
-   destination. For a completed Cursor reviewer, `import-review` can use a
-   single strict JSON review after plain leading prose when the assignment,
-   packet and current artifact match. It keeps the complete original privately
-   and reports the original and imported hashes and removed byte count under
-   `cursor_recovery`. Results with fenced output, separate leading JSON values,
-   or mismatched identities still fail import.
-
-In manual mode use a fresh private directory and equivalent permissions.
-Launch the same verified absolute executable there and use the manual packet
-and result contract. See the [Cursor CLI output format](https://cursor.com/docs/cli/reference/output-format)
-and [permissions](https://cursor.com/docs/cli/reference/permissions).
+Under [finding identity](backend.md#finding-identity) the example uses the
+local ID `F1`; the assignment-prefixed IDs it used before are no longer
+needed to keep reviewers apart.
 
 ## FreeHand CLI writer
 
@@ -721,7 +723,10 @@ No reviewer or coordinator may silently waive a human approval boundary.
 After a material change, invalidate approval for the old artifact. A focused
 follow-up evaluates the changed artifact and affected findings, including new
 breakage introduced by the fix. Initial blinding does not prohibit supplying
-prior findings in this explicitly labeled follow-up.
+prior findings in this explicitly labeled follow-up. With the CLI backend, a
+follow-up cites an earlier finding by its full key in `prior_refs` and reports
+only new problems in `findings`, numbered from `F1` again; see
+[finding identity](backend.md#finding-identity).
 
 On any artifact mismatch, keep the old review as evidence about its old identity;
 do not present it as approval of the changed artifact. The lead assesses and
