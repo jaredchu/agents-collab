@@ -173,7 +173,8 @@ distinct from the debug gate and from live provider checks.
 
 The [CLI checks workflow](../.github/workflows/check-cli.yml) runs on pull
 requests, pushes to `main`, and manual dispatch. It installs Rust 1.99.1 and
-Python 3.12 on a macOS arm64 runner, fetches locked Cargo dependencies, and
+Python 3.14 on a macOS arm64 runner, checks non-reaping `waitid` support
+before compiling, fetches locked Cargo dependencies, and
 runs the regression gate below. The gate runs the full Rust suite and the
 Python suite against the freshly built CLI, including the subscription
 status, quota capture, and terminal dashboard regressions.
