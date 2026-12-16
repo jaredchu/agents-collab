@@ -1,7 +1,7 @@
 # Installation and usage guide
 
 Start with interactive Freehand for an explicit review of an existing change.
-Other leads are best effort. The [published beta](#explicit-review-beta) is a
+Other leads are best effort. The [earlier preview.13 beta](#explicit-review-beta) is a
 separate Codex CLI qualification on macOS arm64.
 See the [README](../README.md#what-it-is-not) for the current limits.
 
@@ -9,10 +9,11 @@ See the [README](../README.md#what-it-is-not) for the current limits.
 
 ### Freehand setup
 
-Use the source checkout for this workflow, not the preview.13 tag. From a
-trusted target project, set `source_root` to the absolute path of that checkout.
-Use Python 3.9+ and [Freehand CLI](https://github.com/microsoft/FreeHand). Copy the complete package, preserving any
-existing installation:
+Choose the [preview.14 ZIP](#from-the-release-zip) or the tagged checkout
+below. Install the skill only once. For a checkout, set `source_root` to the
+absolute path of the `v0.2.0-preview.14` checkout and run this from a trusted target project.
+Use Python 3.9+ and [Freehand CLI](https://github.com/microsoft/FreeHand).
+The following command preserves any existing installation:
 
 ```sh
 python3 - "$source_root" <<'PYTHON'
@@ -25,7 +26,7 @@ shutil.copytree(source, ".agents/skills/agents-collab", ignore=shutil.ignore_pat
 PYTHON
 ```
 
-Run `freehand` and trust only the intended project. Check `freehand skills`
+After either installation, run `freehand` and trust only the intended project. Check `freehand skills`
 from its root. Start a fresh session after installation. For project-local
 setup, run the [profile wizard](#2-create-or-keep-a-profile) and status check
 from the project root using these paths instead of the user paths below:
@@ -59,6 +60,8 @@ See [Freehand lead checks](project-context.md#freehand-lead-checks) for tested l
 
 ### One command for Codex
 
+This is the older preview.13 workflow, not the Freehand installation.
+
 Installation needs Node.js 22.20+ (including `npx`) and Git. The profile setup
 wizard and validator also require Python 3.9+. Install with:
 
@@ -68,18 +71,21 @@ npx skills add jaredchu/agents-collab@v0.2.0-preview.13 --skill agents-collab --
 
 This uses [Vercel’s Skills CLI](https://github.com/vercel-labs/skills) to install
 the tagged release to `~/.agents/skills/agents-collab`, available across your
-projects. Running it again can replace existing skill files; use the guarded
-manual copy below if you want to preserve them. The command does not create or overwrite
+projects. Running it again can replace existing skill files. See the
+[tagged preview.13 guide](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/guide.md#manual-installation)
+for that release’s guarded copy. The command does not create or overwrite
 `~/.config/agents-collab/profile.json` or configure model access.
 
-After installation, skip the manual copy blocks and continue with
-[profile setup](#2-create-or-keep-a-profile). This command installs the published Codex beta, not the Freehand source workflow.
+For this older installation, follow the user-level instructions under
+[profile setup](#2-create-or-keep-a-profile). Do not pair its skill with a
+preview.14 backend.
 
 ### Optional executable backend
 
 The manual workflow needs no executable backend. To enable local snapshots,
 sealed packets and structural lifecycle records, use the separately packaged
-[v0.1.10 Rust backend and installer](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/cli.md#optional-backend-installation). Its setting
+[preview.14 Rust backend and installer](cli.md#optional-backend-installation)
+with the matching skill. Its setting
 is `~/.config/agents-collab/backend.json`; installation and enablement preserve
 the collaboration profile. This does not add automatic model dispatch or make
 unprompted skill selection reliable.
@@ -97,59 +103,45 @@ file; keep it with the installed folder when you copy or redistribute it. The
 source repository is https://github.com/jaredchu/agents-collab
 (license: https://github.com/jaredchu/agents-collab/blob/main/LICENSE).
 
-Codex discovers user skills from a documented user skills directory. OpenAI's
-[Build skills documentation](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills)
-describes locations and selection; check it for your version.
-
-Choose **one** package source, then run the shared copy block in the same shell.
-
 ### From the release ZIP
 
-Save the [v0.2.0-preview.13 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.13/agents-collab-skill.zip)
-and compare its SHA-256 hash with the ZIP entry in the release's
-[SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.13/SHA256SUMS).
-From the folder where you saved it, extract into a fresh temporary directory:
+Save the [preview.14 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-skill.zip).
+Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS).
+From your trusted project root, run the following command. Adjust the first
+line to match the download location. It checks the ZIP digest before copying
+and refuses an existing destination, including a symlink.
 
 ```sh
-collab_unpack="$(mktemp -d)"
-python3 -m zipfile -e agents-collab-skill.zip "$collab_unpack"
-collab_source="$collab_unpack/agents-collab"
+python3 - "$HOME/Downloads/agents-collab-skill.zip" <<'PYTHON'
+import hashlib, io, shutil, sys, tempfile, zipfile
+from pathlib import Path
+
+archive = Path(sys.argv[1]).read_bytes()
+expected = "f118b58c5fdec8787c42c221dc0b7e49fe2cfaa3c37bda7cab0e817a2a3ba2a8"
+if hashlib.sha256(archive).hexdigest() != expected:
+    raise SystemExit("Not the preview.14 skill ZIP; nothing copied")
+dest = Path(".agents/skills/agents-collab")
+if dest.exists() or dest.is_symlink():
+    raise SystemExit("Existing skill left unchanged")
+with tempfile.TemporaryDirectory() as tmp:
+    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+        bundle.extractall(tmp)
+    shutil.copytree(Path(tmp) / "agents-collab", dest)
+PYTHON
 ```
 
-The ZIP contains the curated package under `agents-collab/`, including
-workflow files, configuration, optional backend and commit attribution helpers,
-and the MIT `LICENSE`.
+Return to [Freehand setup](#freehand-setup) for discovery, setup and backend
+selection. A profile and an existing provider login are separate from the skill.
 
 ### From a repository checkout
 
-From the root of a checkout at the `v0.2.0-preview.13` tag, select the package
-directory instead:
-
-```sh
-collab_source="skills/agents-collab"
-```
+Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.14`
+checkout instead of the ZIP.
 
 ### Copy to the user skills directory
 
-Continue in the **same shell** so `collab_source` remains set. This block uses
-`~/.agents/skills` and preserves an existing installation, including a symlink:
-
-```sh
-collab_skills_root="$HOME/.agents/skills"
-if [ ! -f "$collab_source/SKILL.md" ]; then
-  echo "Choose a package source first; nothing was copied" >&2
-elif [ -e "$collab_skills_root/agents-collab" ] || [ -L "$collab_skills_root/agents-collab" ]; then
-  echo "agents-collab already installed; compare before replacing" >&2
-else
-  mkdir -p "$collab_skills_root"
-  cp -R "$collab_source" "$collab_skills_root/agents-collab"
-fi
-```
-
-Check the skills catalog after installing. Codex detects skill changes
-automatically; if the skill does not appear, restart the host or try a fresh
-session. Seeing it listed confirms discovery, not that it will be chosen
-automatically.
+For the earlier Codex beta only, see the [tagged manual installation guide](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/guide.md#manual-installation).
+Do not use the user-level example paths for the project-local Freehand install.
 
 ## 2. Create or keep a profile
 
@@ -163,13 +155,15 @@ outside every project:
 
 ### Interactive setup (recommended)
 
-After installing or updating the skill, with Python 3.9+, run:
+From the trusted Freehand project root, run:
 
 ```sh
-python3 ~/.agents/skills/agents-collab/scripts/setup_profile.py
+python3 .agents/skills/agents-collab/scripts/setup_profile.py
 ```
 
-Adjust the path if you installed the skill elsewhere. The wizard:
+For a user-level installation, run `python3 ~/.agents/skills/agents-collab/scripts/setup_profile.py`.
+Use `.agents/skills/` instead of `~/.agents/skills/` in the helper commands
+below when using the project-local copy. The wizard:
 
 - keeps the lead as your current session (`host`, `current`, `inherit`); it
   cannot switch the lead's model or reasoning;
@@ -388,8 +382,8 @@ covers the sandbox check, prompt file and terminal-stream import.
 ### Add an experimental FreeHand reviewer
 
 Use a compatible skill and backend pair. For [Freehand as lead](#freehand-setup),
-use the source pair with `finding_identity: 1`. The published preview.13 skill
-and [CLI v0.1.10](cli.md#optional-backend-installation) predate that change.
+use the [preview.14 pair](cli.md#optional-backend-installation) with
+`finding_identity: 1`. The earlier preview.13 backend predates that change.
 Confirm that `backend capabilities --json` lists `freehand-cli` and advertises
 `freehand_artifact_reference` and `freehand_packet_reference` for short
 review references. The skill expects a separately installed FreeHand CLI
@@ -411,7 +405,9 @@ covers dispatch, evidence capture and import.
 
 ### Add an experimental FreeHand writer
 
-Use the preview.13 skill and CLI v0.1.10. Confirm `freehand_writer: true`
+Live delegated editing is on hold pending tool and isolation checks. A
+capability is not evidence of isolation. For offline fixtures, use the
+matching preview.14 pair and confirm `freehand_writer: true`
 in `backend capabilities --json`. Define an agent using the
 [`freehand-cli` profile entry above](#add-an-experimental-freehand-reviewer).
 Select the agent explicitly with `start --writer AGENT` or put it in an
@@ -438,11 +434,11 @@ transport and remain readable.
 
 Profile validation requires Python 3.9+, with either installation method.
 
-The validator ships in the installed package, so the same command works for the
-ZIP and checkout routes from any working directory:
+Run the validator from the trusted project root. For a user-level installation,
+replace `.agents/skills/` with `~/.agents/skills/`.
 
 ```sh
-python3 ~/.agents/skills/agents-collab/scripts/validate_profile.py ~/.config/agents-collab/profile.json
+python3 .agents/skills/agents-collab/scripts/validate_profile.py ~/.config/agents-collab/profile.json
 ```
 
 An unedited solo template exits 0. An unedited writer-plus-review template exits
@@ -463,9 +459,20 @@ where records resolve. Diagnostics name fields without echoing their values.
 
 ## 4. Invoke it
 
+### Explicit review in Freehand
+
+In a fresh Freehand session, substitute your change for the example path:
+
+```text
+Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.
+```
+
+Check the frozen change, findings and receipt. Interrupted work stays
+incomplete. Reconcile the original invocation before considering a retry.
+
 ### Explicit-review beta
 
-The following instructions apply to the released Codex workflow.
+The following instructions apply to the earlier preview.13 Codex workflow.
 
 Use Codex CLI on macOS arm64 with manual records and one configured
 `claude-cli` reviewer. Use the existing Claude CLI login and select a model

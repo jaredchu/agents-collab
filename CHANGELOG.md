@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Update the setup guide and website to use the preview.14 Freehand workflow
+  and verify the published ZIP before copying it into a trusted project.
+
+## v0.2.0-preview.14
+
+- Include the experimental scheduled host for a single recorded assignment.
+  No runner, permission policy or schedule is installed. Only synthetic
+  scheduled-worker tests have run.
+- Pair the 26-file skill with the matching optional macOS arm64 CLI.
+  Both preview.13 and preview.14 report `0.1.10`; verify the release digest
+  and `finding_identity: 1`, not the version string alone.
 - Make interactive Freehand the primary lead for explicit review of an existing
   change. [Source setup](docs/guide.md#freehand-setup) distinguishes manual
   Claude reviews from separate Freehand workers using CLI records. The
@@ -23,6 +34,8 @@
   otherwise stop with an upgrade instruction. Earlier `schema_version` 1
   results and records replay unchanged.
   [Finding identity](skills/agents-collab/references/backend.md#finding-identity)
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.14.md)
 
 ## v0.2.0-preview.13
 

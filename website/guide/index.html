@@ -7,7 +7,7 @@
   <link rel="icon" href="../assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
   <title>Agents Collab setup guide — Install, configure and review</title>
-  <meta name="description" content="Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.">
+  <meta name="description" content="Install the preview.14 skill in a trusted project, configure a reviewer and request an independent review in Freehand.">
   <link rel="stylesheet" href="../assets/site.css">
   <script src="../assets/site.js" defer></script>
   <link rel="canonical" href="https://agents-collab.com/guide/">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Agents Collab">
   <meta property="og:title" content="Agents Collab setup guide — Install, configure and review">
-  <meta property="og:description" content="Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.">
+  <meta property="og:description" content="Install the preview.14 skill in a trusted project, configure a reviewer and request an independent review in Freehand.">
   <meta property="og:url" content="https://agents-collab.com/guide/">
   <meta property="og:image" content="https://agents-collab.com/assets/mark.png">
   <meta property="og:image:width" content="512">
@@ -24,10 +24,10 @@
   <meta property="og:image:alt" content="Agents Collab abstract evergreen and rust mark">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Agents Collab setup guide — Install, configure and review">
-  <meta name="twitter:description" content="Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.">
+  <meta name="twitter:description" content="Install the preview.14 skill in a trusted project, configure a reviewer and request an independent review in Freehand.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/guide/#page","url":"https://agents-collab.com/guide/","name":"Agents Collab setup guide — Install, configure and review","description":"Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.","inLanguage":"en","dateModified":"2026-12-06","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/guide/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/guide/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Guide","item":"https://agents-collab.com/guide/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/guide/#page","url":"https://agents-collab.com/guide/","name":"Agents Collab setup guide — Install, configure and review","description":"Install the preview.14 skill in a trusted project, configure a reviewer and request an independent review in Freehand.","inLanguage":"en","dateModified":"2026-12-16","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/guide/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/guide/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Guide","item":"https://agents-collab.com/guide/"}]}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -48,15 +48,15 @@
 
   <main id="main">
     <article class="page">
-      <p class="kicker">Reference · Freehand and the published Codex beta</p>
+      <p class="kicker">Reference · Freehand · preview.14</p>
       <p class="breadcrumb"><a href="../">Home</a> / Guide</p>
       <h1>Install, configure, invoke</h1>
-      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-06">6 December 2026</time></p>
+      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-16">16 December 2026</time></p>
       <p class="lede">Install one folder, keep your preferences in one private file, check its structure, then ask for the skill by name.</p>
 
       <div class="note" role="note">
         <span class="label">Before you start</span>
-        <p>The scoped beta covers explicit review of an existing change in Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. The lead dispatches and supervises the reviewer. The skill is licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>.</p>
+        <p><a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14">v0.2.0-preview.14</a> uses interactive Freehand as the lead. Start with one configured Claude CLI reviewer and manual records. A separate Freehand reviewer needs the <a href="#backend">matching backend</a>. Other lead clients are best effort. The skill is licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>.</p>
       </div>
 
       <nav aria-label="On this page">
@@ -66,76 +66,59 @@
           <li><a href="#validate">Validate the structure</a></li>
           <li><a href="#invoke">Invoke it</a></li>
           <li><a href="#native">Native settings stay separate</a></li>
+          <li><a href="#backend">Optional backend and upgrades</a></li>
           <li><a href="#run">What happens in a run</a></li>
         </ol>
       </nav>
 
       <h2 id="install"><span class="num">Step 1</span>Install the package folder</h2>
-      <h3 id="freehand">Freehand source setup</h3>
-      <p>Freehand is the primary interactive lead for explicit review of existing changes. Other lead clients are best effort. Use a checkout containing the Freehand lead instructions, not the preview.13 download. Copy its <code>skills/agents-collab</code> folder to <code>.agents/skills/agents-collab</code> in a trusted project. Stop if the destination exists. Run the profile and backend helpers from this project-local copy, not the global paths shown for Codex below. Verify discovery with <code>freehand skills</code> and ask for the review explicitly in a fresh session.</p>
-      <p>Choose a configured Claude CLI reviewer with manual records or a separate Freehand worker with a compatible CLI backend. The lead is not its own reviewer. Do not use <code>codex-native</code> without native delegation tools.</p>
-      <h3>Published Codex beta</h3>
-      <p>Installation needs Node.js 22.20+ (including <code>npx</code>) and Git. The profile setup wizard and validator also require Python 3.9+. Install for Codex in one command:</p>
+      <h3 id="freehand">Freehand project setup</h3>
+      <p>Use Freehand and Python 3.9 or later. Work from the root of a project you trust. No Node.js or Rust installation is needed for manual reviews.</p>
+      <h3 id="download">Download and verify the ZIP</h3>
+      <p>Save the <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-skill.zip">preview.14 skill ZIP</a>. Check its entry in the <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS">release SHA256SUMS</a>. Run the command below from your project root. It checks the published ZIP digest before extracting. Adjust the first line if you saved the file elsewhere.</p>
       <div class="code-block">
-        <p class="code-label">shell · install for Codex</p>
-        <pre><code id="install-command"><!--email_off-->npx skills add jaredchu/agents-collab@v0.2.0-preview.13 --skill agents-collab --global --agent codex<!--/email_off--></code></pre>
+        <p class="code-label">shell · install without overwriting</p>
+        <pre><code id="install-command">python3 - "$HOME/Downloads/agents-collab-skill.zip" &lt;&lt;'PYTHON'
+import hashlib, io, shutil, sys, tempfile, zipfile
+from pathlib import Path
+
+archive = Path(sys.argv[1]).read_bytes()
+expected = "f118b58c5fdec8787c42c221dc0b7e49fe2cfaa3c37bda7cab0e817a2a3ba2a8"
+if hashlib.sha256(archive).hexdigest() != expected:
+    raise SystemExit("Not the preview.14 skill ZIP; nothing copied")
+dest = Path(".agents/skills/agents-collab")
+if dest.exists() or dest.is_symlink():
+    raise SystemExit("Existing skill left unchanged")
+with tempfile.TemporaryDirectory() as tmp:
+    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+        bundle.extractall(tmp)
+    shutil.copytree(Path(tmp) / "agents-collab", dest)
+PYTHON</code></pre>
       </div>
-      <p><a href="https://github.com/vercel-labs/skills">Vercel’s Skills CLI</a> installs the tagged release. The <code>--global</code> flag installs to <code>~/.agents/skills/agents-collab</code>, outside your projects. Running it again can replace existing skill files; the guarded manual copy below preserves them. Your profile at <code>~/.config/agents-collab/profile.json</code> is separate and is not created or overwritten by this command.</p>
-      <p>Continue with <a href="#profile">profile setup</a>; skip the manual copy blocks below. Installing the skill does not configure model access or enable automatic routing.</p>
-      <h3 id="manual">Manual installation without Node.js</h3>
-      <p>These ZIP and checkout routes need Python 3.9+.</p>
-      <p>Install only the skill package: workflow files, configuration helpers, the optional CLI adapter and installer, and its MIT <code>LICENSE</code>. Keep <code>LICENSE</code> with the folder when you copy or share it. A repository checkout keeps it in <code>skills/agents-collab/</code>; the website ZIP extracts to <code>agents-collab/</code>. The website, tests and notes are not part of the skill.</p>
-      <p>Codex’s documented user skills location is described in OpenAI’s <a href="https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills">Build skills documentation</a>. Check it for your version. Choose <strong>one</strong> source below, then run the shared install block in the same shell.</p>
-      <h3 id="download">From the release ZIP</h3>
-      <p>Save the <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.13/agents-collab-skill.zip">v0.2.0-preview.13 skill ZIP</a> and compare its SHA-256 hash with the ZIP entry in the release’s <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.13/SHA256SUMS">SHA256SUMS</a>. Run the command below from the folder containing the ZIP to extract it into a fresh temporary directory. The ZIP includes the MIT <code>LICENSE</code> notice.</p>
-      <div class="code-block">
-        <p class="code-label">shell · choose the ZIP source</p>
-        <pre><code id="install-zip-source">collab_unpack="$(mktemp -d)"
-python3 -m zipfile -e agents-collab-skill.zip "$collab_unpack"
-collab_source="$collab_unpack/agents-collab"</code></pre>
-      </div>
-      <h3>From a repository checkout</h3>
-      <p>If you have a checkout at the <code>v0.2.0-preview.13</code> tag, run this from its root. Use this source block <strong>instead of</strong> the ZIP block:</p>
-      <div class="code-block">
-        <p class="code-label">shell · choose the checkout source</p>
-        <pre><code id="install-checkout-source">collab_source="skills/agents-collab"</code></pre>
-      </div>
-      <h3>Copy the selected package</h3>
-      <p>Continue in the <strong>same shell</strong>, where <code>collab_source</code> is set. The block below uses <code>~/.agents/skills</code> and preserves an existing installation, including a symlink:</p>
-      <div class="code-block">
-        <p class="code-label">shell · install without replacing existing files</p>
-        <pre><code id="install-copy">collab_skills_root="$HOME/.agents/skills"
-if [ ! -f "$collab_source/SKILL.md" ]; then
-  echo "Choose a package source first; nothing was copied" &gt;&amp;2
-elif [ -e "$collab_skills_root/agents-collab" ] || [ -L "$collab_skills_root/agents-collab" ]; then
-  echo "agents-collab already installed; compare before replacing" &gt;&amp;2
-else
-  mkdir -p "$collab_skills_root"
-  cp -R "$collab_source" "$collab_skills_root/agents-collab"
-fi</code></pre>
-      </div>
-      <p>The delegated-writer example is available separately as <a href="../downloads/writer-review.profile.example.json">writer-review.profile.example.json</a>. Save it for the next step if you want that example.</p>
-      <p>Check the skills catalog after installing. Codex detects skill changes automatically; if the skill does not appear, restart the host or try a fresh session. Seeing it in the catalog confirms discovery, not that it will be picked automatically.</p>
+      <p>If the destination already exists, compare it with the new package before upgrading. Keep the full folder, including the MIT license. Do not add your private profile or records to the project.</p>
+      <h3 id="manual">From a tagged checkout instead</h3>
+      <p>Use the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.14/docs/guide.md#freehand-setup">project copy instructions</a> with the <code>v0.2.0-preview.14</code> checkout instead of the ZIP. Do not install both.</p>
+      <p>Trust only the intended project. Run <code>freehand skills</code> there and look for <code>agents-collab</code>. Discovery alone does not trigger a review.</p>
 
       <h2 id="profile"><span class="num">Step 2</span>Create or keep a profile</h2>
       <p>The profile holds personal choices: models, transports, reasoning requests, routing, review recipes, time targets and a private records root. It lives outside every project at <code>~/.config/agents-collab/profile.json</code>.</p>
       <h3 id="wizard">Interactive setup (recommended)</h3>
-      <p>After installing or updating the skill, with Python 3.9+, run the wizard. Adjust the path if you installed the skill elsewhere:</p>
+      <p>Keep a working profile. Otherwise, from the trusted project root, run the wizard:</p>
       <div class="code-block">
         <p class="code-label">shell · create your profile</p>
-        <pre><code id="setup-command">python3 ~/.agents/skills/agents-collab/scripts/setup_profile.py</code></pre>
+        <pre><code id="setup-command">python3 .agents/skills/agents-collab/scripts/setup_profile.py</code></pre>
       </div>
       <ul>
         <li>The lead stays your current session (<code>host</code>, <code>current</code>, <code>inherit</code>); the wizard cannot switch its model or reasoning.</li>
-        <li>Choose the current lead or a delegated writer for substantial work; a delegate needs an exact model ID and a transport, <code>codex-native</code> or <code>claude-cli</code>.</li>
-        <li>Add zero or more independent reviewers with the same details.</li>
+        <li>For a review of an existing change, keep the lead as the writer. Freehand cannot supply <code>codex-native</code> workers.</li>
+        <li>Choose one <code>claude-cli</code> reviewer with an exact model available to your existing login. For a separate Freehand worker, follow the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.14/docs/guide.md#add-an-experimental-freehand-reviewer">reviewer profile instructions</a>.</li>
         <li>Pick <code>inherit</code>, a common named level or a custom lowercase level per delegate. Levels are <strong>requests</strong>; the wizard cannot check that a model or interface supports them.</li>
         <li>With reviewers, consequential work can request one reviewer from the pool by default. With several reviewers, the wizard offers <code>all-reviewers</code> as the name for a recipe that lists them all.</li>
         <li>Choose a profile label and a private records root (default <code>~/.local/state/agents-collab</code>).</li>
       </ul>
       <p>It uses advisory example time targets, <code>supported-control</code> and <code>existing-authorized-access</code>; edit the file to change them. It validates the result, previews it with the target path and writes only after you confirm, with mode 0600. It asks for no credentials and calls no model or service. <code>--dry-run</code> previews without writing, <code>--output PATH</code> writes elsewhere and <code>--replace</code> allows replacing an existing profile after confirmation. Without it an existing profile is kept; a symlink or nonregular target is never followed or replaced. A generated profile is structurally valid, not proof of model access, supported effort, permissions or records isolation.</p>
       <h3 id="templates">Manual templates</h3>
-      <p>To write the profile by hand instead, for the writer/reviewer example first save <a href="../downloads/writer-review.profile.example.json">writer-review.profile.example.json</a>. This separate download works after either CLI or manual installation.</p>
+      <p>To write the profile by hand instead, for the writer/reviewer example first save <a href="../downloads/writer-review.profile.example.json">writer-review.profile.example.json</a>. This example uses a native reviewer unavailable from Freehand. Use the wizard above for the Freehand workflow.</p>
       <p><strong>Keep an existing profile.</strong> Copy a template only if none exists. Run this from the folder where you saved the example file (in a repository checkout it is <code>docs/examples/</code>):</p>
       <div class="code-block">
         <p class="code-label">shell · create the profile only if absent</p>
@@ -198,7 +181,7 @@ fi</code></pre>
       <p>Profile validation requires Python 3.9+, with either installation method.</p>
       <div class="code-block">
         <p class="code-label">shell · structural check</p>
-        <pre><code>python3 ~/.agents/skills/agents-collab/scripts/validate_profile.py ~/.config/agents-collab/profile.json</code></pre>
+        <pre><code>python3 .agents/skills/agents-collab/scripts/validate_profile.py ~/.config/agents-collab/profile.json</code></pre>
       </div>
       <div class="table-wrap" role="region" aria-labelledby="exit-caption" tabindex="0">
         <table>
@@ -214,30 +197,29 @@ fi</code></pre>
       <p>The setup wizard runs these checks before saving; rerun the validator after any hand edit. A pass is <strong>structural only</strong>. The validator never checks that a model exists, that you can access it, that a reasoning level is supported, permissions, or where records resolve. Diagnostics name fields without echoing values.</p>
 
       <h2 id="invoke"><span class="num">Step 4</span>Invoke it</h2>
-      <h3 id="beta-workflow">Request an independent review in the beta</h3>
-      <p>From Codex CLI on macOS arm64, use your existing Claude CLI login and configure one reviewer with the <code>claude-cli</code> transport. Use a model and effort setting available to that login. In the beta workflow the <code>backend.py status</code> check selects <code>mode: manual</code> when the selected backend settings are absent. <a href="#backend">Check the selected backend</a>.</p>
-      <p>Invoke the skill explicitly and name the change you want reviewed.</p>
+      <h3>Ask Freehand for an independent review</h3>
+      <p>In a fresh session, name the change and ask for a review. For example:</p>
       <div class="code-block">
-        <p class="code-label">prompt · review only</p>
-        <pre><code>Use $agents-collab to get an independent review of docs/proposal.md using my profile's default reviewer selection. Report findings without editing project files.</code></pre>
+        <p class="code-label">Freehand · review only</p>
+        <pre><code id="review-prompt">Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.</code></pre>
       </div>
-      <p>Codex freezes the change, sends the packet to a fresh Claude CLI session, and keeps the findings and terminal receipt tied to that artifact. If a review is interrupted, keep it incomplete and reconcile the original invocation before any retry. In qualification, a fixture adapter interrupted the real Claude CLI and supplied process evidence for that check. <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13">Beta verification</a>.</p>
-      <h3>Experimental workflows</h3>
-      <div class="code-block">
-        <p class="code-label">prompt · implementation with review</p>
-        <pre><code>Use $agents-collab to implement the export change, with independent review before I merge.</code></pre>
-      </div>
-      <p>Automatic selection depends on the skill’s description and on how your host picks skills. It is not an always-on hook, and the trials did not establish reliable unprompted routing. Small solo work normally stays with the lead and creates no records.</p>
+      <p>Check that the findings and receipt refer to the frozen change. The lead cannot act as an independent reviewer. If a review stops, keep it incomplete and reconcile the original invocation before any retry. Never replace a required reviewer silently.</p>
+      <p>Automatic activation is unverified. Delegated writing and the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.14/skills/agents-collab/references/scheduled-worker.md">optional scheduled helper</a> remain experimental. No runner, permission policy or schedule is included.</p>
+      <h3 id="beta-workflow">Earlier explicit-review beta</h3>
+      <p><a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13">Preview.13</a> covered a Codex CLI lead with one Claude CLI reviewer and manual records on macOS arm64. That qualification is separate from this Freehand workflow.</p>
 
       <h2 id="native"><span class="num">Step 5</span>Native settings stay separate</h2>
       <p>Your host’s own configuration sets the lead model, its reasoning level and subagent defaults. The profile only tells the skill what to request and check for delegated work. Using the skill never requires changing global configuration or bypassing permissions.</p>
 
       <h2 id="backend">Optional local Rust backend</h2>
-      <p>The beta uses manual records. The separately packaged experimental Rust CLI adds immutable source and packet records, local lifecycle gates and review imports. The host dispatches the models. Download CLI v0.1.10 and checksums from <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13">v0.2.0-preview.13</a>. The CLI package supports macOS arm64 and local APFS storage. See the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/cli.md#subscription-status">subscription status and dashboard guide</a> for setup.</p>
-      <p>Install and explicitly enable a trusted archive using the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/cli.md#optional-backend-installation">tagged backend instructions</a>. Its separate setting is <code>~/.config/agents-collab/backend.json</code>; your collaboration profile is not rewritten. Check your selected backend with:</p>
-      <pre><code>python3 ~/.agents/skills/agents-collab/scripts/backend.py status</code></pre>
+      <p>Manual review does not require a backend. For CLI records, use the <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-0.1.10-darwin-arm64.tar.gz">preview.14 macOS arm64 CLI</a> with local APFS storage. Verify the archive against the <a href="https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS">release checksums</a>. The website checksum list covers different files.</p>
+      <p><strong>Upgrading from preview.13?</strong> Both binaries report <code>0.1.10</code>. Use the matching release pair. Check <code>agents-collab backend capabilities --json</code> for <code>finding_identity: 1</code> and your reviewer transport. A Freehand reviewer also needs <code>freehand-cli</code>, <code>freehand_artifact_reference</code> and <code>freehand_packet_reference</code>.</p>
+      <p>Use the archive linked above, not the older download mentioned in the tagged CLI guide. From the trusted project root, set <code>collab_archive</code> to the absolute archive path and <code>collab_sha256</code> to the trusted digest. To enable the optional backend:</p>
+      <pre><code>python3 .agents/skills/agents-collab/scripts/install_backend.py --archive "$collab_archive" --sha256 "$collab_sha256" --enable
+python3 -B .agents/skills/agents-collab/scripts/backend.py status</code></pre>
+      <p>For the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.14/docs/cli.md#subscription-status">subscription dashboard</a>, use JSON schema 2 and <code>grok_build</code>. <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.14/docs/guide.md#migrate-an-existing-cursor-profile">Migrate retired reviewer profiles</a> explicitly. Historical records remain readable.</p>
       <p>Missing backend settings select manual records. Once enabled, the skill uses the CLI for collaboration records when the skill is loaded. Enablement does not guarantee automatic skill activation, truthful review evidence or fewer tokens.</p>
-      <p>For routine tasks that explicitly require independent review, the host can use <code>route --review-required</code>. The CLI requires a passing independent review of the frozen final artifact before it completes the task. See the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks">opt-in review procedure</a>.</p>
+      <p>For routine tasks that explicitly require independent review, the host can use <code>route --review-required</code>. The CLI requires a passing independent review of the frozen final artifact before it completes the task. See the <a href="https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.14/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks">opt-in review procedure</a>.</p>
 
       <h2 id="run"><span class="num">In practice</span>What happens in a run</h2>
       <ol>
@@ -259,7 +241,7 @@ fi</code></pre>
 
   <footer class="site-footer">
     <div class="inner">
-      <p>Agents Collab · Explicit-review beta · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13">v0.2.0-preview.13</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
+      <p>Agents Collab · Freehand preview · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14">v0.2.0-preview.14</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
       <p>A project by <a href="https://cv.jaredchu.com/">Jared Chu</a>.</p>
       <p>The site code adds no analytics or forms. Experiment summaries are sanitized; raw evidence is private.</p>
     </div>

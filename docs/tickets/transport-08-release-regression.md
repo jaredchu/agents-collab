@@ -5,6 +5,26 @@ retirement with the Freehand lead and supervised Antigravity writer work.
 The December 14 baseline below predates those changes. Full live release
 qualification is still pending.
 
+## December 16 preview.14 publication
+
+[Preview.14](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14) is a public prerelease for explicit review from Freehand.
+The [tagged commit](https://github.com/jaredchu/agents-collab/commit/e99e89f532ad152f6e737517e97627710b3479c6) passed formatting, locked offline
+build, all-target Clippy and all 690 tests: 213 Rust, 417 Python and 60
+standalone writer evaluations. No tests were skipped or ignored. The test
+identities matched the optimized checks on the same tree. The 17 scheduled
+helper tests used synthetic workers, not live schedules.
+
+Two remapped builds on the same host and toolchain reproduced both archives
+and all 22 website files. The public-branch rebuild matched them. Anonymous
+downloads of the ZIP, CLI and checksums matched the candidates byte for byte.
+All 26 ZIP entries and the CLI manifest, license and binary were verified.
+The GitHub release checksum list covers both archives. The website list
+covers the ZIP and example profile. [Release notes](../releases/v0.2.0-preview.14.md)
+
+The prerelease left main, the website and stable release unchanged. Keep this
+ticket open for remaining live checks. The offline gate does not establish
+writer isolation or unattended operation.
+
 ## December 16 combined scheduled host qualification
 
 **Option B selected. The corrected snapshot passed all 690 offline tests.** The owner
@@ -309,7 +329,7 @@ place.
 | [04 Antigravity writer](transport-04-antigravity-writer.md#qualification-checks-before-enabling) | Historical supervised edits and offline checks only for their tested scopes. | Keep automatic writing disabled and live trials on hold. Require independent authenticated isolation evidence before testing the full repair lifecycle. |
 | [05 Grok review](transport-05-grok-build-review.md#december-15-two-file-recheck) | The host-sandbox formatter review cited the finding after an approved extra round, revision 28. | Keep the full finding handoff. [Native strict startup](grok-build-native-strict-startup.md) remains blocked on the tested socket layout. |
 | [06 Grok writer](transport-06-grok-build-writer.md#december-14-macos-sandbox-qualification) | Earlier bounded continuation, repair and blocked-check fixtures replayed. | Combined live two-file continuation and required-check refusal still need fresh approval and the qualified setup. |
-| [07 Cursor retirement](transport-07-remove-cursor.md#december-15-host-integration) | The remapped package refused both mixed-version directions. Historical records remain readable. | Repeat on final inputs. Never rewrite profiles or select Grok automatically. |
+| [07 Cursor retirement](transport-07-remove-cursor.md#december-15-host-integration) | The remapped package refused both mixed-version directions. Historical records remain readable. | Five final-package retirement checks refused mixed pairs and retired commands. Never rewrite profiles or select Grok automatically. |
 | 08 Combined release | The [remapped candidate](#december-16-remapped-release-candidate) passed the offline checks. Freehand and Claude reviewed the same changed artifact. | Lead-authored repairs do not qualify delegated Claude or Freehand writing. Retain Freehand short references and the finding example pending [removal trials](../../skills/agents-collab/references/review-protocol.md#fresh-freehand-cli-review). Recheck the final release inputs. |
 
 ### Non-native admission and retirement checks
@@ -892,13 +912,11 @@ current gaps. Keep the [Grok writer replay](#december-16-grok-writer-evidence-re
 separate from a fresh authenticated trial, which requires approval. Keep the
 [Freehand reviewer controls](#december-16-freehand-reviewer-removal-checks).
 Keep the [combined scope](#december-16-combined-scheduled-host-qualification).
-Include the fixture fix in the final revision and require a clean, no-skip
-pinned gate. Retain the [input comparison](#december-16-release-input-comparison)
-to distinguish obsolete downloads. Regenerate downloads from the chosen
-revision. Compare the actual download files against that revision's package
-list, file bytes and modes, example profile and independently reproduced
-archive digest. A matching adjacent checksum alone is insufficient. Retain the
-[Claude reviewer controls](#december-16-claude-packet-only-controls) for any
+The [preview.14 release checks](#december-16-preview14-publication) include
+the fixture fix. Keep the [input comparison](#december-16-release-input-comparison)
+for future releases. Rebuild from each selected revision and compare actual
+downloads with source files, modes, example profile and independent builds.
+Retain the [Claude reviewer controls](#december-16-claude-packet-only-controls) for any
 later approved trial.
 
 Keep the [Freehand writer](#december-16-freehand-writer-file-controls)
@@ -927,7 +945,7 @@ the [package comparison](#december-16-packaged-review-comparison) if the
 candidate changes. Live quota exhaustion and [larger conversations](#december-16-five-turn-usage-estimate)
 remain unqualified. Repeat the scoped writer fixtures only with fresh approvals and
 qualified isolation. Keep the historical native-only controls unrun on Freehand;
-never substitute another reviewer. Before release, repeat the
+never substitute another reviewer. Before a future release, repeat the
 [path-remapped build and checks](../cli.md#path-remapped-release-build) on the
 final revision and compare the exact release pair and archives. See the
 [roadmap](../plans/transport-roadmap.md#work-order).
