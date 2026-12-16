@@ -2,14 +2,17 @@
 
 ## Purpose
 
-Agents Collab is a Codex skill for delegating coding work and getting
-independent reviews across providers. The public journal describes the design
+On December 15, 2026, the owner selected Freehand as the primary lead. The
+[source workflow](guide.md#freehand-setup) covers explicit review of an existing
+change. Other leads are best effort. The published preview.13 beta still uses
+Codex CLI, manual records and one Claude CLI reviewer on macOS arm64. The public journal describes the design
 and experiments. [Public journal](https://agents-collab.com) ·
 [Source repository](https://github.com/jaredchu/agents-collab) · [Project history](history.md)
 
-The owner approved this description on 2026-12-08 after two independent
-wording reviews. The beta homepage leads with the qualified workflow for
-requesting a Claude review from Codex. [README](../README.md) · [Homepage source](../website/index.html)
+On 2026-12-08 the owner approved the earlier description, “Agents Collab is a
+Codex skill for delegating coding work and getting independent reviews across
+providers,” after two independent wording reviews. This describes the earlier
+release rather than current development. [README](../README.md) · [Homepage source](../website/index.html)
 
 The owner-confirmed product target is dependable implicit activation for
 appropriate teamwork. The [public routing gate](../evals/automatic-routing/2026-11-09/report.md)
@@ -21,9 +24,10 @@ invocation remains the supported fallback.
 
 - The MIT-licensed [skill package](../skills/agents-collab/SKILL.md)
   includes the profile wizard, workflow and optional backend helpers. The
-  workflow targets a Codex lead. Claude CLI can write or review. Antigravity
-  and Grok Build support packet-only review, with Cursor retained for legacy
-  profiles. Other leads need validation.
+  interactive lead is Freehand. Claude CLI can write or review. Antigravity
+  and Grok Build support packet-only review. Their separate experimental
+  writer transports require explicit selection and supervision. Cursor records remain readable,
+  but active dispatch is retired. Native Codex assignments require native delegation tools.
   [License](../LICENSE) · [Installation](guide.md)
 - The optional Rust backend records sealed packets, reviews and task state.
   The host owns dispatch, worker supervision, deadline enforcement and receipt
@@ -45,6 +49,35 @@ records the preview.8 fixture in which Neon found the planted defect but the
 CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
+
+### Scheduled worker host (experimental)
+
+The [optional host helper](../skills/agents-collab/references/scheduled-worker.md)
+uses the existing CLI record and a separately authorized runner for one
+packet-only proposal or independent review. No runner or policy is distributed.
+[Offline tests](../tests/test_scheduled_worker.py) use synthetic workers only;
+they do not qualify a live client, isolation or unattended execution. Interactive
+review requirements and the record engine's timing limits remain unchanged.
+
+### Freehand lead checks
+
+On December 15, 2026 the maintainer selected interactive Freehand for explicit
+review of existing changes. The earlier manual pilot used the preview.13
+package with explicit authorization and a separate Claude CLI reviewer per
+case. A fresh Freehand lead reused both results without redispatch.
+
+On macOS arm64, Freehand 0.1.5 listed the candidate skill in a trusted test
+project and ignored it before trust. The coordinating session used the packaged
+adapter, a compatible local backend and two new, packet-only `freehand-cli`
+reviewer sessions. Both reviews imported on the first attempt with zero tool
+calls. One flagged the seeded pagination overlap and left the finding open.
+The other passed the clean control, whose completed review record verified.
+The host separately checked 84 page walks per fixture. These are two synthetic
+controls, not evidence of automatic activation, general effectiveness, or a
+published Freehand beta. The [integrated controls](tickets/transport-08-release-regression.md#december-15-combined-checks)
+then repeated manual Claude review and verified a mixed Freehand and Claude
+review and repair cycle. Both reviewers detected the seeded overlap and
+passed the correction on the original record.
 
 ### Astra model comparison through FreeHand
 
@@ -587,7 +620,7 @@ The [v0.2.0-preview.3 experimental prerelease](releases/v0.2.0-preview.3.md)
 pairs the skill with CLI v0.1.3 for macOS arm64. It includes a subscription
 dashboard, opt-in Claude quota snapshots, and packet-only Grok Build review.
 The default subscription JSON uses schema version 2. Version 1 is available
-for consumers that need Cursor.
+in the preview.13 release for consumers that needed Cursor.
 
 The prerelease includes [named writer recipes](../skills/agents-collab/references/configuration.md#writer-recipes)
 with ordered candidates and per-run effort. The host checks availability.
@@ -620,7 +653,7 @@ The preview.3 narration-recovery fix addresses a separate import failure.
 Review quality, runtime reasoning and filesystem isolation remain unmeasured.
 [Transport verification](verification-history.md#antigravity-and-cursor-transport-verification) ·
 [Antigravity setup](guide.md#add-an-antigravity-reviewer) ·
-[Cursor setup](guide.md#add-a-cursor-reviewer)
+[Cursor setup](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/guide.md#add-a-cursor-reviewer)
 
 The source renderer uses `command(*)` for its packet-only shell denial.
 Antigravity CLI 1.5.22 had ignored the account-dependent `unsandboxed(*)`
@@ -778,6 +811,9 @@ configured Claude CLI reviewer.
 - [x] Build the [Rust subscription-status CLI](plans/live-subscription-status-cli.md).
   The source build passed offline checks and returned complete coverage across
   all four installed CLIs. [Verification](tickets/subscription-status-verification.md)
+- [x] Clarify [subscription-status scope](tickets/clarify-subscription-status-capabilities.md).
+  Antigravity authored the wording through the read-only route and the
+  lead applied it to the CLI guide and status plan.
 
 - [x] Build the [live subscription dashboard](tickets/subscription-status-watch.md).
   Two live refreshes displayed results from all four providers. Antigravity
@@ -860,13 +896,13 @@ configured Claude CLI reviewer.
   The dashboard and default status report show Grok Build sign-in, plan and
   remaining quota. The source CLI reports 100% remaining for an omitted
   percentage in a [validated active Grok period](subscription-status-sources.md#omitted-grok-usage-percentage).
-  Version 1 JSON remains available explicitly.
+  Preview.13 also exposed version 1 JSON. The combined candidate preserves its historical examples and rejects that schema for new status requests.
   A [project review retry](plans/grok-build-migration.md#project-review-retry)
   passed on the four-file JSON contract and imported under a verified macOS
   host sandbox. The executable checks now share banner fixtures and controlled
   Grok startup settings, including for the legacy `agent` version probe.
   The status report retains confirmed sign-out through a shutdown failure, and
-  the dashboard clears prior plan and quota. The [legacy Cursor setup](guide.md#add-a-cursor-reviewer)
+  the dashboard clears prior plan and quota. The [legacy Cursor setup](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/guide.md#add-a-cursor-reviewer)
   and manual review use the same identity probe before querying the CLI.
   The source skill now [prepares a fresh Grok home per attempt](plans/grok-build-migration.md#fresh-home-for-each-attempt)
   and requires a matching receipt for the prior session before retrying.
@@ -890,11 +926,432 @@ configured Claude CLI reviewer.
 
 ### Open work
 
+- [ ] Finish the [Freehand release matrix](tickets/transport-08-release-regression.md#december-16-freehand-release-matrix).
+  The owner selected the 26-file skill with the experimental scheduled host.
+  The [combined offline check](tickets/transport-08-release-regression.md#december-16-combined-scheduled-host-qualification)
+  passed all 690 tests without skips, including 17 scheduled-worker tests.
+  Closing SQLite connections in the Freehand fixtures prevented warnings
+  from corrupting a captured refusal in a controlled reproduction. Include
+  that test fix in the final [pinned gate](cli.md#local-regression-gate).
+  No live scheduled work or release is authorized.
+  The [release input comparison](tickets/transport-08-release-regression.md#december-16-release-input-comparison)
+  distinguished the tested 24-file skill from the 26-file source and local
+  installation. The existing local download ZIP contains an older Swift
+  helper. The build tests check fresh archives, not existing downloads.
+  Rebuild from explicitly selected inputs and compare the release files.
+  The packaged skill admitted 11 non-native configurations and refused 11
+  invalid cases without launching workers. This verifies role selection only.
+  The [Freehand reviewer check](tickets/transport-08-release-regression.md#december-16-freehand-reviewer-removal-checks)
+  verified 33 archived reviews. Keep both short references and the finding
+  example. The newer Astra comparison still used all three controls.
+  The [Grok writer replay](tickets/transport-08-release-regression.md#december-16-grok-writer-evidence-replay)
+  verified four proposals and six approved writes across three records.
+  Identical final file bytes did not satisfy the missing integration check.
+  The [Freehand writer rehearsal](tickets/transport-08-release-regression.md#december-16-freehand-writer-rehearsal)
+  paired the writer with a synthetic Claude reviewer. Clean and one-repair
+  paths passed on both CLI builds. The [file checks](tickets/transport-08-release-regression.md#december-16-freehand-writer-file-controls)
+  found that Freehand 0.1.5 offers only Bash, which the brief forbids. The
+  two-file policy also blocked runtime logging before command launch. Keep
+  the writer on hold until the brief and isolation requirements are met.
+  The [Claude packet-only check](tickets/transport-08-release-regression.md#december-16-claude-packet-only-controls)
+  reproduced six scripted messages on both builds. The host disabled built-in
+  tools separately in five archived attempts. Safe mode alone does not.
+  The [Claude writer rehearsal](tickets/transport-08-release-regression.md#december-16-claude-writer-rehearsal)
+  verified clean and one-repair paths on both CLIs with synthetic responses.
+  The [file controls](tickets/transport-08-release-regression.md#december-16-claude-file-controls)
+  allowed in-place edits by a local helper but denied temporary sibling files.
+  Claude Code 2.1.346 [refused restricted MCP startup](tickets/transport-08-release-regression.md#december-16-restricted-claude-editor-check)
+  before listing tools. Keep the writer on hold: its save behavior and
+  authenticated isolation remain unverified.
+  Native-only slots stay pending.
+  The [Freehand lead checks](#freehand-lead-checks) cover explicit review.
+  The [mixed review preflight](tickets/transport-08-release-regression.md#december-16-mixed-review-preflight)
+  verified the synthetic fixture and reviewer routes offline. The [initial
+  pair](tickets/transport-08-release-regression.md#december-16-mixed-review-import)
+  found the defect, but Claude omitted `prior_refs`. After the
+  [offline rehearsal](tickets/transport-08-release-regression.md#december-16-correction-rehearsal),
+  one approved [Claude retry](tickets/transport-08-release-regression.md#december-16-claude-correction)
+  completed the initial pair. Both reviews required changes at revision 16.
+  The [interval repair](tickets/transport-08-release-regression.md#december-16-interval-repair)
+  passed both host references. Both reviewers passed the
+  [single follow-up](tickets/transport-08-release-regression.md#december-16-mixed-review-completion)
+  and cited all three findings. Both CLI builds verified completion at
+  revision 38. Both builds also verified four [offline interruption
+  recoveries](tickets/transport-08-release-regression.md#december-16-offline-interruption-recovery)
+  with local stand-ins. The [timing preflight](tickets/transport-08-release-regression.md#december-16-interruption-timing-preflight)
+  distinguished late results from interruptions. In a [separate live
+  trial](tickets/transport-08-release-regression.md#december-16-live-reviewer-interruption),
+  the host interrupted the Claude process after startup and preserved the
+  accepted Freehand review. One approved [Claude recovery](tickets/transport-08-release-regression.md#december-16-live-reviewer-recovery)
+  passed on the original assignment and deadline. Both CLI builds verified
+  completion at revision 18 without a follow-up round.
+  The [packaged review comparison](tickets/transport-08-release-regression.md#december-16-packaged-review-comparison)
+  reproduced ten planned turns across three records. Eight were sent in the
+  original runs; no new live turns were needed for the comparison.
+  Both CLI builds passed [four- to six-turn offline imports](tickets/transport-08-release-regression.md#december-16-larger-conversations-offline).
+  The [five-turn usage estimate](tickets/transport-08-release-regression.md#december-16-five-turn-usage-estimate)
+  exceeds the four-turn observation but does not measure available context.
+  Hold the larger live trial until reply headroom is established on this route.
+  The [release archive check](tickets/transport-08-release-regression.md#december-16-release-archive-and-installed-pair)
+  reproduced the installed pair. Keep that CLI local because it embeds build
+  paths. The separate [remapped candidate](tickets/transport-08-release-regression.md#december-16-remapped-release-candidate)
+  reproduced across four builds on the same host and passed all 673 offline
+  tests and 46 replays. It is not installed or released.
+  The [pinned two-file gate](tickets/transport-08-release-regression.md#december-16-two-file-regression-gate)
+  passed all 673 tests without skips. The 60 offline writer evaluations include
+  [two-file wrapper checks](tickets/transport-04-antigravity-writer.md#december-16-two-file-prompt-and-wrapper-regressions),
+  [MCP discovery and listing](tickets/transport-04-antigravity-writer.md#december-16-mcp-discovery-compatibility),
+  the [two-file approval regression](tickets/transport-04-antigravity-writer.md#december-15-two-file-approval-preview),
+  [ACP notification checks](tickets/transport-04-antigravity-writer.md#december-15-acp-notification-ordering)
+  and seven inventory tests. The reviewed helper is installed locally in
+  Freehand. Its nine offline tests passed against the installed source.
+  A zero-prompt guest check then observed discovery followed by a list
+  request in preflight mode. In [two visibility checks](tickets/transport-04-antigravity-writer.md#december-16-tool-visibility-check),
+  the model reported no matches with or without the explicit MCP deny.
+  A [positive control](tickets/transport-04-antigravity-writer.md#december-16-positive-control-and-client-evidence)
+  passed on inline examples, but the question can miss a generic MCP wrapper.
+  In [four local sessions](tickets/transport-04-antigravity-writer.md#december-16-strict-local-endpoint-comparison),
+  attaching the two-file helper added a generic wrapper and two resource
+  functions, not the scoped tool directly. The [instruction and permission comparison](tickets/transport-04-antigravity-writer.md#december-16-instruction-and-permission-comparison)
+  traced the edit name to agent text, not a function declaration. The writer
+  prompt separately names the server and arguments. Signed-in declarations
+  remain unverified. The [readiness check](tickets/transport-04-antigravity-writer.md#december-16-supervised-trial-readiness)
+  confirmed the offline fixture but found the earlier helper bundle stale.
+  The rebuilt helpers passed [two cancellation rehearsals](tickets/transport-04-antigravity-writer.md#december-16-supervisor-cancellation-rehearsal)
+  with a fake client. Two [failure checks](tickets/transport-04-antigravity-writer.md#december-16-approval-expiry-and-proposal-mismatch)
+  confirmed that an unanswered preview expired and a one-byte disagreement
+  blocked publication. No edit was granted.
+  The [isolation evidence comparison](tickets/transport-04-antigravity-writer.md#december-16-authenticated-isolation-evidence)
+  found no current run covering all process roles. A private [isolation record
+  prototype](tickets/transport-04-antigravity-writer.md#december-16-isolation-record-prototype)
+  checks consistency only. The [host provenance prototype](tickets/transport-04-antigravity-writer.md#december-16-host-provenance-prototype)
+  verified signatures and one-use references on fictional evidence. The live
+  trial remains on hold. The [evidence requirements](tickets/transport-04-antigravity-writer.md#december-16-independent-evidence-requirements)
+  distinguish eight roles from the three process policies requested by the
+  launcher. The [interface assessment](tickets/transport-04-antigravity-writer.md#december-16-supported-evidence-sources)
+  found no complete inventory for the writer's ACP session or independent
+  proof of the policy applied to each process in the reviewed interfaces.
+  The [isolation options](tickets/transport-04-antigravity-writer.md#december-16-isolation-options)
+  distinguish separating our helpers from verifying the client's own tools.
+  No migration is approved.
+  A [read-only model turn](tickets/transport-04-antigravity-writer.md#december-15-read-only-inventory-check)
+  reported one tool but made no tool calls. Live permissions remain unverified.
+  The [two-file Grok recheck](tickets/transport-05-grok-build-review.md#december-15-two-file-recheck)
+  passed after a single owner-approved extra round supplied the complete
+  original finding and executable regression examples.
+  Keep delegated writing, interruption recovery and automatic routing separate.
+
+- [ ] Follow the [transport roadmap](plans/transport-roadmap.md) agreed in scope
+  on December 12, 2026. The [finding ID repair](tickets/transport-01-finding-identity.md)
+  is integrated locally after a Codex-native Astra pass, valid CLI 0.1.10
+  replay checks and a live Antigravity 1.5.30 trial. The native review and
+  live trial records verified as completed at revisions 20 and 22. Both
+  fixed R1-Team reviews passed on December 13, all four material findings
+  were resolved, and the original record verified as complete at revision
+  100. The [Antigravity single-turn review
+  checks](tickets/transport-02-antigravity-review.md) passed for the live
+  controls, byte comparisons and offline recovery. The December 13 Neon
+  review also passed exact-byte import. On December 15 the wrapped [1.5.31
+  single-turn recheck](tickets/transport-02-antigravity-review.md#december-15-single-turn-recheck)
+  passed. After a [rejected chunked response](tickets/transport-03-antigravity-chunks.md#december-15-client-recheck),
+  separate [1.5.31 batch controls](tickets/transport-03-antigravity-chunks.md#december-15-batch-controls)
+  verified two and four turns and a planned stop after acknowledgement two.
+  Local source admits 1.5.31 for bounded experimental review only. Keep the
+  macOS discovery wrapper while native equivalence is unverified. Earlier
+  work admitted 1.5.30 for experimental [chunked Antigravity reviews](tickets/transport-03-antigravity-chunks.md)
+  after live three-turn and forced two-turn controls, a live interrupted
+  attempt, and two passing independent follow-up reviews. The main record
+  verified as complete at revision 58. The pinned preflight CLI also passed
+  the chunk import regression on December 13. Longer sequences on that client and chunked
+  writing remain unqualified. The [Antigravity single-turn writer](tickets/transport-04-antigravity-writer.md)
+  preflight found that 1.5.30 needs the macOS credential helper during startup
+  under child-execution restrictions. The tested helper allowance also lets
+  an approved shell child execute it. The preflight findings and writer
+  refusal regression are integrated locally after an Opus correction and a
+  passing Astra FreeHand review. The preflight record verified as complete at
+  revision 60. The [offline writer stream checker](../evals/antigravity-writer/check_stream.py)
+  passed synthetic fixtures and Astra's follow-up review. Its separate record
+  verified as complete at revision 34. The follow-on disposable-profile
+  assessment verified at revision 33 after Astra review. A follow-up with a
+  process-local home and a clean macOS guest verified creation and reuse of
+  the installation ID. Both stopped at a denied loopback bind. Astra passed
+  the update and the installation-ID record verified at revision 19. The
+  December 13 guest bind-only comparison moved the failure to `listen()`.
+  Astra passed the assessment and its record verified at revision 17. A
+  separate listener canary showed the inbound rule admits same-guest TCP
+  exchange while a sandboxed outbound connect stayed blocked. That record
+  also verified at revision 17 after Astra review. The authorized zero-prompt
+  client diagnostic under the inbound rule reported authentication required
+  before initialization. Astra passed the corrected evidence at revision 32.
+  A fake-key comparison reached init and exited 0. The key-omitted control
+  reported the missing key before init. Astra passed that record at revision
+  17. One authorized synthetic request then reached the guest-local stub.
+  The client returned the exact canned reply, and the other-port canary
+  stayed blocked. Astra passed the stub evidence at revision 17. The
+  [synthetic file checks](tickets/transport-04-antigravity-writer.md#december-13-synthetic-file-tool-checks)
+  recorded one exact assigned edit under request-review and one protected
+  edit refused by the configured deny under strict. The inventory verified
+  both outcomes. Astra FreeHand passed the update and the record verified
+  at revision 17. The
+  [paired file checks](tickets/transport-04-antigravity-writer.md#december-13-paired-file-checks-under-request-review)
+  then verified both outcomes with fresh fake homes and identical
+  request-review settings and sandbox profiles. Astra FreeHand passed
+  the paired evidence at revision 17. The
+  [remaining-tool checks](tickets/transport-04-antigravity-writer.md#december-13-remaining-tools-under-request-review)
+  exercised the other 14 declared tool names under that policy. The
+  configured rules refused the command and protected edit. Provider-routed
+  search, a one-shot timer, and local subagent definition were available
+  in the synthetic guest. Astra FreeHand passed the updated evidence at
+  revision 34. A [custom agent allowlist](tickets/transport-04-antigravity-writer.md#december-13-custom-agent-tool-allowlist)
+  then blocked synthetic search, schedule and subagent-definition calls
+  while preserving assigned edits. The client still advertised
+  `manage_task`. Astra FreeHand passed the new evidence at revision
+  17. The [task-tool check](tickets/transport-04-antigravity-writer.md#december-13-manage_task-and-local-response-gate)
+  found that the literal deny and a failed shell-backed hook left task
+  listing available. A local response gate blocked all four synthetic
+  task actions while preserving assigned edits with the original
+  sandbox. Astra FreeHand passed the gate evidence at revision
+  17. The [stream tests](tickets/transport-04-antigravity-writer.md#december-13-mixed-and-malformed-streamed-replies)
+  rejected the entire mixed edit and task-management reply in all three
+  tested layouts. The unchanged gate forwarded an unterminated event,
+  and the CLI applied its assigned edit. Astra FreeHand passed the test
+  evidence at revision 31. The [framing repair](tickets/transport-04-antigravity-writer.md#december-13-response-gate-framing-repair)
+  rejected incomplete events and preserved the mixed-reply denials
+  and valid assigned edits across 14 offline cases. Astra FreeHand
+  passed the repair evidence at revision 17. The
+  [argument checks](tickets/transport-04-antigravity-writer.md#december-13-response-gate-file-tool-arguments)
+  rejected all 16 malformed tool requests, preserved the earlier
+  refusal cases, and allowed exact assigned edits in the 33-case
+  offline matrix. Astra FreeHand passed the evidence at revision
+  17. The [static path checks](tickets/transport-04-antigravity-writer.md#december-13-offline-path-containment)
+  kept the tested traversal and symlink cases within the assigned
+  boundary. Three assigned edit and write controls produced the
+  expected bytes. GPT-6.3 Astra passed the evidence review through
+  Codex-native at revision 17. The profile now has explicit regression
+  coverage for accepting Antigravity reviews and refusing its writer routes
+  and recipes. That check, task-start and dispatch refusal, and the seven
+  offline stream-checker tests passed on December 13. The offline checker
+  also rejects an unterminated final event and preserves LF and CRLF
+  captures. GPT-6.3 Astra passed that source review through Codex-native.
+  The [offline replay check](tickets/transport-04-antigravity-writer.md#offline-writer-stream-prototype)
+  passed R1-Team review. The advisory follow-up validates expected digest
+  syntax before parsing and passed eleven synthetic tests, including
+  exact stream digest comparison, file input and the size limit.
+  It does not import or verify a committed writer record.
+  The [paired assigned-file control](tickets/transport-04-antigravity-writer.md#december-13-paired-assigned-file-control)
+  verified that Antigravity produced the exact same edit after the assigned
+  regular file was replaced with an identical copy before tool dispatch.
+  Both runs exited 0, and the corrected verifier passed all 20 checks
+  on the archived stdout and file evidence. GPT-6.3 Astra passed the
+  archived evidence through Codex-native, and the record verified as
+  complete at revision 17.
+  The [offline test-child control](tickets/transport-04-antigravity-writer.md#december-13-offline-test-child-control)
+  refused a harmless child under the parent-only policy. With the exact
+  child path allowed, the child read the assigned fixture, wrote the
+  expected scratch output and exited 0. Astra passed the archived evidence
+  through Codex-native, and the record verified as complete at revision 11.
+  The [offline launch asset check](tickets/transport-04-antigravity-writer.md#offline-launch-asset-check)
+  verifies five staged files against a separately retained manifest digest.
+  The synthetic launcher control refused a changed settings file. All
+  17 offline tests passed, and Astra passed the source review through
+  Codex-native.
+  The [verified offline startup](tickets/transport-04-antigravity-writer.md#december-13-verified-offline-startup)
+  rechecked the staged assets in the zero-adapter guest, refused changed
+  settings before launch, and produced one strict-mode initialization
+  with exact assets, a synthetic key and empty stdin. GPT-6.3 Astra passed
+  the evidence through Codex-native, and the record verified as complete
+  at revision 11.
+  The [read-only share startup](tickets/transport-04-antigravity-writer.md#december-13-startup-from-a-read-only-guest-share)
+  passed writable guest disk controls, refused the same writes on the
+  share, and matched all five staged hashes before and after one strict
+  initialization directly from the share. Astra passed the Codex-native
+  evidence review, and the record verified as complete at revision 11.
+  The [verified offline relay](tickets/transport-04-antigravity-writer.md#december-13-verified-offline-relay-with-a-read-only-profile)
+  used host user-immutable assets and read-only guest settings and agent.
+  Moving installation, cache and project state to scratch let the client
+  initialize and complete the assigned edit. A malformed reply was
+  refused before any tool step, and both cases preserved the protected
+  fixture. GPT-6.3 Astra passed the Codex-native evidence review, and
+  the record verified as complete at revision 11.
+  Ticket 04 remains open for concurrent path protection, permitted
+  children through the Antigravity launcher, provider response handling,
+  a qualified endpoint and credentials, and production launch protection.
+  A [separate guest-local sign-in](tickets/transport-04-antigravity-writer.md#december-14-guest-local-sign-in)
+  verified account access. The [signed-in boundary comparison](tickets/transport-04-antigravity-writer.md#december-14-signed-in-credential-boundary)
+  passed the separate synthetic test controls. With NAT restored, normal
+  sign-in status passed and both strict startup variants still required
+  authentication. The [synthetic broker](tickets/transport-04-antigravity-writer.md#december-14-synthetic-credential-broker)
+  carried an assigned file edit, a credential read rejected by the OS
+  after application approval, and a separately sandboxed acceptance
+  test. The broker held the synthetic upstream credential. A supported
+  isolated subscription route and its live launcher checks remain open.
+  The [proposal-only preflight](tickets/transport-04-antigravity-writer.md#december-14-proposal-only-preflight)
+  found that the empty allowlist still declared `manage_task` to a
+  local fixture, including in plan mode and under an explicit deny
+  rule. No live proposal was sent.
+  The [ACP and SDK follow-up](tickets/transport-04-antigravity-writer.md#december-14-acp-and-sdk-tool-declarations)
+  found that the ACP prompt request retained `manage_task`. The Python
+  SDK sent zero tool declarations with synthetic authentication and
+  completed a canned proposal, scoped apply and isolated test. The SDK
+  has no documented personal CLI subscription route.
+  The [supervised edit preflight](tickets/transport-04-antigravity-writer.md#december-14-supervised-edit-preflight)
+  verified Agy's one-file approval through ACP with a local fixture.
+  `manage_task` ran without approval when the user hook failed,
+  so the signed-in trial stopped before launch. Both R1-Team reviewers
+  passed the evidence and agreed with that decision.
+  The later [supervised signed-in edit](tickets/transport-04-antigravity-writer.md#december-14-supervised-signed-in-edit)
+  used an owner-approved exception for `manage_task` in an empty task
+  environment. Antigravity wrote the one approved synthetic file on
+  the existing subscription. The independent test passed and the ACP
+  receipt showed no `manage_task` call. The
+  [supervised guide trial](tickets/transport-04-antigravity-writer.md#december-14-supervised-guide-edit)
+  then completed an approved real documentation edit and repair. Astra
+  and Neon both passed the same frozen revision before the host applied
+  it. The record verified at revision 39. The
+  [live scoped MCP sandbox](tickets/transport-04-antigravity-writer.md#december-14-live-scoped-mcp-sandbox)
+  then completed one owner-approved edit on the existing subscription.
+  The separate file tool and test process each received OS denials for
+  synthetic credential reads and writes and keychain-helper execution.
+  Direct ACP startup with the helper blocked failed. The
+  [scoped ACP writer evaluation](tickets/transport-04-antigravity-writer.md#december-14-scoped-acp-writer-record-replay)
+  replayed the original session, one-time approval, completed edit and
+  sandbox test evidence in a private writer record. Eight altered copies
+  were refused. The [authenticated backend import](tickets/transport-04-antigravity-writer.md#december-14-authenticated-writer-backend-import)
+  then passed with a predeclared launch, owner-approved edit, observed
+  child exit and sandbox results on format 14. The
+  [R1-Team review and repair](tickets/transport-04-antigravity-writer.md#december-14-review-of-the-writer-contract)
+  moved new supervised writer records to format 15 and added full
+  inventory and process-exit checks. The [final authenticated trial](tickets/transport-04-antigravity-writer.md#december-14-final-repair-authenticated-import)
+  completed the approved guest edit, sandbox checks, backend import and
+  replay. The [final repair review](tickets/transport-04-antigravity-writer.md#december-14-final-repair-review)
+  found an inference sandbox gap around temporary settings files.
+  The [follow-up repair](tickets/transport-04-antigravity-writer.md#december-14-settings-cancellation-and-acp-repair)
+  isolates staging, withdraws approval on shutdown and aligns live ACP
+  validation with replay. A [second review](tickets/transport-04-antigravity-writer.md#december-14-settings-repair-review-and-follow-up)
+  led to protecting the single restoration copy, denying file links,
+  and checking the remaining ACP model and effort prerequisites.
+  Both R1-Team reviewers passed those fixes. The revised supervisor's
+  live authenticated trial, broader tool policy, lifecycle and release
+  qualification remain open.
+  Use a fake home for routine application checks and the guest for
+  containment checks.
+  [Grok Build reviewer qualification](tickets/transport-05-grok-build-review.md)
+  passed with Grok Build 1.0.106 through the macOS host sandbox. Four
+  live synthetic reviews imported their original tool-free streams.
+  The clean record completed at revision 16. The changed formatter
+  passed its follow-up, carried forward a qualified finding key, and
+  verified at revision 29. Two cache-unrestricted starts reported
+  empty skill inventories. Native strict startup still refused the
+  OrbStack socket. All 389 Python tests passed, and GPT-6.3 Astra passed
+  the Codex-native evidence review. The [Grok Build writer preflight](tickets/transport-06-grok-build-writer.md#december-14-test-process-isolation)
+  showed that a test child inherited synthetic credential and loopback
+  access. A separately sandboxed host test completed while the tested
+  credential access, input writes and loopback connection were refused.
+  In the [scoped editing trial](tickets/transport-06-grok-build-writer.md#december-14-scoped-editing-trial),
+  Grok Build 1.0.106 produced two edits through host-validated ACP
+  callbacks. The host applied only those edits in the disposable
+  checkout, passed all five tests, and recorded a deliberately blocked
+  test as incomplete. Codex-native Astra passed the evidence review.
+  The [single-use approval follow-up](tickets/transport-06-grok-build-writer.md#december-14-single-use-write-approvals)
+  moved approval consumption into the write callback. Offline replay
+  refused duplicate writes and grants, and a fresh Grok run passed
+  both scoped edits and all five host tests.
+  The [delayed replay follow-up](tickets/transport-06-grok-build-writer.md#december-14-delayed-write-replay)
+  refused renewed approvals for a previously written result on the
+  same path in the same session. All ten callback tests passed, and
+  offline ACP replay confirmed later approvals for distinct text still
+  worked. Codex-native Astra passed the offline evidence review.
+  The [credential denial trial](tickets/transport-06-grok-build-writer.md#december-14-file-tools-with-credential-denial)
+  used the installed client with a scripted loopback endpoint. The assigned
+  read and edit completed, the credential reads and edit were refused,
+  and a final read returned the approved edit. The [authenticated startup preflight](tickets/transport-06-grok-build-writer.md#december-14-authenticated-startup-preflight)
+  found that ACP omitted cached-token sign-in with the synthetic cache blocked.
+  The local tool control also refused access through a synthetic cache alias.
+  The [two-process trial](tickets/transport-06-grok-build-writer.md#december-14-authenticated-inference-outside-the-writer)
+  used an authenticated headless Grok process to supply the edit while
+  keeping the sign-in store outside the ACP writer. The approved edit
+  and credential-denial controls passed. A [writer record](tickets/transport-06-grok-build-writer.md#december-14-evaluation-writer-record)
+  now binds that live receipt to the ACP approval, accepted write and
+  five passing host checks. The verifier rejected altered evidence.
+  The [held-out review](tickets/transport-06-grok-build-writer.md#december-14-held-out-writer-record-review)
+  found ambiguous ACP prompt IDs. The scoped verifier repair passed
+  the regression, verified the original writer record and passed fresh
+  Codex-native Astra review. The [callback ID follow-up](tickets/transport-06-grok-build-writer.md#december-14-callback-id-validation)
+  added matching type and value checks for callback requests and replies.
+  All 15 evaluation tests and fresh Codex-native Astra review passed.
+  The [interruption trial](tickets/transport-06-grok-build-writer.md#december-14-interrupted-writer-recovery)
+  recovered the accepted first edit and preserved the interrupted receipts.
+  The [authenticated rerun](tickets/transport-06-grok-build-writer.md#december-14-authenticated-writer-recovery)
+  preserved the same partial work and all 20 interrupted receipts. A
+  fresh ACP session completed the second edit with a new approval and live
+  replacement. The [approved patch integration trial](tickets/transport-06-grok-build-writer.md#december-14-approved-patch-integration)
+  applied both edits to a dirty fixture target, preserved unrelated work
+  and refused six target conflicts or mismatches. The [concurrent-edit and failure trial](tickets/transport-06-grok-build-writer.md#december-14-concurrent-edits-and-application-failure)
+  rolled back a partial publication after a real filesystem error and
+  preserved concurrent local work. The [host crash trial](tickets/transport-06-grok-build-writer.md#december-14-host-crash-after-the-first-swap)
+  killed the publication process after the first file swap. Fresh recovery
+  removed the partial patch, preserved local work and passed Codex-native
+  Astra review. The [capability checks](tickets/transport-06-grok-build-writer.md#december-14-review-only-capability-checks)
+  verified that review-only setups refuse Grok writer selection, launch
+  preparation and unsupported completion. A synthetic Grok review with
+  an authorized native writer completed. The [source writer contract](tickets/transport-06-grok-build-writer.md#december-14-authenticated-writer-completion-contract)
+  completed with a live Grok proposal, two approved files, twelve host
+  checks and Codex-native Astra review. The [production ACP follow-up](tickets/transport-06-grok-build-writer.md#december-14-approved-production-acp-file-tools)
+  ran the approved edits in a separate loopback-only process with
+  credentials confined to the authenticated inference process. Both
+  writes passed readback and the completed record verified. The
+  [ACP interruption trial](tickets/transport-06-grok-build-writer.md#december-14-interrupted-acp-recovery)
+  recovered the first confirmed write, verified prior receipts, and
+  rejected the interrupted session's approval and delayed write. A
+  fresh ACP session finished the remaining edit through the harness.
+  The [production continuation](tickets/transport-06-grok-build-writer.md#december-14-production-record-continuation)
+  now replays both ACP sessions on one assignment. Grok Build 1.0.106
+  first completed the remaining edit with synthetic inference and review
+  receipts. The [authenticated production rerun](tickets/transport-06-grok-build-writer.md#december-14-authenticated-production-continuation)
+  preserved the first confirmed edit and prior receipts, rejected a delayed
+  callback from the interrupted session and completed the second edit. All
+  12 host checks and fresh Codex-native Astra review passed. The record
+  verified at revision 19. The [scoped repair trial](tickets/transport-06-grok-build-writer.md#december-14-authenticated-scoped-repair)
+  used a second authenticated Grok assignment to fix Astra's Unicode
+  finding. All 11 host checks passed, fresh Astra review verified the
+  revised artifact, and the finding was recorded as addressed. The record
+  verified at revision 32. The [blocked required-check trial](tickets/transport-06-grok-build-writer.md#december-14-required-check-blockage)
+  preserved the launch error and the unfinished check after authenticated
+  inference and both approved writes. Writer completion, review preparation
+  and task completion were refused. The blocked record verified at revision
+  10. The [macOS sandbox qualification](tickets/transport-06-grok-build-writer.md#december-14-macos-sandbox-qualification)
+  records the tested configuration, evidence limits and control removal
+  checks. Replaying the approved patch under a separate test sandbox passed
+  12 cases and six denial canaries. Ticket 06 source qualification is
+  complete for that bounded setup. The combined release remains pending.
+  [Cursor
+  retirement](tickets/transport-07-remove-cursor.md) started on the parallel
+  track. An isolated patch refuses the retired status schema before provider
+  probes, and three historical Cursor records verified with unchanged
+  revisions and states. GPT-6.3 Astra passed the frozen Cursor patch and
+  Antigravity profile regression in a Codex-native source review. The
+  review's two advisories were addressed in a follow-up to the isolated
+  patch. A [separate status candidate](tickets/transport-07-remove-cursor.md#december-13-subscription-adapter-removal)
+  removes the internal Cursor subscription adapter and passed R1-Team
+  review. The advisory follow-up preserves the historical schema 1
+  examples and returned byte-identical verification results for three
+  retained Cursor records. The [combined retirement candidate](tickets/transport-07-remove-cursor.md#december-14-active-review-retirement)
+  staged active review removal and reproduced all three archived reads.
+  Astra's follow-up verified the fix for older helpers attempting a
+  pending Cursor launch. The [December 15 local integration](tickets/transport-08-release-regression.md#december-15-offline-integration)
+  integrated retirement with the Freehand lead in shared source. The [supervised writer update](tickets/transport-04-antigravity-writer.md#december-15-supervised-qualification-update)
+  records bounded recovery and failure checks. General writer qualification
+  and live combined release verification remain open. [Ticket 08's preliminary baseline](tickets/transport-08-release-regression.md#december-14-candidate-baseline)
+  pins the combined candidate, reproduces the skill ZIP and profile,
+  verifies packaged role admission and replays seven retained records.
+  That earlier role matrix kept Antigravity reviewer-only and selected fixtures
+  for the live reruns on the integrated revision.
 - [ ] Qualify [Grok Build native strict startup](tickets/grok-build-native-strict-startup.md).
-  Grok Build 1.0.106 still refused startup when the OrbStack Docker socket
-  resolved outside the native deny list.
-- [ ] Review wording for [subscription-status scope](tickets/clarify-subscription-status-capabilities.md),
-  backend and isolation, and implicit activation.
+  The [December 16 recheck](tickets/transport-08-release-regression.md#december-16-grok-build-compatibility-recheck)
+  reproduced the 1.0.106 refusal with the OrbStack socket. Both builds passed
+  the offline checks and verified the formatter record at revision 28.
+  Retest native startup on a newer supported client.
+- [ ] Review wording for backend and isolation, and implicit activation.
 - [ ] Reconcile current source and prior exploratory exposure before freezing
   and preregistering the [18-run activation study](plans/implicit-activation-study.md).
   The prior draft received a method review. Execution requires owner approval

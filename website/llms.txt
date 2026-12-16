@@ -1,6 +1,6 @@
 # Agents Collab
 
-> Agents Collab is a Codex skill for delegating coding work and getting independent reviews across providers. It has a scoped explicit-review beta for Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. Personal preferences and execution records stay outside shared project files.
+> Agents Collab uses interactive Freehand as the primary lead for explicit review of existing changes in the source workflow. It has a scoped explicit-review beta for Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. Personal preferences and execution records stay outside shared project files.
 
 Project by Jared Chu: https://cv.jaredchu.com/
 Source and MIT license: https://github.com/jaredchu/agents-collab
@@ -16,6 +16,6 @@ Source and MIT license: https://github.com/jaredchu/agents-collab
 ## Evidence and limits
 Independent reviews corrected a reproduced regression missed by self-check in a small pilot; the result is sensitive to existing failures. No added quality advantage over matched manual coordination was established for the skill.
 The three-case, six-workflow Rust CLI comparison showed passing final code in both arms, with no added CLI usefulness demonstrated; its frozen rule was inconclusive. Execution qualifications remain in the report.
-Installation alone does not establish reliable automatic skill activation. The optional CLI records artifacts, packets and lifecycle state; the host still calls models. Current binary packaging supports macOS arm64 and local APFS.
+Installation alone does not establish reliable automatic skill activation. The optional Rust CLI stores artifacts, packets and task records, while the host dispatches and supervises collaborators. A fresh review omits the writer conversation, can still load automatic context, and needs separately established tool and filesystem controls. Current binary packaging supports macOS arm64 and local APFS.
 
 This file is a navigation aid, not an access rule or a promise of search indexing or AI citations. Source reports are authoritative for their own methods and findings. Raw private execution data is not published.

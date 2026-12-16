@@ -16,7 +16,7 @@ python3 path/to/agents-collab/scripts/setup_profile.py [--output PATH] [--dry-ru
 
 The wizard keeps the lead as `host`/`current`/`inherit` and asks for a writer
 (current lead or a delegated model ID with `codex-native` or `claude-cli`), zero
-or more reviewers (including `antigravity-cli` and `cursor-cli`), each agent's reasoning request, a profile label and
+or more reviewers, each agent's reasoning request, a profile label and
 `records_root`. The delegated reasoning menus include an explicit `auto` option. The wizard uses
 `supported-control`, `existing-authorized-access`, advisory example bounds and
 one follow-up round; edit the file to change them. With reviewers, default
@@ -110,17 +110,30 @@ skill cannot switch the lead's model. State a required lead model in task or
 project instructions instead. At most one agent may use `host`. Model
 identifiers contain no whitespace and cannot start with `-`.
 Allowed transports are `host`, `codex-native`, `claude-cli`, `antigravity-cli`,
-`grok-build-cli`, `cursor-cli` and experimental `freehand-cli`.
-The workflow targets a Codex lead. `codex-native` requires native delegation
-tools. The remaining delegates require their authenticated CLIs.
-`antigravity-cli`, `grok-build-cli`, `cursor-cli` and `freehand-cli` support
+`antigravity-cli-writer`, `grok-build-cli`, `grok-build-writer` and
+experimental `freehand-cli`.
+Freehand is the primary interactive lead for explicit review of an existing
+change. Keep the lead as `host` with model `current` and effort `inherit`.
+A separate `freehand-cli` entry is a worker.
+`codex-native` requires native delegation tools; the Freehand CLI alone does
+not provide them. The remaining delegates require their authenticated CLIs.
+`antigravity-cli`, `grok-build-cli` and `freehand-cli` support
 packet-only review. FreeHand also supports experimental writer assignments.
-FreeHand and Grok Build require CLI records. The backend must advertise the
+`freehand-cli` and Grok Build workers require CLI records. The backend must advertise the
 corresponding transport and must advertise `freehand_writer` for FreeHand writing.
+The explicit `grok-build-writer` transport requires `grok_writer: 2`.
+Select it directly with the qualified `grok-4.7` model and `medium`
+effort. Reviewer slots and writer recipes refuse this transport.
+Select `antigravity-cli-writer` directly with `gemini-4-neon` and `medium`
+effort. Require `sandbox-boundary` and independent review. Verify the
+[writer capability](backend.md#supervised-antigravity-writer) for the selected
+scope: `agy_writer` 2 or later for one existing file, 3 or later for two, or
+4 for creation with scratch. This is supervised only.
+[Supervised Antigravity writer](backend.md#supervised-antigravity-writer)
 Unsupported transports
 block the affected assignment; do not silently substitute an adapter.
-Codex-led is the first pilot target, not an already validated runtime. Loading
-the Markdown from another lead does not establish adapter support.
+Other leads are best effort. Loading this skill does not establish access to
+a worker or change an existing record’s frozen transport.
 
 `reasoning` accepts `inherit`, `interface-default`, `auto` for delegates, or a
 lowercase level the selected model and interface support. `default` and `current`
@@ -136,17 +149,24 @@ are ambiguous and rejected. The wizard defaults delegates to `interface-default`
   the behavior of older profiles that used `inherit` to omit an effort override.
 - `auto` selects Medium or High from the [sealed assignment scope](#opt-in-automatic-effort).
 
-For `cursor-cli`, set `reasoning` to `interface-default` and choose the effort
-in the exact model ID listed by the verified executable's `models` command,
-for example an effort-qualified slug. Follow the
-[Cursor identity check](review-protocol.md#fresh-cursor-cli-review) before
-querying the model list. Access still depends on the signed-in plan. Cursor's
-`auto` routing does not supply an exact model identity.
+The retired `cursor-cli` transport is readable in historical records.
+Remove or replace all `cursor-cli` agent entries, even unused ones. Explicitly
+select an available reviewer, update candidates and recipes, then validate the
+profile. No profile is migrated automatically.
 
 For `grok-build-cli`, choose an exact ID from the isolated `grok models`
 preflight. A supported concrete or resolved level is passed via
 `--reasoning-effort`. `interface-default` omits the option. The experimental
 review workflow requires existing OAuth sign-in.
+
+For `grok-build-writer`, the host runs `backend.py grok-writer-run` after
+recording launch intent. The subprocess receives a frozen text prompt
+and proposes exact replacements. After approving the full-file digests,
+the host runs `backend.py grok-writer-acp` in a separate sandbox with a
+loopback-only relay. Completion requires the approved ACP writes and
+readbacks, passing checks on the same bytes and independent review.
+With `grok_writer_recovery: 1`, a [verified interrupted file turn](backend.md#grok-build-dispatch)
+can resume once on the original assignment. Never rerun inference for this step.
 
 For `freehand-cli`, choose an exact model available through the authorized
 FreeHand connection. A concrete or resolved effort is passed with `--effort`.

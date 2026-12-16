@@ -716,7 +716,7 @@ revision and a matching request still renders.
 The guide now requires an enabled backend whose capability probe lists
 `antigravity-cli`.
 [Antigravity profile setup](guide.md#add-an-antigravity-reviewer) ·
-[Cursor profile setup](guide.md#add-a-cursor-reviewer)
+[Cursor profile setup](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/docs/guide.md#add-a-cursor-reviewer)
 
 ### Antigravity 1.5.21 input truncation
 

@@ -44,6 +44,11 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.engine.mutation = mock.Mock(return_value={'result': {'validation': 'valid_structure_only'}})
         self.engine.workflow = self.root / 'workflow.json'
         self.engine.workflow_data = {'steps': []}
+        # The synthetic engine stands for a record CLI that agrees on finding identity;
+        # tests/test_finding_identity.py covers the agreement check itself.
+        agreed = mock.patch.object(backend, 'require_finding_identity')
+        agreed.start()
+        self.addCleanup(agreed.stop)
         # 72,000 bytes of short lines: more than two checkpoint spans, so two interior checkpoints.
         large = ''.join(f'line {i:05d} ' + 'y' * 60 + '\n' for i in range(1000)).encode()
         self.use('Neutral review', [('source.txt', ('frozen head\n' + 'x' * 2000 + '\nfrozen tail\n').encode()),
@@ -72,9 +77,9 @@ class AntigravityMarkerTests(unittest.TestCase):
                                        'requested': {'transport': 'antigravity-cli', 'model': 'gemini-example',
                                                      'reasoning': 'medium'}}]}
 
-    def chunked_dispatch(self, version=b'1.5.24\n'):
-        # The source crosses two splits, including splits inside three-byte characters.
-        self.use('Neutral review', [('large.txt', '€'.encode() * 133_333)], chunked=True)
+    def chunked_dispatch(self, version=b'1.5.24\n', files=None):
+        # The default source crosses two splits, including splits inside three-byte characters.
+        self.use('Neutral review', files or [('large.txt', '€'.encode() * 133_333)], chunked=True)
         with mock.patch.object(backend.shutil, 'which', return_value=sys.executable), \
                 mock.patch.object(backend, 'version_output', return_value=version), \
                 mock.patch.object(backend, 'read_capabilities', return_value={'agy_chunk_import': True}):
@@ -96,13 +101,87 @@ class AntigravityMarkerTests(unittest.TestCase):
         body, _, marker = backend.agy_witnessed_context(self.engine, 'review-1', self.packet, self.artifact)
         self.assertEqual(joined, body + backend.AGY_END_LABEL + marker + '\n')
 
+    def test_forced_small_control_is_one_exact_slice_with_credit_fallback_off(self):
+        # The packet policy forces chunking of a control far below the single-turn limit.
+        result = self.chunked_dispatch(files=[('source.txt', 'small é€\U0001F600 control\n'.encode()),
+                                              ('tail.txt', TAIL)])
+        self.assertEqual(result['mode'], 'agy-chunks-v1')
+        chunk, final = result['turns']
+        body, echoes, marker = backend.agy_witnessed_context(self.engine, 'review-1', self.packet, self.artifact)
+        part = (body + backend.AGY_END_LABEL + marker + '\n').encode()
+        self.assertEqual(CHECKPOINT_FRAME.sub('', body).encode(),
+                         backend.render_context(self.engine, self.packet, self.artifact))
+        identity = f'Assignment: review-1\nPacket-SHA256: {self.packet}\nArtifact-SHA256: {self.artifact}\n'
+        ack = 'ACK 1 ' + backend.safe.digest(identity.encode() + b'\x001\x00' + part)[:32]
+        message = chunk['message']
+        self.assertEqual(chunk['ack'], ack)
+        self.assertTrue(message.startswith(f'{identity}Chunk 1 of 1 ({len(part)} UTF-8 bytes).\n'))
+        self.assertTrue(message.endswith(f'\nEND FROZEN SLICE\n{ack}\n'))
+        self.assertEqual(message.split('BEGIN FROZEN SLICE\n', 1)[1].rsplit('\nEND FROZEN SLICE\n', 1)[0].encode(), part)
+        self.assertEqual((chunk['source_bytes'], chunk['source_sha256']), (len(part), backend.safe.digest(part)))
+        self.assertEqual(self.visible_echoes(message), echoes)
+        # The final turn gives only the count; it repeats no witness value and expects no acknowledgement.
+        self.assertIsNone(final['ack'])
+        self.assertIn(f'{len(echoes) - 1} checkpoint lines, numbered 1 to {len(echoes) - 1}', final['message'])
+        self.assertNotRegex(final['message'], r'agy-(?:cp|end)-[0-9a-f]')
+        argv = result['argv']
+        settings = json.loads(argv[argv.index('--settings') + 1])
+        self.assertIs(settings['useG1Credits'], False)
+        self.assertEqual(settings['toolPermission'], 'strict')
+        self.engine.mutation.assert_not_called()
+
+    def test_turn_plan_slices_exact_utf8_bytes_and_caps_every_framed_turn(self):
+        plan, size = backend.agy_chunks.turn_plan, backend.agy_chunks.BODY_BYTES
+        identity = 'Assignment: a\nPacket-SHA256: p\nArtifact-SHA256: q\n'
+
+        def slices(body):
+            turns = plan(body, 'final', identity, 170_000)
+            self.assertEqual((turns[-1]['message'], turns[-1]['ack']), ('final', None))
+            parts = [turn['message'].encode().split(b'BEGIN FROZEN SLICE\n', 1)[1].rsplit(b'\nEND FROZEN SLICE\n', 1)[0]
+                     for turn in turns[:-1]]
+            self.assertEqual(b''.join(parts), body)
+            for turn, part in zip(turns, parts):
+                self.assertEqual((turn['source_bytes'], turn['source_sha256']), (len(part), backend.safe.digest(part)))
+                self.assertTrue(turn['message'].startswith(f'{identity}Chunk '))
+            return [len(part) for part in parts]
+
+        self.assertEqual(slices(b'x' * size), [size])
+        self.assertEqual(slices(b'x' * (size + 1)), [size, 1])
+        self.assertEqual(slices(b'x' * (2 * size + 1)), [size, size, 1])
+        # A line break within the last 4,096 bytes of the window ends the slice; an earlier one does not.
+        for at, expected in ((size - 1, size), (size - 4096, size - 4095), (size - 4097, size)):
+            with self.subTest(newline=at):
+                body = bytearray(b'x' * (size + 10))
+                body[at] = 0x0A
+                self.assertEqual(slices(bytes(body))[0], expected)
+        # A character that straddles the limit moves the cut back to its first byte.
+        for char in ('é', '€', '\U0001F600'):
+            raw = char.encode()
+            for shift in range(1, len(raw)):
+                with self.subTest(char=char, shift=shift):
+                    self.assertEqual(slices(b'x' * (size - shift) + raw * 3)[0], size - shift)
+        # The cap counts complete framed UTF-8 bytes of every turn, including the final turn.
+        body = b'x' * (size + 1)
+        largest = max(turn['bytes'] for turn in plan(body, 'final', identity, 170_000))
+        self.assertLess(largest, 170_000)
+        plan(body, 'final', identity, largest)
+        with self.assertRaisesRegex(ValueError, f'exceeds the {largest - 1}-byte pre-dispatch limit'):
+            plan(body, 'final', identity, largest - 1)
+        chunk = plan(b'x', 'f', identity, 170_000)[0]['bytes']
+        plan(b'x', 'é' * (chunk // 2), identity, chunk)
+        with self.assertRaisesRegex(ValueError, f'exceeds the {chunk}-byte'):
+            plan(b'x', 'é' * (chunk // 2 + 1), identity, chunk)
+
     def test_chunked_dispatch_reports_the_qualified_version_and_rejects_other_versions(self):
-        for version in ('1.5.24', '1.5.25'):
+        for version in ('1.5.24', '1.5.25', '1.5.30', '1.5.31'):
             with self.subTest(version=version):
                 result = self.chunked_dispatch((version + '\n').encode())
                 self.assertEqual(result['agy_version'], version)
-        with self.assertRaisesRegex(ValueError, r'requires agy 1\.5\.24 or 1\.5\.25'):
-            self.chunked_dispatch(b'1.5.26\n')
+        # 1.5.29 passed only a single-turn review; it and untested neighbours stay blocked.
+        for version in (b'1.5.26\n', b'1.5.29\n', b'1.5.32\n'):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(ValueError, r'requires agy 1\.5\.24 or 1\.5\.25 or 1\.5\.30 or 1\.5\.31$'):
+                    self.chunked_dispatch(version)
         self.engine.mutation.assert_not_called()
 
     def frozen_text(self, message):
@@ -374,18 +453,26 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.assertNotIn('effort_resolution', self.engine.workflow_data)
 
     def test_recovered_launch_chunks_only_above_complete_utf8_message_limit(self):
-        data = b'x' * 165_000
+        # Leaves room under the limit for the measured overhead, which includes the review contract,
+        # and has as many checkpoint spans as the sized sources below.
+        data = b'x' * 164_000
         self.use('Neutral review', [('source.txt', data)])
         overhead = len(self.dispatch()['message'].encode()) - len(data)
-        for delta in (0, 1):
+        for delta in (-1, 0, 1):
             size = 170_000 - overhead + delta
             data = '€'.encode() * (size // 3) + b'x' * (size % 3)
             self.use('Neutral review', [('source.txt', data)])
+            # The complete rendered message is exactly one byte below, at or above the limit.
+            if delta <= 0:
+                self.assertEqual(len(self.dispatch()['message'].encode()), 170_000 + delta)
+            else:
+                with self.assertRaisesRegex(ValueError, '170001 UTF-8 bytes'):
+                    self.dispatch()
             assignment = self.prepare('gemini-example', 'high')
             with mock.patch.object(backend, 'read_capabilities', return_value={'agy_auto_chunks': True}) as caps:
                 self.observe_launching(None)
             intent = self.engine.mutation.call_args.args[2]
-            if delta == 0:
+            if delta <= 0:
                 caps.assert_not_called()
                 self.assertNotIn('agy_chunks', intent)
             else:
@@ -443,7 +530,10 @@ class AntigravityChunkImportTests(unittest.TestCase):
         repo = root / 'repo'
         repo.mkdir()
         source = 'fixture €🧪.txt'
-        (repo / source).write_text('€🧪' * 58_000, encoding='utf-8')
+        # A long multibyte line, then short lines: slice and witness cuts fall both inside the line, on
+        # character boundaries, and after line breaks, so import checks both cut rules of the Python plan.
+        lines = ''.join(f'line {i:05d} ' + 'y' * 60 + '\n' for i in range(3000))
+        (repo / source).write_text('€🧪' * 58_000 + lines, encoding='utf-8')
         subprocess.run(['git', 'init', '-q', str(repo)], check=True)
         subprocess.run(['git', '-C', str(repo), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
@@ -495,7 +585,14 @@ class AntigravityChunkImportTests(unittest.TestCase):
         self.assertEqual(dispatch['mode'], 'agy-chunks-v1')
         turns = dispatch['turns']
         self.assertTrue(all(turn['bytes'] <= 170_000 for turn in turns))
-        witnesses = AntigravityMarkerTests.visible_echoes(''.join(turn['message'] for turn in turns[:-1]))
+        parts = [turn['message'].split('BEGIN FROZEN SLICE\n', 1)[1].rsplit('\nEND FROZEN SLICE\n', 1)[0]
+                 for turn in turns[:-1]]
+        self.assertTrue(any(part.endswith('y\n') for part in parts))  # a slice ends at a source line break
+        self.assertTrue(any(part[-1] in '€🧪' for part in parts))  # a slice ends on a character boundary
+        joined = ''.join(parts)
+        self.assertIn('y\n\nAgents-Collab-Checkpoint ', joined)  # a witness follows a source line break
+        self.assertRegex(joined, '[€🧪]\nAgents-Collab-Checkpoint ')  # a witness splits the long line
+        witnesses = AntigravityMarkerTests.visible_echoes(joined)
         terminal = dispatch['final_output']['template']
         terminal.update(verdict='pass', limits='Synthetic', fresh_session='Synthetic', automatic_context='None',
                         tool_boundary='None', findings=[], verification=[
@@ -505,8 +602,6 @@ class AntigravityChunkImportTests(unittest.TestCase):
         sent, received, envelope = (host / name for name in ('input.ndjson', 'output.ndjson', 'import.json'))
         envelope.write_bytes(backend.encoded({'result': str(output), 'input': str(sent), 'events': str(received)}))
         session = '22222222-2222-4222-8222-222222222222'
-        invoke('observe', *rec, *assign, '--state', 'completed', '--invocation', session, '--exit-code', 0,
-               '--interface-model', 'gemini-example', '--interface-effort', 'high', '--boundary-observations', 'Synthetic')
         revision = invoke('show', *rec)['revision']
 
         def assert_refused(action, path, message):
@@ -516,6 +611,12 @@ class AntigravityChunkImportTests(unittest.TestCase):
             self.assertIn(message, json.loads(result.stdout)['error']['message'])
             state = invoke('show', *rec)
             self.assertEqual((state['revision'], state['record']['reviews']), (revision, []))
+
+        # Import before the host records reconciled completion and exit zero is premature.
+        assert_refused('import-chunked', envelope, 'completed reviewer invocation required')
+        invoke('observe', *rec, *assign, '--state', 'completed', '--invocation', session, '--exit-code', 0,
+               '--interface-model', 'gemini-example', '--interface-effort', 'high', '--boundary-observations', 'Synthetic')
+        revision = invoke('show', *rec)['revision']
 
         prompts = [{'event': 'user', 'message': {'content': turn['message']}} for turn in turns]
         events = [{'event': 'init', 'conversation_id': session,
@@ -544,9 +645,41 @@ class AntigravityChunkImportTests(unittest.TestCase):
         wrong[-1]['result']['conversation_id'] = 'other-session'
         stream(received, wrong)
         assert_refused('import-chunked', envelope, 'successful ordered turn result')
+        # Stopped or ambiguous attempts. Events 2k-1 and 2k are turn k's input step and result.
+        stopped = [prompts[:2], events[:4]]  # interrupted after sending chunk 2, before its result
+        failed = deepcopy(events)
+        failed[4]['result']['status'] = 'SYNTHETIC_QUOTA_EXHAUSTED'  # an unsuccessful middle chunk
+        tool = {'event': 'step_update', 'step_update': {'step_type': 'tool_call', 'conversation_id': session}}
+        # 1.5.31 can repeat the previous acknowledgement text on cancellation. An
+        # ERROR result is not a new successful turn even when its text is correct.
+        cancelled = deepcopy(events)
+        cancelled[4]['result'].update(status='ERROR', error='stream input cancelled: context canceled')
+        cases = [(stopped, 'ordered frozen turn plan'),
+                 ((prompts, cancelled), 'successful ordered turn result'),
+                 # Preserve the success, then repeat turn two as an error, as in the live stop.
+                 ((prompts, events[:5] + [cancelled[4]] + events[5:]), 'successful ordered turn result'),
+                 ((prompts, events[:4]), 'missing a chunk result or the final review'),
+                 ((prompts, failed), 'successful ordered turn result'),
+                 (([prompts[0], *prompts], events), 'ordered frozen turn plan'),  # a resent chunk
+                 ((prompts + prompts[-1:], events), 'contains extra events'),  # a resent final turn
+                 ((prompts, events[:3] + events[2:]), 'successful ordered turn result'),  # a repeated result
+                 ((prompts, events[:4] + [tool] + events[4:]), 'unexpected step'),
+                 ((prompts, events + events[-1:]), 'unexpected event after the Antigravity final result')]
+        for (inputs, outputs), message in cases:
+            with self.subTest(message=message, sent=len(inputs), received=len(outputs)):
+                stream(sent, inputs)
+                stream(received, outputs)
+                assert_refused('import-chunked', envelope, message)
+        stream(sent, prompts)
         stream(received, events)
+        # The final review must still echo every witness of the plan.
+        complete = output.read_bytes()
+        output.write_bytes(backend.encoded({**terminal, 'verification': terminal['verification'][:-1]}))
+        assert_refused('import-chunked', envelope, 'lacks a position witness')
+        output.write_bytes(complete)
 
         database = home / '.gemini/antigravity-cli/conversations' / (session + '.db')
+        assert_refused('import-chunked', envelope, 'needs the completed local generation database')
         database.parent.mkdir(parents=True)
         db = sqlite3.connect(database)
         self.addCleanup(db.close)
@@ -562,7 +695,38 @@ class AntigravityChunkImportTests(unittest.TestCase):
 
         generation(turns[:1] + turns[2:])
         assert_refused('import-chunked', envelope, 'lacks exact ordered turn 2')
+        generation([turns[1], turns[0], *turns[2:]])
+        assert_refused('import-chunked', envelope, 'lacks exact ordered turn 2')
         generation(turns)
+        mismatch = 'does not match this conversation and turn count'
+        for change, undo in ((('UPDATE trajectory_meta SET cascade_id = ?', ('33333333-3333-4333-8333-333333333333',)),
+                              ('UPDATE trajectory_meta SET cascade_id = ?', (session,))),
+                             (('INSERT INTO trajectory_meta VALUES (?)', (session,)),
+                              ('DELETE FROM trajectory_meta WHERE rowid > 1', ())),
+                             (('INSERT INTO gen_metadata VALUES (?, ?)', (len(turns), b'later turn')),
+                              ('DELETE FROM gen_metadata WHERE idx = ?', (len(turns),)))):
+            with self.subTest(change=change[0]):
+                db.execute(*change)
+                db.commit()
+                assert_refused('import-chunked', envelope, mismatch)
+                db.execute(*undo)
+                db.commit()
+        # Pending write-ahead data means the client may still be writing the conversation.
+        wal = database.with_name(session + '.db-wal')
+        wal.write_bytes(b'pending')
+        assert_refused('import-chunked', envelope, 'needs the completed local generation database')
+        wal.unlink()
+        # A clean verdict still requires an explicit empty findings array, even when
+        # the exact response bytes, position witnesses and generation record agree.
+        incomplete = deepcopy(terminal)
+        del incomplete['findings']
+        output.write_bytes(backend.encoded(incomplete))
+        malformed = deepcopy(events)
+        malformed[-1]['result']['response'] = output.read_text()
+        stream(received, malformed)
+        assert_refused('import-chunked', envelope, 'missing field `findings`')
+        output.write_bytes(complete)
+        stream(received, events)
         success = invoke('import-review', *rec, '--input', output, '--agy-input', sent, '--agy-events', received)
         self.assertTrue(success['valid_review'])
         evidence = success['result']['result']['agy_chunk_evidence']
@@ -645,7 +809,7 @@ class CapabilityProbeTests(unittest.TestCase):
         return code, err.getvalue(), self.log.read_text()
 
     EXTERNAL = {'reviewer': {'model': 'gemini-example', 'transport': 'antigravity-cli', 'reasoning': 'medium'},
-                'second': {'model': 'cursor-example', 'transport': 'cursor-cli', 'reasoning': 'interface-default'}}
+                'second': {'model': 'grok-example', 'transport': 'grok-build-cli', 'reasoning': 'medium'}}
 
     def test_missing_transport_or_probe_fails_before_any_state(self):
         for name, capabilities in (('same-version-agy-only',
@@ -654,13 +818,33 @@ class CapabilityProbeTests(unittest.TestCase):
             with self.subTest(name=name):
                 code, err, calls = self.run_start(capabilities, self.EXTERNAL, name)
                 self.assertEqual(code, 1)
-                self.assertIn('cursor-cli', err)
+                self.assertIn('grok-build-cli', err)
                 self.assertIn('Rebuild', err)
                 self.assertNotIn('task create', calls)
                 self.assertEqual(list((self.root / 'records').iterdir()), [])
 
+    def test_new_skill_rejects_cursor_profile_before_touching_either_cli(self):
+        reviewers = {"reviewer": {"model": "legacy-example", "transport": "cursor-cli",
+                                 "reasoning": "interface-default"}}
+        for capabilities in (OLD, caps("host", "codex-native", "cursor-cli")):
+            with self.subTest(capabilities=capabilities):
+                code, err, calls = self.run_start(capabilities, reviewers, "retired-cursor")
+                self.assertEqual(code, 1)
+                self.assertIn("cursor-cli is retired", err)
+                self.assertIn("Explicitly configure an available reviewer", err)
+                self.assertEqual(calls, "")
+                self.assertEqual(list((self.root / "records").iterdir()), [])
+        stored = self.profile.read_bytes()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = backend.main(["--config", str(self.root / "absent.json"), "--profile", str(self.profile),
+                                 "writer-plan", "--writer-recipe", "unused"])
+        self.assertEqual(code, 1)
+        self.assertIn("cursor-cli is retired", err.getvalue())
+        self.assertEqual(self.profile.read_bytes(), stored)
+
     def test_supported_backends_proceed(self):
-        everything = caps('host', 'codex-native', 'claude-cli', 'antigravity-cli', 'cursor-cli')
+        everything = caps('host', 'codex-native', 'claude-cli', 'antigravity-cli', 'grok-build-cli')
         code, err, calls = self.run_start(everything, self.EXTERNAL, 'full')
         self.assertEqual(code, 0, err)
         self.assertIn('task create', calls)
@@ -698,13 +882,24 @@ class ManualAntigravityBlockTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         status = json.loads(out)
         self.assertEqual(status['mode'], 'manual')
-        self.assertEqual(status['blocked_transports'], ['antigravity-cli', 'grok-build-cli', 'freehand-cli'])
+        self.assertEqual(status['blocked_transports'],
+                         ['antigravity-cli', 'grok-build-cli', 'freehand-cli', 'grok-build-writer',
+                          'antigravity-cli-writer', 'cursor-cli'])
         self.assertIn('settings are absent', status['next_action'])
         self.assertIn('antigravity-cli', status['next_action'])
         self.assertIn('before writing its packet or invoking agy', status['next_action'])
-        for kept in ('codex-native', 'claude-cli', 'cursor-cli'):
+        for kept in ('codex-native', 'claude-cli'):
             self.assertNotIn(kept, status['blocked_transports'])
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_retired_cursor_commands_fail_before_backend_selection(self):
+        for command in ("cursor-preflight", "cursor-dispatch"):
+            with self.subTest(command=command), \
+                 mock.patch.object(backend, "selected_config", side_effect=AssertionError("backend lookup")), \
+                 contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as refused:
+                backend.main(["--config", str(self.config), command])
+            self.assertEqual(refused.exception.code, 2)
+            self.assertIn("cursor-cli is retired", errors.getvalue())
 
     def test_manual_mode_refuses_the_antigravity_renderer_before_any_write(self):
         code, out, err = self.invoke('agy-dispatch', '--record', str(self.root / 'record'),
@@ -732,11 +927,10 @@ class ManualAntigravityBlockTests(unittest.TestCase):
         chunked = text[text.index('### Experimental chunked Antigravity review'):text.index('### Fresh Grok Build CLI review')]
         self.assertIn('Use a record CLI that advertises `agy_chunk_import`', ' '.join(chunked.split()))
         self.assertIn('--agy-input SENT_NDJSON --agy-events STDOUT_NDJSON', chunked)
-        # Manual Claude CLI and Cursor reviews remain documented.
+        # Manual Claude CLI reviews remain documented.
         claude = text[text.index('### Fresh Claude CLI review'):text.index('### Fresh Antigravity CLI review')]
-        cursor = text[text.index('### Fresh Cursor CLI review'):text.index('## Claude CLI writer')]
         self.assertIn('manual output contract', ' '.join(claude.split()))
-        self.assertIn('In manual mode use a fresh private directory', ' '.join(cursor.split()))
+        self.assertNotIn('### Fresh Cursor CLI review', text)
 
 
 if __name__ == '__main__':

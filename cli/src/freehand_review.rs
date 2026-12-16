@@ -8,13 +8,13 @@
 //! host-controlled tools, which FreeHand 0.1.5 reports as one `tool_start`
 //! and one `tool_end` event per counted call, including rejected calls.
 use crate::{
-    Assignment, AssignmentSpec, Citable, Event, Evidence, FreeHandWriterCompletion, HandoffSpec,
-    Packet, PacketSpec, Receipt, Review, ReviewEligibility, ReviewSpec, ReviewTarget, State,
-    TaskSpec, UnavailableWriter, agy_review, check_continuation_session, check_evidence_shape,
-    check_import_command, check_interrupted_original, check_new_findings, check_review_structure,
-    check_single_writer, check_verdict_findings, freehand_writer_route, freehand_writer_task,
-    launch_deadline, operation_fingerprint, profile, storage::*, validate_observation_transition,
-    writer_in_flight,
+    Assignment, AssignmentSpec, Citable, Disposition, Event, Evidence, FreeHandWriterCompletion,
+    HandoffSpec, Packet, PacketSpec, Receipt, Review, ReviewEligibility, ReviewSpec, ReviewTarget,
+    State, TaskSpec, UnavailableWriter, agy_review, check_continuation_session,
+    check_evidence_shape, check_finding_ids, check_import_command, check_interrupted_original,
+    check_new_findings, check_review_structure, check_single_writer, check_verdict_findings,
+    finding_identity, freehand_writer_route, freehand_writer_task, launch_deadline,
+    operation_fingerprint, profile, storage::*, validate_observation_transition, writer_in_flight,
 };
 use anyhow::{Context, Result, ensure};
 use rusqlite::Transaction;
@@ -83,8 +83,21 @@ impl ReviewReferences {
 /// Resolve explicitly enabled references. The packet token must match the
 /// prefix of the packet owned by the registered output. The other identity
 /// checks still run, and the raw terminal and stream are retained separately.
-pub(crate) fn parse_review(raw: &[u8], references: &ReviewReferences) -> Result<ReviewSpec> {
+/// `named` applies the rule of an engine with finding identity, which live
+/// import and the replay of every import that commits that agreement share:
+/// a review of either schema uses named objects throughout
+/// (`finding_identity::check_objects`). Replay of an earlier engine's import
+/// passes `false` and reads a positional schema 1 review as that engine did.
+/// A schema 2 review always requires named objects.
+pub(crate) fn parse_review(
+    raw: &[u8],
+    references: &ReviewReferences,
+    named: bool,
+) -> Result<ReviewSpec> {
     let mut review: ReviewSpec = parse(raw)?;
+    if named || review.schema_version == finding_identity::REVIEW_SCHEMA {
+        finding_identity::check_objects(&parse(raw)?)?;
+    }
     if let Some(packet) = references.packet.as_ref().filter(|packet| {
         packet
             .get(..16)
@@ -100,6 +113,20 @@ pub(crate) fn parse_review(raw: &[u8], references: &ReviewReferences) -> Result<
         }
     }
     Ok(review)
+}
+
+/// The inputs with which one import's review is parsed (`parse_review`): its
+/// enabled references and whether its engine required named objects.
+#[derive(Clone, Copy)]
+struct ReviewParse<'a> {
+    references: &'a ReviewReferences,
+    named: bool,
+}
+
+impl ReviewParse<'_> {
+    fn parse(&self, raw: &[u8]) -> Result<ReviewSpec> {
+        parse_review(raw, self.references, self.named)
+    }
 }
 
 pub fn selected(assignment: &Assignment) -> bool {
@@ -695,6 +722,21 @@ struct CommittedRecord {
     /// Finding identities of the accepted reviews, read from each retained
     /// original as live import added them to the record's findings.
     findings: BTreeSet<String>,
+    /// Qualified keys of the same findings, each derived from the assignment
+    /// its accepted original names and the finding's local ID. A review under
+    /// finding identity may name only these in `prior_refs`, and a retained
+    /// disposition by qualified key must name one.
+    finding_keys: BTreeSet<String>,
+    /// The same findings in record order, each with the latest retained
+    /// decision that selected it. The cached findings must be exactly these:
+    /// live import, disposition lookup and completion blockers read them.
+    recorded: Vec<RecordedFinding>,
+    /// Review objects of accepted originals that declare finding identity
+    /// and whose import committed that agreement. The cached review and
+    /// findings of each must equal its original, so a qualified key selects
+    /// what the reviewer reported. The first one fences the record from
+    /// every engine without finding identity.
+    identity_reviews: BTreeSet<String>,
     /// Originals of retained rejections, in a record before format 9, that
     /// replay preserved without confirming: every rule replay can decide
     /// passes, and at least one cited object has unresolved registration
@@ -704,6 +746,22 @@ struct CommittedRecord {
     /// list is the explicit limit of rejection verification for that format.
     /// A format 9 record never adds to it.
     unresolved_rejections: Vec<String>,
+}
+
+/// One finding that an accepted review added to the record, read from its
+/// retained original as live import appended it to the cached findings.
+struct RecordedFinding {
+    /// Review object whose accepted original reported the finding.
+    review: String,
+    /// Its ID as that original wrote it: task-wide under the legacy
+    /// contract, local to the review under finding identity.
+    local: String,
+    /// Its qualified key, derived from the assignment the original names.
+    key: Option<String>,
+    /// The whole finding, for an original under finding identity.
+    reported: Option<Value>,
+    /// The latest retained decision that selected this finding.
+    decision: Option<Value>,
 }
 
 /// Whether one object that a retained rejection in a record before format 9
@@ -1040,6 +1098,7 @@ impl CommittedRecord {
             encoded(&sealed)? == encoded(&requested)?,
             "retained packet seal differs from its sealed specification"
         );
+        crate::agy_writer::check_review_artifact(state, root, &sealed, Some(event.revision))?;
         self.register(&id);
         self.packets.push((id, sealed));
         Ok(())
@@ -1223,11 +1282,84 @@ impl CommittedRecord {
         }
         // Live import adds every finding of an accepted review to the
         // record, and later reviews may not repeat those identities.
+        let identity = finding_identity::declared(&review);
         if let Value::Array(findings) = &review["findings"] {
-            let ids = findings.iter().filter_map(|finding| finding["id"].as_str());
-            self.findings.extend(ids.map(str::to_owned));
+            for finding in findings {
+                let Some(local) = finding["id"].as_str() else {
+                    continue;
+                };
+                self.findings.insert(local.to_owned());
+                // The engine derives each key from the reviewing assignment.
+                let key = review["assignment"]
+                    .as_str()
+                    .map(|assignment| finding_identity::key(assignment, local));
+                self.finding_keys.extend(key.clone());
+                self.recorded.push(RecordedFinding {
+                    review: id.to_owned(),
+                    local: local.to_owned(),
+                    key,
+                    reported: identity.then(|| finding.clone()),
+                    decision: None,
+                });
+            }
+        }
+        if identity {
+            self.identity_reviews.insert(id.to_owned());
         }
         self.reviews.push((id.to_owned(), review));
+        Ok(())
+    }
+
+    /// Replay one retained disposition onto the finding live resolution
+    /// selected at its revision, from the findings accepted by then. The
+    /// latest decision of each finding is what the cache must carry, so a
+    /// decision cannot move or be copied to another finding.
+    ///
+    /// An engine with finding identity commits the qualified key it
+    /// selected. The request must agree with it as live resolution required:
+    /// a qualified lookup is that key, and a bare ID is the ID of that
+    /// finding and of no other recorded one. Every earlier engine committed
+    /// no key and took the first finding whose ID equals the lookup, slash
+    /// or not; its IDs were unique across the task. That historical lookup
+    /// replays unchanged, and only before the first accepted review under
+    /// finding identity, since no such engine can open the fenced record.
+    fn disposition(&mut self, request: &[u8], result: &Value) -> Result<()> {
+        const UNKNOWN: &str = "retained disposition names no finding that an accepted review \
+            recorded by its revision";
+        let decision: Disposition = parse(request)?;
+        let lookup = decision.finding.as_str();
+        let selected = match result["finding"].as_str() {
+            Some(key) => {
+                let index = self
+                    .recorded
+                    .iter()
+                    .position(|finding| finding.key.as_deref() == Some(key))
+                    .context(UNKNOWN)?;
+                let agrees = if finding_identity::qualified(lookup) {
+                    lookup == key
+                } else {
+                    let same = self.recorded.iter().filter(|f| f.local == lookup);
+                    self.recorded[index].local == lookup && same.count() == 1
+                };
+                ensure!(
+                    agrees,
+                    "retained disposition request does not select the finding its result names"
+                );
+                index
+            }
+            None => {
+                ensure!(
+                    self.identity_reviews.is_empty(),
+                    "retained disposition follows the finding identity fence without the \
+                     finding key its result commits"
+                );
+                self.recorded
+                    .iter()
+                    .position(|finding| finding.local == lookup)
+                    .context(UNKNOWN)?
+            }
+        };
+        self.recorded[selected].decision = Some(serde_json::to_value(&decision)?);
         Ok(())
     }
 
@@ -1253,9 +1385,14 @@ impl CommittedRecord {
     /// validation (`check_new_findings`): no finding of `spec` repeats an
     /// identity that an accepted review added before this import. Incomplete
     /// and rejected imports add none, and the import being replayed has not
-    /// added its own yet.
+    /// added its own yet. Under finding identity the same call requires every
+    /// prior reference to name a key recorded before this import.
     fn new_findings(&self, spec: &ReviewSpec) -> Result<()> {
-        check_new_findings(spec, |id| self.findings.contains(id))
+        check_new_findings(
+            spec,
+            |id| self.findings.contains(id),
+            |key| self.finding_keys.contains(key),
+        )
     }
 
     /// How a cited object stood when a legacy import ran, from committed
@@ -1342,11 +1479,12 @@ impl CommittedRecord {
         targets: &[ReviewTarget<'_>],
         pending: &[&str],
         history: Option<&BTreeMap<String, String>>,
-        references: &ReviewReferences,
+        parsing: ReviewParse<'_>,
     ) -> Result<Rejection> {
         // Every live rule except registration, which depends on the format.
+        // `parsing.named` is the import's identity agreement (`parse_review`).
         let independent = || -> Result<ReviewSpec> {
-            let spec = parse_review(raw, references)?;
+            let spec = parsing.parse(raw)?;
             if let Some(owner) = owner {
                 ensure!(
                     spec.assignment == owner,
@@ -1457,7 +1595,11 @@ impl CommittedRecord {
     /// records, once it has replayed, the objects that original cites and
     /// nothing else already registers in `legacy_cited`; the final registry
     /// must hold them. Later legacy rejections read them as known
-    /// registrations. See `legacy_citations`.
+    /// registrations. See `legacy_citations`. An accepted or incomplete
+    /// original without the identity agreement must name review schema 1
+    /// when it names one, and a plain one that the current specification
+    /// reads must pass the live review structure: every engine without
+    /// finding identity applied both before either disposition.
     fn review_import(
         &mut self,
         retained: &Retained<'_>,
@@ -1497,16 +1639,32 @@ impl CommittedRecord {
                 paths.references(owner.packet)
             });
         let strict_citations = typed || references.packet.is_some();
+        // Whether an engine with finding identity judged this import (see
+        // below). It also required named objects in every review it parsed.
+        let judged = finding_identity::judged(import.result);
         let mut review = None;
         if outcome != ImportOutcome::Rejected {
             // Format 9 originals and requests using the new reference parse
             // as the current specification. Earlier requests keep their
             // recorded shape for the eligibility, session and verdict rules.
             let (original, spec): (Value, _) = if typed || references.enabled() {
-                let spec = parse_review(&raw, &references)?;
+                let spec = parse_review(&raw, &references, judged)?;
                 (serde_json::to_value(&spec)?, Some(spec))
             } else {
-                (parse(&raw)?, None)
+                let mut original: Value = parse(&raw)?;
+                // An earlier engine read a positional review or entry as the
+                // typed specification it cached, so its accepted findings and
+                // fields are read from that representation. A shape that the
+                // current specification cannot read keeps its recorded form.
+                // Only the eleven legacy fields are a genuine earlier shape;
+                // a normalized `prior_refs` is refused below.
+                if !judged
+                    && !finding_identity::named(&original)
+                    && let Ok(spec) = parse_review(&raw, &references, false)
+                {
+                    original = serde_json::to_value(&spec)?;
+                }
+                (original, None)
             };
             let assignment = original["assignment"]
                 .as_str()
@@ -1524,13 +1682,110 @@ impl CommittedRecord {
         // original as the current review specification and applied the live
         // structure, including the evidence shape of every entry, before its
         // cached registry citation check. An older shape that the current
-        // specification cannot read, or one that fails that structure, keeps
-        // its disposition but proves nothing.
+        // specification cannot read keeps its disposition but proves
+        // nothing. One that it reads but that fails that structure proves
+        // nothing either, and a plain import of it is refused below.
         let legacy: Option<ReviewSpec> = match &review {
-            Some(_) if !strict_citations => parse_review(&raw, &references).ok(),
+            Some(_) if !strict_citations => parse_review(&raw, &references, judged).ok(),
             _ => None,
         };
-        let legacy = legacy.filter(|spec| check_review_structure(spec).is_ok());
+        // The structure refusal of an original that the current
+        // specification reads, which a plain import is held to below.
+        let legacy_structure = legacy
+            .as_ref()
+            .and_then(|spec| check_review_structure(spec).err());
+        let structured_legacy = legacy.as_ref().filter(|_| legacy_structure.is_none());
+        // An engine with finding identity commits that agreement with every
+        // import, and applied the current structure and identity rules
+        // before it accepted or blocked an original that declares the
+        // contract. Such an original is therefore held to them in every
+        // record format, never kept as an unreadable older shape; the
+        // identity rule itself runs with the citations below. Every engine
+        // without the contract, back to the first, refused any review schema
+        // other than 1 before either disposition, so an accepted or
+        // incomplete original that declares the contract without that
+        // agreement was never committed by any engine and is refused too.
+        // The first accepted review under finding identity fences the record
+        // (formats 10 and 11), and no engine without the contract can open
+        // it. Every import after that fence was therefore committed with the
+        // identity agreement, whatever its disposition.
+        ensure!(
+            judged || self.identity_reviews.is_empty(),
+            "retained review import follows the finding identity fence without the identity \
+             agreement its engine commits"
+        );
+        let identity = review
+            .as_ref()
+            .is_some_and(|review| finding_identity::declared(&review.original));
+        ensure!(
+            !identity || judged,
+            "unsupported review schema: retained review declares finding identity without the \
+             identity agreement its import commits"
+        );
+        // Every engine without finding identity read a review as the eleven
+        // legacy fields and refused any other: a named `prior_refs`, null
+        // included, as an unknown field, and a twelfth positional element as
+        // trailing input. An accepted or incomplete original without the
+        // agreement that carries the field, named or as normalized from a
+        // positional review above, was therefore never committed by any
+        // engine. It is refused here rather than kept as an older shape,
+        // which would skip the legacy structure and the duplicate bare ID
+        // rule. A rejection keeps replaying through `rejection`.
+        ensure!(
+            judged
+                || review
+                    .as_ref()
+                    .is_none_or(|review| review.original.get("prior_refs").is_none()),
+            "retained review without the identity agreement carries prior_refs, which every \
+             engine without finding identity refused"
+        );
+        // Every engine without finding identity, back to the first, refused
+        // a review schema other than 1 before either disposition, and schema
+        // 2 needs the agreement (above). An accepted or incomplete original
+        // without it that names another schema, 0 or 3 included, was never
+        // committed, in its recorded or typed form alike. Nothing is inferred
+        // for a recorded shape that names no schema.
+        ensure!(
+            judged
+                || review.as_ref().is_none_or(|review| {
+                    review
+                        .original
+                        .get("schema_version")
+                        .is_none_or(|schema| *schema == json!(1))
+                }),
+            "unsupported review schema: retained review without the identity agreement names a \
+             review schema other than 1, which every engine without finding identity refused"
+        );
+        // Live plain import of every engine, back to the first, parsed the
+        // exact original as the eleven legacy fields and applied the review
+        // structure before either disposition, then the task-wide bare ID
+        // rule below. The structure has not changed for a legacy review
+        // since then (only `prior_refs` was added, refused above), so an
+        // accepted or incomplete plain original that the current
+        // specification reads, named or positional, and that fails the
+        // structure was never committed. It is refused rather than kept as
+        // an older shape, which would skip the distinct finding IDs that the
+        // structure requires and the task-wide rule. An original that the
+        // current specification cannot read keeps its recorded shape.
+        if import.command == "review import"
+            && let Some(e) = &legacy_structure
+        {
+            anyhow::bail!("retained review differs from the live review structure: {e}");
+        }
+        // An engine with finding identity parsed every accepted or incomplete
+        // original, of either review schema, as the current specification and
+        // applied the live structure before that disposition. Such an import
+        // is held to both here, whatever its schema, so a legacy original
+        // that today's rules refuse, a `prior_refs` field or a positional
+        // entry included, cannot replay as accepted. Only an import without
+        // the agreement, which an earlier engine judged, keeps an older shape.
+        ensure!(
+            review.is_none()
+                || !judged
+                || structured_legacy.is_some()
+                || review.as_ref().is_some_and(|review| review.spec.is_some()),
+            "retained review under finding identity differs from the live review structure"
+        );
         // A chunked request names exactly its result, sent stream and
         // received stream, as live import decodes it before reading anything.
         let chunks: Option<agy_review::Import> = if import.command == "review import-chunked" {
@@ -1650,21 +1905,19 @@ impl CommittedRecord {
         // the final registry contradicts it. Recorded once the eligibility
         // and disposition checks below have also passed.
         //
-        // Live validation also refused, before either disposition, a review
-        // that repeats a finding identity of an earlier accepted review. A
-        // successful current-specification original that repeats one, read
-        // against the findings recorded before this import, contradicts its
-        // disposition and is refused before any proof or other change.
-        // Older shapes skip both rules and prove nothing.
-        let cited = match &legacy {
-            Some(spec) => {
-                self.new_findings(spec).map_err(|e| {
+        // Apply the finding identity rules to every readable legacy
+        // original, even when its other fields cannot prove citations.
+        if let Some(spec) = &legacy {
+            check_finding_ids(spec)
+                .and_then(|()| self.new_findings(spec))
+                .map_err(|e| {
                     anyhow::anyhow!(
                         "retained review differs from the live record at its revision: {e}"
                     )
                 })?;
-                self.legacy_citations(spec, &pending, retained.objects)?
-            }
+        }
+        let cited = match structured_legacy {
+            Some(spec) => self.legacy_citations(spec, &pending, retained.objects)?,
             None => Vec::new(),
         };
         // A rejected plain or FreeHand result must be one that live
@@ -1674,10 +1927,21 @@ impl CommittedRecord {
         // registration rule; an earlier record distinguishes proven absence,
         // known registration and unresolved registration.
         let mut unresolved = false;
-        if outcome == ImportOutcome::Rejected {
+        // An engine without finding identity refused a review that declares
+        // it for its schema alone, and committed no identity agreement. That
+        // rejection is confirmed as it stands: the current rules were never
+        // applied to it, so passing them now contradicts nothing. Such an
+        // engine wrote only before the fence, as checked above.
+        let foreign = !judged
+            && parse::<Value>(&raw).is_ok_and(|original| finding_identity::declared(&original));
+        if outcome == ImportOutcome::Rejected && !foreign {
             let owner = freehand.as_ref().and(reviewer).map(|owner| owner.id);
             let history = (!strict_citations).then_some(retained.objects);
-            unresolved = self.rejection(&raw, owner, targets, &pending, history, &references)?
+            let parsing = ReviewParse {
+                references: &references,
+                named: judged,
+            };
+            unresolved = self.rejection(&raw, owner, targets, &pending, history, parsing)?
                 == Rejection::Unresolved;
         }
         let mut blocked = None;
@@ -1982,7 +2246,8 @@ impl CommittedRecord {
                 );
             }
         }
-        self.check_cached_reviews(&state.reviews, full_reviews)
+        self.check_cached_reviews(&state.reviews, full_reviews)?;
+        self.check_cached_identity(state)
     }
 
     /// The cached reviews are the accepted reviews in import order, each
@@ -1992,7 +2257,49 @@ impl CommittedRecord {
         ensure!(cached.len() == self.reviews.len(), REVIEWS_ERROR);
         for (review, (id, original)) in cached.iter().zip(&self.reviews) {
             let continuation = self.continuation_reviews.contains(id);
-            check_cached_review(review, id, original, full, continuation)?;
+            // An original under finding identity has the current shape in
+            // every format, so its cached specification is compared whole.
+            let identity = self.identity_reviews.contains(id);
+            check_cached_review(review, id, original, full || identity, continuation)?;
+        }
+        Ok(())
+    }
+
+    /// Bind the cached findings to the accepted originals and the retained
+    /// decisions. Live import of every engine appended the findings of each
+    /// accepted review in order, so the cached findings are exactly the
+    /// replayed ones: the same review and ID at each position, in every
+    /// record format. Live prior-reference validation, disposition lookup
+    /// and the qualified keys all read that mapping, so a cached ID cannot
+    /// name a key its original never reported. A review under finding
+    /// identity also binds each whole finding, and its record carries the
+    /// format fence. Other fields of a legacy finding keep their recorded
+    /// shape. Each cached disposition is the latest retained decision that
+    /// selected that finding (`disposition`), or none, which is what the
+    /// completion blockers read.
+    fn check_cached_identity(&self, state: &State) -> Result<()> {
+        const ERROR: &str = "cached findings differ from the findings of their accepted reviews";
+        ensure!(
+            self.identity_reviews.is_empty() || finding_identity::fenced(state.schema_version),
+            "finding identity record format is missing its compatibility fence"
+        );
+        ensure!(state.findings.len() == self.recorded.len(), ERROR);
+        for (cached, recorded) in state.findings.iter().zip(&self.recorded) {
+            ensure!(
+                cached.review == recorded.review && cached.spec.id == recorded.local,
+                ERROR
+            );
+            if let Some(reported) = &recorded.reported {
+                ensure!(serde_json::to_value(&cached.spec)? == *reported, ERROR);
+            }
+            let decision = match &cached.disposition {
+                Some(decision) => Some(serde_json::to_value(decision)?),
+                None => None,
+            };
+            ensure!(
+                decision == recorded.decision,
+                "cached finding disposition differs from its retained decisions"
+            );
         }
         Ok(())
     }
@@ -2303,6 +2610,9 @@ fn replay_legacy_writer_occupancy(
                 }
             }
             "task accept-commit" => record.register_result(snapshot, event),
+            "finding resolve" => {
+                record.disposition(&input(event)?, &committed_result(snapshot, event)?)?
+            }
             "task advance-writer" => {
                 // The same cutoff as format 9 and live advance: an active task
                 // with only prepared or superseded writers and no launch.
@@ -2356,7 +2666,7 @@ fn replay_legacy_writer_occupancy(
                 selections.insert(spec.id.clone(), selection);
                 identities.insert(spec.id.clone(), spec);
             }
-            "assignment observe" => {
+            "assignment observe" | "writer launch-agy" | "writer complete-agy" => {
                 let retained = input(event)?;
                 let receipt: LegacyObservation = parse(&retained)?;
                 let (role, from, launched) = occupancy
@@ -2382,6 +2692,16 @@ fn replay_legacy_writer_occupancy(
                 // replay keeps the exact retained receipts for each role and
                 // applies the same transition rules to them in history order.
                 let full: Receipt = parse(&retained)?;
+                crate::agy_writer::authorized(state, &full, &event.command, &event.actor)?;
+                if event.command == "writer launch-agy" {
+                    crate::agy_writer::verify_launch_result(
+                        state,
+                        root,
+                        &full.assignment,
+                        &event.input_hash,
+                        &committed_result(snapshot, event)?,
+                    )?;
+                }
                 let history = receipts.entry(receipt.assignment.clone()).or_default();
                 validate_observation_transition(
                     &from,
@@ -2394,7 +2714,11 @@ fn replay_legacy_writer_occupancy(
                 )?;
                 history.push((event.input_hash.clone(), full));
                 window.close();
-                if receipt.state == "launching" {
+                if receipt.state == "launching"
+                    && history
+                        .last()
+                        .is_some_and(|(_, full)| full.agy_resume.is_none())
+                {
                     let spec = identities.get(&receipt.assignment).context(
                         "retained invocation observation lacks its assignment preparation",
                     )?;
@@ -2938,6 +3262,10 @@ pub struct Verified {
     registered: BTreeSet<String>,
     /// Format 9 applies the proved registration rule to every import.
     strict_review_citations: bool,
+    /// Bare IDs and qualified keys of the findings that the accepted
+    /// originals recorded (`CommittedRecord::findings` and `finding_keys`).
+    findings: BTreeSet<String>,
+    finding_keys: BTreeSet<String>,
     /// Originals of retained rejections that replay preserved without
     /// confirming (`CommittedRecord::unresolved_rejections`), in import
     /// order. Always empty for a format 9 record.
@@ -2961,6 +3289,18 @@ impl Verified {
             .map(String::as_str)
     }
 
+    /// The finding identity rule for a live review, against the findings
+    /// that replay derived from the accepted originals rather than the
+    /// cached ones: the same rule and the same source that retained replay
+    /// will apply to this import.
+    pub(crate) fn new_findings(&self, review: &ReviewSpec) -> Result<()> {
+        check_new_findings(
+            review,
+            |id| self.findings.contains(id),
+            |key| self.finding_keys.contains(key),
+        )
+    }
+
     /// The deadline committed with this assignment's launch, or `None` when an
     /// older binary recorded the launch without one.
     pub fn committed_deadline(&self, assignment: &str) -> Option<u64> {
@@ -2976,6 +3316,8 @@ pub fn replay_retained_writers(
     state: &State,
     snapshot: &Transaction<'_>,
 ) -> Result<Verified> {
+    crate::grok_writer::verify_history(state, root)?;
+    crate::agy_writer::verify_history(state, root)?;
     // Kind-checked read, kept where the kind itself is the evidence: the
     // creation specification, registered before any other task content, and
     // the completion witness, whose kind is how unbound witnesses are found.
@@ -3049,7 +3391,9 @@ pub fn replay_retained_writers(
         skipped: Vec::new(),
         outcomes: BTreeMap::new(),
     };
-    if state.schema_version < WRITER_RECORD_FORMAT {
+    // Formats 10 and 11 add the finding identity fence and keep the replay
+    // rules of the formats before 9 and of format 9 respectively.
+    if !finding_identity::writer_replay(state.schema_version) {
         ensure!(
             !freehand_writer_route(&frozen_task, &frozen_profile, 0)?
                 && !freehand_writer_task(state)?
@@ -3127,6 +3471,8 @@ pub fn replay_retained_writers(
             streams: record.streams,
             registered: record.registered,
             strict_review_citations: false,
+            findings: record.findings,
+            finding_keys: record.finding_keys,
             unresolved_rejections: record.unresolved_rejections,
         });
     }
@@ -3158,6 +3504,10 @@ pub fn replay_retained_writers(
                 }
             }
             "task accept-commit" => record.register_result(snapshot, event),
+            "finding resolve" => record.disposition(
+                &referenced(&event.input_hash)?,
+                &committed_result(snapshot, event)?,
+            )?,
             "task advance-writer" => {
                 window.check_advance()?;
                 recipe_agent = advances.record(event.revision, &referenced(&event.input_hash)?)?;
@@ -3216,11 +3566,21 @@ pub fn replay_retained_writers(
                     "duplicate retained assignment preparation"
                 );
             }
-            "assignment observe" => {
+            "assignment observe" | "writer launch-agy" | "writer complete-agy" => {
                 // The committed event names these exact bytes as its receipt.
                 // They keep an earlier kind when the same bytes were already
                 // registered, for example as frozen source.
                 let receipt: Receipt = parse(&referenced(&event.input_hash)?)?;
+                crate::agy_writer::authorized(state, &receipt, &event.command, &event.actor)?;
+                if event.command == "writer launch-agy" {
+                    crate::agy_writer::verify_launch_result(
+                        state,
+                        root,
+                        &receipt.assignment,
+                        &event.input_hash,
+                        &committed_result(snapshot, event)?,
+                    )?;
+                }
                 if let Some(current) = preparations.get(&receipt.assignment) {
                     check_single_writer(
                         &current.spec.role,
@@ -3240,7 +3600,7 @@ pub fn replay_retained_writers(
                 record.observation(&receipt.assignment)?;
                 window.close();
                 let inherited = handoffs.get(&receipt.assignment).map(|b| b.deadline);
-                let launching = receipt.state == "launching";
+                let launching = receipt.state == "launching" && receipt.agy_resume.is_none();
                 prepared.observe(receipt, event.input_hash.clone())?;
                 if launching {
                     record.launch(snapshot, event, &frozen_profile, &prepared.spec, inherited)?;
@@ -3566,6 +3926,8 @@ pub fn replay_retained_writers(
         streams: record.streams,
         registered: record.registered,
         strict_review_citations: true,
+        findings: record.findings,
+        finding_keys: record.finding_keys,
         // Format 9 replay applies the strict rule and never adds to it.
         unresolved_rejections: record.unresolved_rejections,
     })
@@ -5393,6 +5755,8 @@ mod tests {
                 "evidence description must be nonempty",
             ),
             ("schema_version", json!(2), "unsupported review schema"),
+            ("schema_version", json!(0), "unsupported review schema"),
+            ("schema_version", json!(3), "unsupported review schema"),
             ("limits", json!(" "), "verification limits must be nonempty"),
             (
                 "fresh_session",
@@ -5445,15 +5809,19 @@ mod tests {
                 let outcome = store.replay(&mut record, PLAIN, &import, true, &[native.target()]);
                 refused(outcome.map(drop), needle);
                 assert!(record.reviews.is_empty() && record.continuation_reviews.is_empty());
-                // An earlier record keeps its recorded shape readable.
+                // Every engine, back to the first, parsed a plain original as
+                // the legacy specification and applied this same structure
+                // before either disposition, so an earlier record refuses
+                // it too: no engine committed it, whatever its schema.
                 let mut record = committed_stage();
-                let changed = store
-                    .replay(&mut record, PLAIN, &import, false, &[native.target()])
-                    .unwrap();
-                assert_eq!(changed.as_deref(), moved);
+                let outcome = store.replay(&mut record, PLAIN, &import, false, &[native.target()]);
+                refused(outcome.map(drop), needle);
+                assert!(record.reviews.is_empty() && record.continuation_reviews.is_empty());
             }
             // A historical original in its recorded shape, without the
-            // current observation fields, stays readable before format 9.
+            // current observation fields, stays readable before format 9:
+            // the current specification cannot read it, so it keeps its
+            // disposition and proves nothing.
             let mut historical = retained_review(verdict, json!([]));
             historical["fresh_session"] = json!("Observed fresh session");
             let import = Committed::review(&mut store, PLAIN, &historical, validation);
@@ -6095,26 +6463,42 @@ mod tests {
             }
         }
 
-        // Older plain shapes keep their disposition and prove nothing: one
-        // the current specification cannot read, and current-shape originals
-        // with a bad category, a blank description or blank limits.
+        // An older plain shape that the current specification cannot read
+        // keeps its disposition and proves nothing.
         let first = [native_owner.target()];
         for (verdict, validation, moved) in sources {
             let mut historical = retained_review(verdict, json!([]));
             historical["fresh_session"] = json!("Observed fresh session");
             historical["verification"] = source(verdict, &unlinked)["verification"].clone();
+            let import = Committed::review(&mut store, PLAIN, &historical, validation);
+            let mut record = committed_stage();
+            let changed = store.replay(&mut record, PLAIN, &import, false, &first);
+            assert_eq!(changed.unwrap().as_deref(), moved);
+            assert!(record.legacy_cited.is_empty());
+            let outcome = store.replay(&mut record, PLAIN, &rejected, false, &later);
+            assert_eq!(outcome.unwrap(), None);
+            assert_eq!(record.unresolved_rejections, vec![original.clone()]);
+            // A current-shape plain original with a bad category, a blank
+            // description or blank limits fails the structure that every
+            // engine applied before either disposition. It was never
+            // committed, so it is refused before anything changes and
+            // proves nothing; the later rejection stays unconfirmed.
             let mut hearsay = source(verdict, &unlinked);
             hearsay["verification"][1]["category"] = json!("hearsay");
             let mut silent = source(verdict, &unlinked);
             silent["verification"][1]["description"] = json!(" ");
             let mut unlimited = source(verdict, &unlinked);
             unlimited["limits"] = json!(" ");
-            for older in [historical, hearsay, silent, unlimited] {
+            for (older, needle) in [
+                (hearsay, "unknown evidence category"),
+                (silent, "evidence description must be nonempty"),
+                (unlimited, "verification limits must be nonempty"),
+            ] {
                 let import = Committed::review(&mut store, PLAIN, &older, validation);
                 let mut record = committed_stage();
-                let changed = store.replay(&mut record, PLAIN, &import, false, &first);
-                assert_eq!(changed.unwrap().as_deref(), moved);
-                assert!(record.legacy_cited.is_empty());
+                let outcome = store.replay(&mut record, PLAIN, &import, false, &first);
+                refused(outcome.map(drop), needle);
+                assert!(record.legacy_cited.is_empty() && record.reviews.is_empty());
                 let outcome = store.replay(&mut record, PLAIN, &rejected, false, &later);
                 assert_eq!(outcome.unwrap(), None);
                 assert_eq!(record.unresolved_rejections, vec![original.clone()]);

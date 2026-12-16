@@ -1,5 +1,5 @@
 use agents_collab::subscription::{
-    ProbeOptions, Report, ReportVersion, claude_stream, statusline, watch,
+    ProbeOptions, Report, STATUS_SCHEMA, claude_stream, statusline, watch,
 };
 use clap::Parser;
 use std::{
@@ -37,9 +37,9 @@ struct Args {
     actor: Option<String>,
     #[arg(long)]
     json: bool,
-    /// JSON schema for subscription status (2 = Grok Build, default; 1 = Cursor)
-    #[arg(long, value_enum, requires = "json")]
-    schema_version: Option<ReportVersion>,
+    /// Subscription status JSON schema (2 only)
+    #[arg(long, value_parser = status_schema, requires = "json")]
+    schema_version: Option<u8>,
     /// Seconds between subscription watch refreshes (default: 60)
     #[arg(long = "refresh-interval", alias = "interval", value_name = "SECONDS")]
     interval: Option<NonZeroU64>,
@@ -135,15 +135,30 @@ fn configured_claude_snapshot() -> Option<PathBuf> {
 
 /// Profile transports this build's engine accepts. Keep in step with the
 /// transport list in profile.rs; adapters probe this before creating tasks.
-const TRANSPORTS: [&str; 7] = [
+const TRANSPORTS: [&str; 8] = [
     "host",
     "codex-native",
     "claude-cli",
     "antigravity-cli",
-    "cursor-cli",
+    "antigravity-cli-writer",
     "grok-build-cli",
+    "grok-build-writer",
     "freehand-cli",
 ];
+fn status_schema(value: &str) -> Result<u8, String> {
+    if value == STATUS_SCHEMA.to_string() {
+        Ok(STATUS_SCHEMA)
+    } else if value == "1" {
+        Err(format!(
+            "subscription schema 1 (Cursor) is retired; use --json --schema-version {STATUS_SCHEMA} (Grok Build)"
+        ))
+    } else {
+        Err(format!(
+            "subscription status requires --schema-version {STATUS_SCHEMA}"
+        ))
+    }
+}
+
 fn main() {
     let a = Args::parse();
     let refresh = a.entity == "subscription" && a.action == "refresh";
@@ -182,8 +197,7 @@ fn main() {
                     && a.interval.is_none()
                     && a.claude_quota_directory_id.is_none() =>
             {
-                let version = a.schema_version.unwrap_or(ReportVersion::V2);
-                subscription_status(a.json, version, &a.subscription_probe_options());
+                subscription_status(a.json, &a.subscription_probe_options());
             }
             "watch"
                 if !a.has_record_options() && !a.json && a.claude_quota_directory_id.is_none() =>
@@ -280,7 +294,12 @@ fn main() {
                 "capabilities":1,"version":env!("CARGO_PKG_VERSION"),
                 "transports":TRANSPORTS,"writer_recipes":true,"agy_chunk_import":true,"agy_auto_chunks":true,
                 "agy_single_turn_check":true,"freehand_import":true,"freehand_writer":true,
+                "grok_writer":2,
+                "grok_writer_recovery":1,
+                "agy_writer":4,
+                "agy_writer_recovery":1,
                 "freehand_artifact_reference":true,"freehand_packet_reference":true,
+                "finding_identity":agents_collab::FINDING_IDENTITY,
                 "writes":false}})
         );
         return;
@@ -319,11 +338,11 @@ fn main() {
     }
 }
 
-fn subscription_status(json: bool, version: ReportVersion, options: &ProbeOptions) {
-    let (body, failed) = match Report::current(options, version) {
+fn subscription_status(json: bool, options: &ProbeOptions) {
+    let (body, failed) = match Report::current(options) {
         Ok(report) if json => (format!("{}\n", report.json()), false),
         Ok(report) => (report.human(), false),
-        Err(error) if json => (format!("{}\n", Report::json_error(error, version)), true),
+        Err(error) if json => (format!("{}\n", Report::json_error(error)), true),
         Err(error) => {
             eprintln!("error: {error}");
             std::process::exit(1);

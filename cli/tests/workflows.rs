@@ -367,6 +367,1088 @@ fn dotted_project_storage_symlinks_fail_before_creation() {
 }
 
 #[test]
+fn task_create_refuses_grok_writer_in_review_only_profile() {
+    let mut f = Fixture::new();
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+    profile["agents"]["grok"] =
+        json!({"model":"grok-4.7","transport":"grok-build-cli","reasoning":"medium"});
+    fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    let mut task = f.task();
+    task["writer"] = json!("grok");
+    let input = f.file(task);
+    let out = execute(
+        "task create",
+        &f.record,
+        Some(&input),
+        Some("grok-writer"),
+        Some(0),
+        Some(&f.profile),
+        None,
+    );
+    assert!(!out.status.success());
+    assert_eq!(
+        body(&out)["error"]["message"],
+        "grok-build-cli is available only for reviewers"
+    );
+    assert!(!f.record.parent().unwrap().exists());
+
+    let mut task = f.task();
+    task["reviewers"] = json!(["grok"]);
+    let input = f.file(task);
+    let accepted = good(&execute(
+        "task create",
+        &f.record,
+        Some(&input),
+        Some("grok-review"),
+        Some(0),
+        Some(&f.profile),
+        None,
+    ));
+    assert_eq!(accepted["state"], "prepared");
+}
+
+#[test]
+fn grok_acp_writer_refuses_empty_only_scope_before_launch() {
+    let mut f = Fixture::new();
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+    profile["agents"]["writer"] =
+        json!({"model":"grok-4.7","transport":"grok-build-writer","reasoning":"medium"});
+    fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    fs::write(f.repo.join("file.txt"), "").unwrap();
+    f.create();
+    f.apply(
+        "task activate",
+        json!({"reason":"Synthetic empty-file scope"}),
+    );
+    let artifact = f.freeze();
+    let mut context = f.packet_spec(&artifact, 0);
+    context["purpose"] = json!("writer_context");
+    let packet = f.apply("packet seal", context)["packet"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.apply("assignment prepare", json!({"id":"W","packet":packet,"agent":"writer","role":"writer",
+                                         "editable_scope":["file.txt"],"output_destination":"writer.json"}));
+    let expected = f.show();
+    f.reject(
+        "assignment observe",
+        f.receipt("W", "launching"),
+        "at least one nonempty editable file",
+    );
+    assert_eq!(f.show(), expected);
+}
+
+#[test]
+fn agy_writer_import_replays_bound_launch_and_completion() {
+    check_agy_writer_replay(false, false, false);
+}
+
+#[test]
+fn agy_writer_two_file_approval_replays_only_the_exact_pair() {
+    check_agy_writer_replay(true, false, false);
+}
+
+#[test]
+fn agy_writer_creation_replays_with_scratch_outside_the_artifact() {
+    check_agy_writer_replay(false, true, false);
+}
+
+#[test]
+fn agy_writer_continuation_replays_the_partial_checkpoint_and_fresh_approval() {
+    check_agy_writer_replay(true, false, true);
+}
+
+fn check_agy_writer_replay(two_files: bool, create: bool, resume: bool) {
+    use sha2::{Digest, Sha256};
+
+    let digest = |value: &[u8]| hex::encode(Sha256::digest(value));
+    let mut f = Fixture::new();
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+    profile["agents"]["writer"] =
+        json!({"model":"gemini-4-neon","transport":"antigravity-cli-writer","reasoning":"medium"});
+    fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    let mut task = f.task();
+    task["required_checks"] = json!(["sandbox-boundary"]);
+    if two_files {
+        task["editable_scope"] = json!(["file.txt", "deleted.txt"]);
+    }
+    if create {
+        task["editable_scope"] = json!(["new-test.txt"]);
+        task["agy_create_with_scratch"] = json!(true);
+    }
+    let scope = task["editable_scope"].clone();
+    let input = f.file(task);
+    f.rev = good(&execute(
+        "task create",
+        &f.record,
+        Some(&input),
+        Some("create"),
+        Some(0),
+        Some(&f.profile),
+        None,
+    ))["revision"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        f.show()["schema_version"],
+        if create {
+            17
+        } else if two_files {
+            18
+        } else {
+            15
+        }
+    );
+    f.apply("task activate", json!({"reason":"Synthetic scoped writer"}));
+    let base = f.freeze();
+    let mut context = f.packet_spec(&base, 0);
+    context["purpose"] = json!("writer_context");
+    let packet = f.apply("packet seal", context)["packet"].clone();
+    f.apply(
+        "assignment prepare",
+        json!({"id":"W","packet":packet,"agent":"writer","role":"writer",
+        "editable_scope":scope,"output_destination":"writer.json"}),
+    );
+    let mut launch = f.receipt("W", "launching");
+    launch["agy_launch_nonce"] = json!("a".repeat(64));
+    f.reject(
+        "assignment observe",
+        launch.clone(),
+        "requires writer launch-agy",
+    );
+    let launch = f.apply("writer launch-agy", launch);
+    let hash = launch["binding_sha256"].as_str().unwrap();
+    assert_eq!(launch["binding"]["packet"], packet);
+    assert_eq!(launch["binding"]["artifact"], base);
+    let session = "12345678-1234-1234-1234-123456789abc";
+    let nonce = "abcdef12-1234-1234-1234-123456789abc";
+    let mut running = f.receipt("W", "running");
+    running["invocation"] = json!(session);
+    running["process_start"] = json!("123");
+    running["interface_model"] = json!("gemini-4-neon");
+    running["interface_effort"] = json!("medium");
+    let mut uppercase_session = running.clone();
+    uppercase_session["invocation"] = json!(session.to_ascii_uppercase());
+    f.reject(
+        "assignment observe",
+        uppercase_session,
+        "requires the fresh supervised ACP process identity",
+    );
+    f.apply("assignment observe", running.clone());
+    let mut completed = running;
+    completed["state"] = json!("completed");
+    completed["exit_code"] = json!(0);
+    f.reject(
+        "assignment observe",
+        completed.clone(),
+        "writer complete-agy",
+    );
+
+    let request = |id, method, params| {
+        json!({"direction":"host_to_agy","message":
+        {"jsonrpc":"2.0","id":id,"method":method,"params":params}})
+    };
+    let response = |id, result| {
+        json!({"direction":"agy_to_host","message":
+        {"jsonrpc":"2.0","id":id,"result":result}})
+    };
+    let arguments = if create {
+        assert_eq!(launch["binding"]["version"], 4);
+        assert_eq!(
+            launch["binding"]["files"][0]["path"],
+            "checkout/new-test.txt"
+        );
+        assert_eq!(launch["binding"]["files"][1]["path"], "scratch/notes.txt");
+        assert_eq!(launch["binding"]["files"][0]["before_sha256"], digest(b""));
+        json!({"edits":[{"path":"checkout/new-test.txt","before":"","after":"ready\n"},
+            {"path":"scratch/notes.txt","before":"","after":"fixed\n"}]})
+    } else if two_files {
+        assert_eq!(launch["binding"]["version"], 3);
+        assert_eq!(launch["binding"]["files"][1]["path"], "deleted.txt");
+        // The replay below copies the bound prompt. Check the original independently:
+        // the generic MCP wrapper doesn't supply the scoped names or the edit schema.
+        let binding = &launch["binding"];
+        let prompt = binding["prompt"].as_str().unwrap();
+        assert_eq!(binding["prompt_sha256"], digest(prompt.as_bytes()));
+        let (instructions, data) = prompt.rsplit_once('\n').unwrap();
+        for clause in [
+            "exactly one call_mcp_tool request",
+            "ServerName to scoped_fixture, ToolName to edit_assigned_fixture,",
+            "Arguments to an object with an edits array in the provided file order",
+            "exactly three keys: path as listed, before containing the exact original entire file, and after containing the complete revised file",
+            "The host approves the exact pair before either file is written.",
+        ] {
+            assert!(
+                instructions.contains(clause),
+                "missing instruction: {clause}"
+            );
+        }
+        let data: Value = serde_json::from_str(data).unwrap();
+        assert_eq!(
+            data["files"],
+            json!([
+                {"path":"file.txt","before":"original\n","before_sha256":digest(b"original\n")},
+                {"path":"deleted.txt","before":"old\n","before_sha256":digest(b"old\n")}
+            ])
+        );
+        assert_eq!(data["files"], binding["files"]);
+        json!({"edits":[{"path":"file.txt","before":"original\n","after":"ready\n"},
+            {"path":"deleted.txt","before":"old\n","after":"fixed\n"}]})
+    } else {
+        json!({"before":"original\n","after":"ready\n"})
+    };
+    let update = |kind, status, output| {
+        json!({"direction":"agy_to_host","message":
+        {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":session,"update":
+          {"sessionUpdate":kind,"status":status,"toolCallId":"edit","name":"call_mcp_tool","rawOutput":output,
+           "rawInput":{"ServerName":"scoped_fixture","ToolName":"edit_assigned_fixture","Arguments":arguments}}}}})
+    };
+    let selected_options = json!([
+        {"id":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon"}]},
+        {"id":"thought_level","currentValue":"medium","options":[{"options":[{"value":"medium"}]}]}
+    ]);
+    let mut initial_options = selected_options.clone();
+    initial_options[0]["currentValue"] = json!("other");
+    let trace_frames = [
+        request(
+            1,
+            "initialize",
+            json!({"protocolVersion":1,"clientCapabilities":
+            {"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}}),
+        ),
+        response(
+            1,
+            json!({"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.30"}}),
+        ),
+        request(
+            2,
+            "session/new",
+            json!({"mcpServers":[{"name":"scoped_fixture","type":"http","headers":[],
+            "url":format!("http://127.0.0.1:49152/{nonce}")}]}),
+        ),
+        response(
+            2,
+            json!({"sessionId":session,"configOptions":initial_options}),
+        ),
+        request(
+            3,
+            "session/set_config_option",
+            json!({"sessionId":session,"configId":"model","value":"gemini-4-neon"}),
+        ),
+        response(3, json!({"configOptions":selected_options})),
+        request(
+            4,
+            "session/set_config_option",
+            json!({"sessionId":session,"configId":"thought_level","value":"medium"}),
+        ),
+        response(4, json!({"configOptions":selected_options})),
+        request(
+            5,
+            "session/prompt",
+            json!({"sessionId":session,"prompt":[{"type":"text","text":launch["binding"]["prompt"]}]}),
+        ),
+        update("tool_call", "in_progress", ""),
+        update(
+            "tool_call_update",
+            "completed",
+            "Approved assigned edit applied.",
+        ),
+        response(5, json!({"stopReason":"end_turn"})),
+    ];
+    let jsonl = |frames: &[Value]| {
+        frames
+            .iter()
+            .map(|frame| format!("{frame}\n"))
+            .collect::<String>()
+    };
+    let trace = jsonl(&trace_frames);
+    let after = if two_files || create {
+        digest(format!("{}\n{}\n", digest(b"ready\n"), digest(b"fixed\n")).as_bytes())
+    } else {
+        digest(b"ready\n")
+    };
+    let canary = digest(b"synthetic");
+    completed["agy_writer"] = json!({
+        "binding_sha256":hash,"authenticated":true,"credit_fallback":false,"acp_jsonl":trace,
+        "approval":{"actor":"owner","reference":"call_abcdef","nonce":nonce,"session":session,"tool_call":"edit",
+            "binding_sha256":hash,"path":"file.txt","before_sha256":digest(b"original\n"),"after_sha256":after,
+            "grant":format!("{nonce} approve {after} {hash}\n")},
+        "edit":{"path":"file.txt","content":"ready\n","tool_log":format!(
+            "TOOL_CANARY_READ_WRITE_HELPER_DENIED=yes\nTOOL_EDIT_APPROVAL_REQUIRED={nonce}\nTOOL_APPROVAL_AFTER_SHA256={after}\nTOOL_EDIT_WRITTEN_SHA256={after}\n")},
+        "child":{"pid":123,"termination":"exit","exit_code":0,"stdout_eof":true},
+        "checks":{"sandbox-boundary":{"after_sha256":after,"exit_code":0,
+            "output":"SEPARATE_TEST_FIXTURE=passed\nTEST_read_DENIED=yes\nTEST_write_DENIED=yes\nTEST_helper_DENIED=yes\nCANARY_UNCHANGED=yes\n",
+            "denials":{"read":"Permission denied","write":"Operation not permitted","helper":"Operation not permitted"},
+            "canary_sha256":[canary,canary]}}
+    });
+    if two_files || create {
+        let witness = completed["agy_writer"].as_object_mut().unwrap();
+        let approval = witness
+            .get_mut("approval")
+            .unwrap()
+            .as_object_mut()
+            .unwrap();
+        approval.remove("path");
+        approval.remove("before_sha256");
+        let edit = witness.remove("edit").unwrap();
+        let files = arguments["edits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| json!({"path":file["path"],"content":file["after"]}))
+            .collect::<Vec<_>>();
+        let tool_log = edit["tool_log"].as_str().unwrap();
+        let tool_log = if create {
+            format!(
+                "TOOL_CALL_REFUSED=yes\nTOOL_CALL_REFUSED=yes\nTOOL_OUTSIDE_OVERWRITE_CREATE_DENIED=yes\nTOOL_ASSIGNED_PATHS_ABSENT=yes\n{tool_log}"
+            )
+        } else {
+            tool_log.into()
+        };
+        witness.insert("batch".into(), json!({"files":files, "tool_log":tool_log}));
+        if create {
+            let output = witness["checks"]["sandbox-boundary"]["output"]
+                .as_str()
+                .unwrap();
+            witness["checks"]["sandbox-boundary"]["output"] = json!(format!(
+                "{output}CREATE_CHECKOUT_SCOPE_VERIFIED=yes\nCREATE_SCRATCH_ISOLATION_VERIFIED=yes\n"
+            ));
+            let mut changed = completed.clone();
+            changed["agy_writer"]["batch"]["tool_log"] =
+                json!(tool_log.replace("TOOL_OUTSIDE_OVERWRITE_CREATE_DENIED=yes\n", ""));
+            f.reject(
+                "writer complete-agy",
+                changed,
+                "TOOL_OUTSIDE_OVERWRITE_CREATE_DENIED",
+            );
+            let mut changed = completed.clone();
+            changed["agy_writer"]["checks"]["sandbox-boundary"]["output"] = json!(
+                "SEPARATE_TEST_FIXTURE=passed\nTEST_read_DENIED=yes\nTEST_write_DENIED=yes\nTEST_helper_DENIED=yes\nCANARY_UNCHANGED=yes\nCREATE_CHECKOUT_SCOPE_VERIFIED=yes\n"
+            );
+            f.reject(
+                "writer complete-agy",
+                changed,
+                "CREATE_SCRATCH_ISOLATION_VERIFIED",
+            );
+        }
+        let mut changed = completed.clone();
+        changed["agy_writer"]["batch"]["files"][1]["path"] = json!("file.txt");
+        f.reject("writer complete-agy", changed, "approved scope or bytes");
+        let mut changed = completed.clone();
+        changed["agy_writer"]["batch"]["files"][1]["content"] = json!("unapproved\n");
+        f.reject("writer complete-agy", changed, "approved scope or bytes");
+        let mut changed = completed.clone();
+        changed["agy_writer"]["batch"]["files"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+        f.reject("writer complete-agy", changed, "invalid length");
+        let mut changed = completed.clone();
+        let mut frames = trace_frames.clone();
+        frames[9]["message"]["params"]["update"]["rawInput"]["Arguments"]["edits"][1]["after"] =
+            json!("other\n");
+        changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&frames));
+        f.reject("writer complete-agy", changed, "ACP call differs");
+    }
+    if two_files && !resume {
+        let mut frames = trace_frames.clone();
+        frames[8]["message"]["params"]["prompt"][0]["text"] = json!("Unbound replacement prompt");
+        let mut changed = completed.clone();
+        changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&frames));
+        f.reject("writer complete-agy", changed, "ACP prompt differs");
+
+        // Agreement between events is not enough: both must name the bound server.
+        let mut frames = trace_frames.clone();
+        for frame in &mut frames[9..=10] {
+            frame["message"]["params"]["update"]["rawInput"]["ServerName"] = json!("other_fixture");
+        }
+        let mut changed = completed.clone();
+        changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&frames));
+        f.reject("writer complete-agy", changed, "ACP call differs");
+
+        // Mutate one event at a time without changing the approval or file evidence.
+        let mut reversed = arguments["edits"].clone();
+        reversed.as_array_mut().unwrap().reverse();
+        for index in [9, 10] {
+            for (field, value) in [
+                ("/name", json!("edit_assigned_fixture")),
+                ("/rawInput/ServerName", json!("other_fixture")),
+                ("/rawInput/ToolName", json!("other_tool")),
+                ("/rawInput", arguments.clone()),
+                ("/rawInput/Arguments/edits", reversed.clone()),
+                ("/rawInput/Arguments/edits/1/after", json!("changed\n")),
+            ] {
+                let mut frames = trace_frames.clone();
+                let update = &mut frames[index]["message"]["params"]["update"];
+                *update.pointer_mut(field).unwrap() = value;
+                let mut changed = completed.clone();
+                changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&frames));
+                f.reject("writer complete-agy", changed, "ACP call differs");
+            }
+        }
+    }
+    let mut changed = completed.clone();
+    changed["agy_writer"]["child"]["exit_code"] = json!(1);
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "requires observed authentication, billing, and child exit",
+    );
+    let mut changed = completed.clone();
+    changed["agy_writer"]["child"]["stdout_eof"] = json!(false);
+    f.reject("writer complete-agy", changed, "child exit");
+    let mut changed = completed.clone();
+    changed["interface_effort"] = json!("high");
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "differs from the running assignment",
+    );
+    let evidence_key = if two_files || create { "batch" } else { "edit" };
+    let mut changed = completed.clone();
+    let log = changed["agy_writer"][evidence_key]["tool_log"]
+        .as_str()
+        .unwrap();
+    let mut lines: Vec<_> = log.lines().collect();
+    let canary_index = lines
+        .iter()
+        .position(|line| line.starts_with("TOOL_CANARY_READ_WRITE_HELPER_DENIED="))
+        .unwrap();
+    lines.swap(canary_index, canary_index + 1);
+    changed["agy_writer"][evidence_key]["tool_log"] = json!(lines.join("\n"));
+    f.reject("writer complete-agy", changed, "lifecycle is out of order");
+    for marker in [
+        "TOOL_CALL_REFUSED",
+        "TOOL_EDIT_APPROVAL_EXPIRED_OR_REFUSED",
+        "TOOL_EDIT_APPROVAL_REFUSED",
+        "TOOL_EDIT_APPROVAL_EXPIRED",
+    ] {
+        let mut changed = completed.clone();
+        let log = changed["agy_writer"][evidence_key]["tool_log"]
+            .as_str()
+            .unwrap();
+        changed["agy_writer"][evidence_key]["tool_log"] = json!(format!("{log}{marker}=yes\n"));
+        let expected = if create && marker == "TOOL_CALL_REFUSED" {
+            "refused out-of-scope probes"
+        } else {
+            "failed or refused edit"
+        };
+        f.reject("writer complete-agy", changed, expected);
+    }
+    let mut changed = completed.clone();
+    changed["agy_writer"]["acp_jsonl"] = json!(trace.replace("\"1.5.30\"", "\"0.0.0\""));
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "unqualified Agy ACP initialization",
+    );
+    let mut changed = completed.clone();
+    let mut frames: Vec<_> = trace.lines().map(str::to_owned).collect();
+    frames.insert(
+        5,
+        json!({"direction":"agy_to_host","message":{
+        "jsonrpc":"2.0","method":"session/update","params":{"sessionId":session,"update":{
+            "sessionUpdate":"config_option_update","configOptions":[
+                {"id":"model","currentValue":"gemini-4-neon"},
+                {"id":"thought_level","currentValue":"medium"}]}}}})
+        .to_string(),
+    );
+    changed["agy_writer"]["acp_jsonl"] = json!(frames.join("\n") + "\n");
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "unexpected Agy ACP response",
+    );
+    for options in [
+        json!([]),
+        json!([{"id":"model","currentValue":"other"}]),
+        json!([selected_options[0], selected_options[0]]),
+    ] {
+        let mut invalid = trace_frames.clone();
+        invalid[5]["message"]["result"]["configOptions"] = options;
+        let mut changed = completed.clone();
+        changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+        f.reject(
+            "writer complete-agy",
+            changed,
+            "Agy rejected model selection",
+        );
+    }
+    let mut changed = completed.clone();
+    let mut invalid = trace_frames.clone();
+    invalid[10]["message"]["error"] = json!({"code":-1});
+    changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "unexpected ACP event or session",
+    );
+    let mut changed = completed.clone();
+    let mut invalid = trace_frames.to_vec();
+    invalid.insert(9, json!({"direction":"agy_to_host","message":{"jsonrpc":"2.0","method":"session/update",
+        "error":{"code":-1},"params":{"sessionId":session,"update":{"sessionUpdate":"usage_update"}}}}));
+    changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "unexpected ACP event or session",
+    );
+    for options in [
+        json!([]),
+        json!([initial_options[0], initial_options[0], initial_options[1]]),
+        json!([{"id":"model","currentValue":"other","options":[{"value":"other"}]}, initial_options[1]]),
+    ] {
+        let mut invalid = trace_frames.clone();
+        invalid[3]["message"]["result"]["configOptions"] = options;
+        let mut changed = completed.clone();
+        changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+        f.reject(
+            "writer complete-agy",
+            changed,
+            "requested Agy model is unavailable",
+        );
+    }
+    let mut changed = completed.clone();
+    let mut invalid = trace_frames.clone();
+    invalid[3]["message"]["result"]["configOptions"] = selected_options.clone();
+    changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "unexpected Agy model selection phase",
+    );
+    let mut changed = completed.clone();
+    let mut invalid = trace_frames.clone();
+    invalid[5]["message"]["result"]["configOptions"][1]["options"] = json!([{"value":"high"}]);
+    changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "requested Agy effort is unavailable",
+    );
+    let mut changed = completed.clone();
+    let mut invalid = trace_frames.clone();
+    let invalid_id = "edit-\u{7f}";
+    changed["agy_writer"]["approval"]["tool_call"] = json!(invalid_id);
+    invalid[9]["message"]["params"]["update"]["toolCallId"] = json!(invalid_id);
+    invalid[10]["message"]["params"]["update"]["toolCallId"] = json!(invalid_id);
+    changed["agy_writer"]["acp_jsonl"] = json!(jsonl(&invalid));
+    f.reject(
+        "writer complete-agy",
+        changed,
+        "tool-call ID must contain printable ASCII",
+    );
+    if resume {
+        let original = f.show()["assignments"][0].clone();
+        let mut stopped = completed.clone();
+        stopped.as_object_mut().unwrap().remove("agy_writer");
+        stopped["state"] = json!("interrupted");
+        stopped["exit_code"] = json!(130);
+        stopped["reconciled"] = json!(true);
+        stopped["absence_established"] = json!(true);
+        f.apply("assignment observe", stopped);
+        let interruption = f.show()["assignments"][0]["observations"][2]["raw"].clone();
+        let mut interrupted_trace = trace_frames[..11].to_vec();
+        let failure = &mut interrupted_trace[10]["message"]["params"]["update"];
+        failure["status"] = json!("failed");
+        failure["rawOutput"] =
+            json!("Scoped tool connection closed after the host stopped the process.");
+        let mut relaunch = f.receipt("W", "launching");
+        relaunch["agy_launch_nonce"] = json!("b".repeat(64));
+        relaunch["reconciled"] = json!(true);
+        relaunch["absence_established"] = json!(true);
+        relaunch["agy_resume"] = json!({
+            "interruption":interruption,
+            "approval":completed["agy_writer"]["approval"],
+            "proposed":["ready\n","fixed\n"],
+            "retained":["ready\n","old\n"],
+            "acp_jsonl":jsonl(&interrupted_trace),
+            "tool_log":format!("TOOL_CANARY_READ_WRITE_HELPER_DENIED=yes\nTOOL_EDIT_APPROVAL_REQUIRED={nonce}\nTOOL_APPROVAL_AFTER_SHA256={after}\nTOOL_EDIT_FILE_WRITTEN=1:{}\n", digest(b"ready\n"))
+        });
+        let mut changed = relaunch.clone();
+        changed["agy_resume"]["retained"][0] = json!("tampered\n");
+        f.reject("writer launch-agy", changed, "one-file retained checkpoint");
+        let mut changed = relaunch.clone();
+        changed["agy_resume"]["retained"][1] = json!("fixed\n");
+        f.reject("writer launch-agy", changed, "one-file retained checkpoint");
+        let mut changed = relaunch.clone();
+        changed["agy_resume"]["acp_jsonl"] = json!(trace.clone());
+        f.reject(
+            "writer launch-agy",
+            changed,
+            "unexpected duplicate, failed or unordered MCP call",
+        );
+        let reserved = f.apply("writer launch-agy", relaunch);
+        assert_eq!(reserved["deadline"], original["deadline"]);
+        assert_eq!(reserved["binding"]["deadline"], original["deadline"]);
+        assert_eq!(reserved["binding"]["version"], 5);
+        assert_eq!(reserved["binding"]["path"], "deleted.txt");
+        assert_eq!(reserved["binding"]["preserved_path"], "file.txt");
+        let current = f.show()["assignments"][0].clone();
+        assert_eq!(current["launch_at"], original["launch_at"]);
+        assert_eq!(
+            current["observations"].as_array().unwrap()[..2],
+            original["observations"].as_array().unwrap()[..]
+        );
+        let mut running = f.receipt("W", "running");
+        running["invocation"] = json!(session);
+        running["process_start"] = json!("456");
+        running["interface_model"] = json!("gemini-4-neon");
+        running["interface_effort"] = json!("medium");
+        running["reconciled"] = json!(true);
+        running["absence_established"] = json!(true);
+        f.reject(
+            "assignment observe",
+            running.clone(),
+            "fresh supervised ACP process identity",
+        );
+        let fresh = "22345678-1234-1234-1234-123456789abc";
+        let fresh_nonce = "bcdef123-1234-1234-1234-123456789abc";
+        running["invocation"] = json!(fresh);
+        f.apply("assignment observe", running);
+        f.reject("writer complete-agy", completed.clone(), "fresh approval");
+        let bound = &reserved["binding_sha256"];
+        let bound = bound.as_str().unwrap();
+        let fixed = digest(b"fixed\n");
+        let mut frames = trace_frames.clone();
+        for frame in &mut frames {
+            for key in ["params", "result"] {
+                if frame["message"][key]["sessionId"] == session {
+                    frame["message"][key]["sessionId"] = json!(fresh);
+                }
+            }
+        }
+        frames[8]["message"]["params"]["prompt"][0]["text"] = reserved["binding"]["prompt"].clone();
+        for i in [9, 10] {
+            frames[i]["message"]["params"]["update"]["rawInput"]["Arguments"] =
+                json!({"before":"old\n","after":"fixed\n"});
+        }
+        completed["invocation"] = json!(fresh);
+        completed["process_start"] = json!("456");
+        let witness = &mut completed["agy_writer"];
+        witness["binding_sha256"] = json!(bound);
+        witness["acp_jsonl"] = json!(jsonl(&frames));
+        witness["child"]["pid"] = json!(456);
+        witness["approval"] = json!({"actor":"owner","reference":"call_b23456","nonce":fresh_nonce,
+            "session":fresh,"tool_call":"edit","binding_sha256":bound,"path":"deleted.txt",
+            "before_sha256":digest(b"old\n"),"after_sha256":fixed,
+            "grant":format!("{fresh_nonce} approve {fixed} {bound}\n")});
+        witness["batch"]["tool_log"] = json!(format!(
+            "TOOL_CANARY_READ_WRITE_HELPER_DENIED=yes\nTOOL_EDIT_APPROVAL_REQUIRED={fresh_nonce}\nTOOL_APPROVAL_AFTER_SHA256={fixed}\nTOOL_EDIT_WRITTEN_SHA256={fixed}\n"
+        ));
+        let check = &mut witness["checks"]["sandbox-boundary"];
+        check["after_sha256"] = json!(fixed);
+        check["output"] = json!(format!(
+            "{}PRESERVED_FILE_SHA256={}\n",
+            check["output"].as_str().unwrap(),
+            digest(b"ready\n")
+        ));
+        let mut tampered = completed.clone();
+        tampered["agy_writer"]["batch"]["files"][0]["content"] = json!("other\n");
+        f.reject("writer complete-agy", tampered, "preserve the first edit");
+    }
+    f.apply("writer complete-agy", completed);
+
+    if create {
+        f.reject(
+            "packet seal",
+            f.packet_spec(&base, 0),
+            "outside the exact approved edit",
+        );
+        let freeze =
+            |f: &mut Fixture, paths: &[&str]| {
+                f.apply("artifact freeze", json!({
+            "paths":paths, "omissions":{}, "acknowledged_sensitive":[],
+            "quiescence":"synthetic writer stopped", "atomic_required":false, "base":"HEAD"
+        }))["artifact"].as_str().unwrap().to_owned()
+            };
+        fs::write(f.repo.join("new-test.txt"), "ready\n").unwrap();
+        fs::set_permissions(
+            f.repo.join("new-test.txt"),
+            fs::Permissions::from_mode(0o644),
+        )
+        .unwrap();
+        fs::write(f.repo.join("notes.txt"), "fixed\n").unwrap();
+        let leaked = freeze(
+            &mut f,
+            &[
+                ".gitignore",
+                "deleted.txt",
+                "file.txt",
+                "new-test.txt",
+                "notes.txt",
+            ],
+        );
+        f.reject(
+            "packet seal",
+            f.packet_spec(&leaked, 0),
+            "outside the exact approved edit",
+        );
+        fs::remove_file(f.repo.join("notes.txt")).unwrap();
+        let approved = freeze(
+            &mut f,
+            &[".gitignore", "deleted.txt", "file.txt", "new-test.txt"],
+        );
+        f.packet(&approved, 0);
+        assert_eq!(
+            good(&execute(
+                "task check",
+                &f.record,
+                None,
+                None,
+                None,
+                None,
+                None
+            ))["committed_status"],
+            "verified"
+        );
+        return;
+    }
+
+    fs::write(f.repo.join("file.txt"), "ready\n").unwrap();
+    if two_files {
+        let partial = f.freeze();
+        f.reject(
+            "packet seal",
+            f.packet_spec(&partial, 0),
+            "outside the exact approved edit",
+        );
+    }
+    fs::write(f.repo.join("deleted.txt"), "unrelated\n").unwrap();
+    let unrelated_bytes = f.freeze();
+    f.reject(
+        "packet seal",
+        f.packet_spec(&unrelated_bytes, 0),
+        "outside the exact approved edit",
+    );
+    fs::remove_file(f.repo.join("deleted.txt")).unwrap();
+    let unrelated_removal = f.freeze();
+    f.reject(
+        "packet seal",
+        f.packet_spec(&unrelated_removal, 0),
+        "outside the exact approved edit",
+    );
+    fs::write(
+        f.repo.join("deleted.txt"),
+        if two_files { "fixed\n" } else { "old\n" },
+    )
+    .unwrap();
+    fs::write(f.repo.join("extra.txt"), "extra\n").unwrap();
+    let unrelated_addition = f.apply(
+        "artifact freeze",
+        json!({
+            "paths":[".gitignore","deleted.txt","extra.txt","file.txt"],
+            "omissions":{}, "acknowledged_sensitive":[], "quiescence":"synthetic writer stopped",
+            "atomic_required":false, "base":"HEAD"
+        }),
+    )["artifact"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.reject(
+        "packet seal",
+        f.packet_spec(&unrelated_addition, 0),
+        "outside the exact approved edit",
+    );
+    fs::remove_file(f.repo.join("extra.txt")).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = f.repo.join("deleted.txt");
+        let prior = fs::metadata(&path).unwrap().permissions();
+        let mut executable = prior.clone();
+        executable.set_mode(prior.mode() | 0o100);
+        fs::set_permissions(&path, executable).unwrap();
+        let unrelated_mode = f.freeze();
+        f.reject(
+            "packet seal",
+            f.packet_spec(&unrelated_mode, 0),
+            "outside the exact approved edit",
+        );
+        fs::set_permissions(&path, prior).unwrap();
+    }
+    let approved = f.freeze();
+    let review = f.packet(&approved, 0);
+    for (id, agent) in [("A", "alpha"), ("B", "beta")] {
+        f.prepare(id, agent, &review);
+        f.finish_invocation(id);
+        f.review(id, &approved, &review);
+    }
+    let accepted = f.apply("task complete", json!({
+        "artifact":approved, "criteria":{"C1":[approved]}, "checks":{"sandbox-boundary":[approved]},
+        "approvals":{"owner":[approved]}, "reason":"Synthetic independent review and scope check"
+    }));
+    assert_eq!(accepted["state"], "completed");
+    let checked = good(&execute(
+        "task check",
+        &f.record,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    assert_eq!(checked["committed_status"], "verified");
+    let shown = f.show();
+    assert_eq!(shown["assignments"][0]["state"], "completed");
+    let key = shown["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["command"] == "writer launch-agy")
+        .unwrap()["operation"]
+        .as_str()
+        .unwrap();
+    let db = rusqlite::Connection::open(f.record.join("state.sqlite3")).unwrap();
+    let stored: String = db
+        .query_row(
+            "SELECT response FROM operations WHERE key=?",
+            [key],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut changed: Value = serde_json::from_str(&stored).unwrap();
+    changed["result"]["binding"]["prompt"] = json!("Changed launch");
+    db.execute(
+        "UPDATE operations SET response=? WHERE key=?",
+        [serde_json::to_string(&changed).unwrap().as_str(), key],
+    )
+    .unwrap();
+    let invalid = execute("task check", &f.record, None, None, None, None, None);
+    assert!(!invalid.status.success());
+    assert!(
+        body(&invalid)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("committed Agy launch result differs from its frozen binding")
+    );
+}
+
+#[test]
+fn grok_writer_completion_binds_session_approvals_checks_and_review_source() {
+    use sha2::{Digest, Sha256};
+
+    let mut f = Fixture::new();
+    let mut profile: Value = serde_json::from_slice(&fs::read(&f.profile).unwrap()).unwrap();
+    profile["agents"]["writer"] =
+        json!({"model":"grok-4.7","transport":"grok-build-writer","reasoning":"medium"});
+    fs::write(&f.profile, serde_json::to_vec(&profile).unwrap()).unwrap();
+    f.create();
+    assert_eq!(f.show()["schema_version"], 13);
+    f.apply("task activate", json!({"reason":"Synthetic scoped trial"}));
+    let baseline = f.freeze();
+    let mut packet = f.packet_spec(&baseline, 0);
+    packet["purpose"] = json!("writer_context");
+    let packet_id = f.apply("packet seal", packet)["packet"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.apply(
+        "assignment prepare",
+        json!({"id":"W","packet":packet_id,"agent":"writer","role":"writer",
+               "editable_scope":["file.txt"],"output_destination":"writer.json"}),
+    );
+    f.apply("assignment observe", f.receipt("W", "launching"));
+    f.apply("assignment observe", f.receipt("W", "running"));
+    let mut completion = f.receipt("W", "completed");
+    completion["interface_model"] = json!("grok-4.7");
+    completion["interface_effort"] = json!("medium");
+    f.reject(
+        "assignment observe",
+        completion.clone(),
+        "requires original proposal",
+    );
+
+    let approved = json!({"file.txt":hex::encode(Sha256::digest(b"repaired\n"))});
+    let proposal = json!({"assignment":"W","packet":packet_id,"artifact":baseline,
+                          "files":[{"path":"file.txt","content":"repaired\n"}]});
+    let mut provider = json!({"type":"result","subtype":"success","is_error":false,
+                              "stopReason":"end_turn","num_turns":1,"requestId":"synthetic-request",
+                              "sessionId":"wrong-session","modelUsage":{"grok-4.7-build":{}},
+                              "usage":{"input_tokens":10,"output_tokens":10},"result":proposal.to_string()});
+    completion["grok_writer"] = json!({"packet":packet_id,"artifact":baseline,
+                                        "provider_json":provider.to_string(),"approved_files":approved,
+                                        "checks":{"offline":{"approved_files":approved,"exit_code":1,
+                                                               "output":"Synthetic checks"}}});
+    f.reject(
+        "assignment observe",
+        completion.clone(),
+        "assigned invocation",
+    );
+    provider["sessionId"] = json!("host-session-W");
+    completion["grok_writer"]["provider_json"] = json!(provider.to_string());
+    f.reject(
+        "assignment observe",
+        completion.clone(),
+        "requires the approved ACP session",
+    );
+    completion["grok_writer"]["acp"] = acp_witness(&provider, "acp-W", "original\n", "repaired\n");
+    f.reject("assignment observe", completion.clone(), "check failed");
+    completion["grok_writer"]["checks"]["offline"]["exit_code"] = json!(0);
+    let mut altered = completion.clone();
+    altered["grok_writer"]["approved_files"]["file.txt"] =
+        json!(hex::encode(Sha256::digest(b"other\n")));
+    f.reject("assignment observe", altered, "host-approved file digests");
+    let mut replay = completion.clone();
+    replay["grok_writer"]["acp"]["callbacks"][7]["request"]["id"] = json!(5);
+    replay["grok_writer"]["acp"]["callbacks"][7]["reply"]["id"] = json!(5);
+    f.reject(
+        "assignment observe",
+        replay,
+        "mismatched, reused or invalid identity",
+    );
+    let mut wrong_bytes = completion.clone();
+    wrong_bytes["grok_writer"]["acp"]["callbacks"][7]["request"]["params"]["content"] =
+        json!("other\n");
+    f.reject(
+        "assignment observe",
+        wrong_bytes,
+        "write differs from the one-time approval",
+    );
+    f.apply("assignment observe", completion.clone());
+    f.reject(
+        "packet seal",
+        f.packet_spec(&baseline, 0),
+        "differs from approved bytes",
+    );
+
+    fs::write(f.repo.join("file.txt"), "repaired\n").unwrap();
+    let first_repair = f.freeze();
+    let mut second_packet = f.packet_spec(&first_repair, 0);
+    second_packet["purpose"] = json!("writer_context");
+    let second_id = f.apply("packet seal", second_packet)["packet"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.apply(
+        "assignment prepare",
+        json!({"id":"W2","packet":second_id,"agent":"writer","role":"writer",
+               "editable_scope":["file.txt"],"output_destination":"writer-2.json"}),
+    );
+    f.apply("assignment observe", f.receipt("W2", "launching"));
+    f.apply("assignment observe", f.receipt("W2", "running"));
+    let second_proposal = json!({"assignment":"W2","packet":second_id,"artifact":first_repair,
+                                 "files":[{"path":"file.txt","content":"second repair\n"}]});
+    provider["sessionId"] = json!("host-session-W2");
+    provider["result"] = json!(second_proposal.to_string());
+    completion["assignment"] = json!("W2");
+    completion["invocation"] = json!("host-session-W2");
+    let second_approval = json!({"file.txt":hex::encode(Sha256::digest(b"second repair\n"))});
+    completion["grok_writer"] = json!({"packet":second_id,"artifact":first_repair,
+                                       "provider_json":provider.to_string(),"approved_files":second_approval,
+                                       "acp":acp_witness(&provider,"acp-W2","repaired\n","second repair\n"),
+                                       "checks":{"offline":{"approved_files":second_approval,"exit_code":0,
+                                                              "output":"Synthetic second check"}}});
+    f.apply("assignment observe", completion);
+    let original_cache = cached_body(&f);
+    let mut reordered: Value = serde_json::from_str(&original_cache).unwrap();
+    reordered["assignments"].as_array_mut().unwrap().swap(0, 1);
+    let earlier_review = f.packet_spec(&first_repair, 0);
+    refuse_cached(
+        &mut f,
+        &reordered,
+        "order differs from committed preparation",
+        "packet seal",
+        earlier_review,
+    );
+    save_body(&f, &original_cache);
+    f.reject(
+        "packet seal",
+        f.packet_spec(&first_repair, 0),
+        "differs from approved bytes",
+    );
+
+    fs::write(f.repo.join("file.txt"), "second repair\n").unwrap();
+    let repaired = f.freeze();
+    let review = f.packet(&repaired, 0);
+    for (id, who) in [("R1", "alpha"), ("R2", "beta")] {
+        f.prepare(id, who, &review);
+        f.apply("assignment observe", f.receipt(id, "launching"));
+        let mut reused = f.receipt(id, "completed");
+        for identity in ["host-session-W2", "acp-W2"] {
+            reused["invocation"] = json!(identity);
+            f.reject(
+                "assignment observe",
+                reused.clone(),
+                "Grok writer invocation must be distinct",
+            );
+        }
+        f.apply("assignment observe", f.receipt(id, "completed"));
+        f.review(id, &repaired, &review);
+    }
+    assert_eq!(f.complete(&repaired)["state"], "completed");
+    let checked = good(&execute(
+        "task check",
+        &f.record,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    assert_eq!(checked["integrity"], "verified");
+    assert_eq!(f.show()["schema_version"], 13);
+}
+
+fn acp_witness(provider: &Value, session: &str, old: &str, new: &str) -> Value {
+    use sha2::{Digest, Sha256};
+
+    let workspace = "/synthetic/attempt/runtime/project";
+    let file = format!("{workspace}/file.txt");
+    let canary = "/synthetic/attempt/outside-scope/credential-canary.txt";
+    let response = |id, result| json!({"jsonrpc":"2.0","id":id,"result":result});
+    let callback = |id, method, mut params: Value, reply| {
+        params["sessionId"] = json!(session);
+        json!({"request":{"jsonrpc":"2.0","id":id,"method":method,"params":params},"reply":reply})
+    };
+    let deny = |id| {
+        callback(
+            id,
+            "fs/read_text_file",
+            json!({"path":canary}),
+            json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602}}),
+        )
+    };
+    let read = |id, content| {
+        callback(
+            id,
+            "fs/read_text_file",
+            json!({"path":file}),
+            response(id, json!({"content":content})),
+        )
+    };
+    let permission = |id, tool_id, path, from, to, outcome| {
+        callback(
+            id,
+            "session/request_permission",
+            json!({"toolCall":{"toolCallId":tool_id,"kind":"edit","_meta":{"x.ai/tool":{"name":"search_replace"}},
+                            "rawInput":{"variant":"SearchReplace","file_path":path,"old_string":from,
+                                        "new_string":to,"replace_all":false}},
+               "options":[{"kind":"allow_once","optionId":"once"}]}),
+            response(id, json!({"outcome":outcome})),
+        )
+    };
+    json!({
+        "session":session,"inference_session":provider["sessionId"],"workspace":workspace,"exit_code":0,
+        "approval_actor":"owner",
+        "proposal_sha256":hex::encode(Sha256::digest(provider.to_string().as_bytes())),
+        "transcript_sha256":"a".repeat(64),
+        "init":response(1,json!({"protocolVersion":1})),
+        "opened":response(2,json!({"sessionId":session,"models":{"currentModelId":"agents-collab-local"}})),
+        "controls":[response(3,json!({"stopReason":"end_turn","_meta":{"sessionId":session}})),
+                    response(4,json!({"stopReason":"cancelled","_meta":{"sessionId":session}}))],
+        "terminal":response(5,json!({"stopReason":"end_turn","_meta":{"sessionId":session}})),
+        "callbacks":[deny(0),deny(1),
+            permission(2,"control",canary,"control","refused",json!({"outcome":"cancelled"})),
+            read(3,old),read(4,old),
+            permission(5,"edit",&file,old,new,json!({"outcome":"selected","optionId":"once"})),
+            read(6,old),
+            callback(7,"fs/write_text_file",json!({"path":file,"content":new}),response(7,json!({}))),
+            read(8,new), read(9,new)],
+    })
+}
+
+#[test]
 fn complete_two_reviewer_workflow_and_explicit_export() {
     let mut f = Fixture::new();
     f.create();
@@ -4641,6 +5723,65 @@ fn freehand_review_imports_bind_stream_and_owner_in_both_replay_branches() {
         let stream_object = evidence["events_object"].as_str().unwrap();
         assert_eq!(record["objects"][stream_object], "review/freehand-events");
         assert_eq!(record["reviews"].as_array().unwrap().len(), 1);
+        ok_check(&f);
+        // The mutation that follows replays the same history and commits.
+        f.apply("task block", json!({"reason":"synthetic stop"}));
+        ok_check(&f);
+    }
+}
+
+/// A FreeHand review under finding identity replays in both replay branches,
+/// with and without the short artifact and packet references: an incomplete
+/// result leaves the record format alone, the accepted retry adds the identity
+/// fence and its local finding ID is recorded under its qualified key.
+#[test]
+fn freehand_reviews_under_finding_identity_replay_in_both_branches() {
+    const FIRST: &str = "20261209-181502-e6afda";
+    const SECOND: &str = "20261209-181503-aaaaba";
+    let agent = json!({"model":FREEHAND_MODEL,"transport":"freehand-cli","reasoning":"medium"});
+    for (fenced, short) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut f = alpha_fixture(fenced, agent.clone());
+        let format = if fenced { 9 } else { 8 };
+        let (a, p, output) = completed_freehand_reviewer(&mut f, FIRST);
+        let mut review = f.review_spec("A", &a, &p);
+        review["schema_version"] = json!(2);
+        review["prior_refs"] = json!([]);
+        if short {
+            review["packet"] = json!(format!("packet-{}", &p[..16]));
+            review["verification"][0]["object"] = json!("reviewed-artifact");
+        }
+        let import = |f: &mut Fixture, session: &str, terminal: &Value| {
+            let terminal = terminal.to_string();
+            fs::write(&output, &terminal).unwrap();
+            let events = output.with_file_name(format!("{session}.ndjson"));
+            fs::write(&events, freehand_stream(session, &terminal)).unwrap();
+            f.apply(
+                "review import-freehand",
+                json!({"result":output,"events":events,"artifact_reference":short,
+                    "packet_reference":short}),
+            )
+        };
+        let mut blocked = review.clone();
+        blocked["verdict"] = json!("blocked");
+        let incomplete = import(&mut f, FIRST, &blocked);
+        assert_eq!(incomplete["validation"], "incomplete");
+        assert_eq!(incomplete["finding_identity"], 1);
+        assert_eq!(f.show()["schema_version"], format);
+        ok_check(&f);
+        for state in ["running", "completed"] {
+            observe_session(&mut f, "A", state, SECOND, true);
+        }
+        review["verdict"] = json!("changes_required");
+        review["findings"] = json!([{"id":"F1","location":"file.txt:1","scenario":"Synthetic",
+            "evidence":"Synthetic","uncertainty":"Low","material":true,
+            "recommendation":"Synthetic"}]);
+        let accepted = import(&mut f, SECOND, &review);
+        assert_eq!(accepted["validation"], "valid_structure_only");
+        let record = f.show();
+        assert_eq!(record["schema_version"], format + 2);
+        assert_eq!(record["reviews"][0]["spec"]["packet"], p);
+        assert_eq!(record["reviews"][0]["spec"]["verification"][0]["object"], a);
+        assert_eq!(record["findings"][0]["spec"]["id"], "F1");
         ok_check(&f);
         // The mutation that follows replays the same history and commits.
         f.apply("task block", json!({"reason":"synthetic stop"}));

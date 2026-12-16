@@ -7,7 +7,7 @@
   <link rel="icon" href="../assets/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
   <title>Agents Collab setup guide — Install, configure and review</title>
-  <meta name="description" content="Install Agents Collab and request an independent Claude CLI review from Codex CLI on macOS arm64 using manual records.">
+  <meta name="description" content="Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.">
   <link rel="stylesheet" href="../assets/site.css">
   <script src="../assets/site.js" defer></script>
   <link rel="canonical" href="https://agents-collab.com/guide/">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Agents Collab">
   <meta property="og:title" content="Agents Collab setup guide — Install, configure and review">
-  <meta property="og:description" content="Install Agents Collab and request an independent Claude CLI review from Codex CLI on macOS arm64 using manual records.">
+  <meta property="og:description" content="Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.">
   <meta property="og:url" content="https://agents-collab.com/guide/">
   <meta property="og:image" content="https://agents-collab.com/assets/mark.png">
   <meta property="og:image:width" content="512">
@@ -24,10 +24,10 @@
   <meta property="og:image:alt" content="Agents Collab abstract evergreen and rust mark">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Agents Collab setup guide — Install, configure and review">
-  <meta name="twitter:description" content="Install Agents Collab and request an independent Claude CLI review from Codex CLI on macOS arm64 using manual records.">
+  <meta name="twitter:description" content="Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A Codex skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/guide/#page","url":"https://agents-collab.com/guide/","name":"Agents Collab setup guide — Install, configure and review","description":"Install Agents Collab and request an independent Claude CLI review from Codex CLI on macOS arm64 using manual records.","inLanguage":"en","dateModified":"2026-12-06","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/guide/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/guide/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Guide","item":"https://agents-collab.com/guide/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"WebPage","@id":"https://agents-collab.com/guide/#page","url":"https://agents-collab.com/guide/","name":"Agents Collab setup guide — Install, configure and review","description":"Set up Agents Collab for explicit review from Freehand, or install the published Codex CLI beta for macOS arm64.","inLanguage":"en","dateModified":"2026-12-06","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/guide/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/guide/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Guide","item":"https://agents-collab.com/guide/"}]}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -48,7 +48,7 @@
 
   <main id="main">
     <article class="page">
-      <p class="kicker">Reference · Codex-led setup</p>
+      <p class="kicker">Reference · Freehand and the published Codex beta</p>
       <p class="breadcrumb"><a href="../">Home</a> / Guide</p>
       <h1>Install, configure, invoke</h1>
       <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-06">6 December 2026</time></p>
@@ -71,13 +71,17 @@
       </nav>
 
       <h2 id="install"><span class="num">Step 1</span>Install the package folder</h2>
+      <h3 id="freehand">Freehand source setup</h3>
+      <p>Freehand is the primary interactive lead for explicit review of existing changes. Other lead clients are best effort. Use a checkout containing the Freehand lead instructions, not the preview.13 download. Copy its <code>skills/agents-collab</code> folder to <code>.agents/skills/agents-collab</code> in a trusted project. Stop if the destination exists. Run the profile and backend helpers from this project-local copy, not the global paths shown for Codex below. Verify discovery with <code>freehand skills</code> and ask for the review explicitly in a fresh session.</p>
+      <p>Choose a configured Claude CLI reviewer with manual records or a separate Freehand worker with a compatible CLI backend. The lead is not its own reviewer. Do not use <code>codex-native</code> without native delegation tools.</p>
+      <h3>Published Codex beta</h3>
       <p>Installation needs Node.js 22.20+ (including <code>npx</code>) and Git. The profile setup wizard and validator also require Python 3.9+. Install for Codex in one command:</p>
       <div class="code-block">
         <p class="code-label">shell · install for Codex</p>
         <pre><code id="install-command"><!--email_off-->npx skills add jaredchu/agents-collab@v0.2.0-preview.13 --skill agents-collab --global --agent codex<!--/email_off--></code></pre>
       </div>
       <p><a href="https://github.com/vercel-labs/skills">Vercel’s Skills CLI</a> installs the tagged release. The <code>--global</code> flag installs to <code>~/.agents/skills/agents-collab</code>, outside your projects. Running it again can replace existing skill files; the guarded manual copy below preserves them. Your profile at <code>~/.config/agents-collab/profile.json</code> is separate and is not created or overwritten by this command.</p>
-      <p>Continue with <a href="#profile">profile setup</a>; skip the manual copy blocks below. Installing the skill does not configure model access or enable automatic routing. Other lead assistants remain unvalidated.</p>
+      <p>Continue with <a href="#profile">profile setup</a>; skip the manual copy blocks below. Installing the skill does not configure model access or enable automatic routing.</p>
       <h3 id="manual">Manual installation without Node.js</h3>
       <p>These ZIP and checkout routes need Python 3.9+.</p>
       <p>Install only the skill package: workflow files, configuration helpers, the optional CLI adapter and installer, and its MIT <code>LICENSE</code>. Keep <code>LICENSE</code> with the folder when you copy or share it. A repository checkout keeps it in <code>skills/agents-collab/</code>; the website ZIP extracts to <code>agents-collab/</code>. The website, tests and notes are not part of the skill.</p>

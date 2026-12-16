@@ -1,10 +1,61 @@
 # Installation and usage guide
 
-Start with the [explicit-review beta](#explicit-review-beta) in Codex CLI on
-macOS arm64. The guide also documents experimental collaboration workflows.
+Start with interactive Freehand for an explicit review of an existing change.
+Other leads are best effort. The [published beta](#explicit-review-beta) is a
+separate Codex CLI qualification on macOS arm64.
 See the [README](../README.md#what-it-is-not) for the current limits.
 
 ## 1. Install the package folder
+
+### Freehand setup
+
+Use the source checkout for this workflow, not the preview.13 tag. From a
+trusted target project, set `source_root` to the absolute path of that checkout.
+Use Python 3.9+ and [Freehand CLI](https://github.com/microsoft/FreeHand). Copy the complete package, preserving any
+existing installation:
+
+```sh
+python3 - "$source_root" <<'PYTHON'
+from pathlib import Path
+import shutil, sys
+source = Path(sys.argv[1]) / "skills" / "agents-collab"
+if not source.is_absolute() or not (source / "SKILL.md").is_file():
+    raise SystemExit("Set source_root to the Agents Collab source checkout")
+shutil.copytree(source, ".agents/skills/agents-collab", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+PYTHON
+```
+
+Run `freehand` and trust only the intended project. Check `freehand skills`
+from its root. Start a fresh session after installation. For project-local
+setup, run the [profile wizard](#2-create-or-keep-a-profile) and status check
+from the project root using these paths instead of the user paths below:
+
+```sh
+python3 .agents/skills/agents-collab/scripts/setup_profile.py
+python3 -B .agents/skills/agents-collab/scripts/backend.py status
+```
+
+Keep the current lead (`host` / `current` / `inherit`). If a profile already
+exists, keep it and check its routing before dispatch. Match the selected mode:
+
+- **Manual:** choose one `claude-cli` reviewer with existing authorized access.
+- **CLI:** for a separate [Freehand reviewer](#add-an-experimental-freehand-reviewer),
+  use a compatible backend built from the same source. Check
+  `agents-collab backend capabilities --json` for `finding_identity: 1` and `freehand-cli` before dispatch. A release
+  version string alone is not sufficient. Never switch modes to bypass a failure.
+
+Do not select `codex-native` without native delegation tools. If a required
+reviewer is unavailable, keep its slot pending. The lead cannot review its own
+work independently. Ask explicitly, for example:
+
+```text
+Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.
+```
+
+Check the returned artifact, findings and receipt. Resume from existing records
+without repeating a completed review. An interrupted review is not a pass.
+This setup is for interactive review, not unattended jobs or automatic activation.
+See [Freehand lead checks](project-context.md#freehand-lead-checks) for tested limits.
 
 ### One command for Codex
 
@@ -22,8 +73,7 @@ manual copy below if you want to preserve them. The command does not create or o
 `~/.config/agents-collab/profile.json` or configure model access.
 
 After installation, skip the manual copy blocks and continue with
-[profile setup](#2-create-or-keep-a-profile). Other lead assistants remain
-unvalidated, even when a skill installer can place files in their directories.
+[profile setup](#2-create-or-keep-a-profile). This command installs the published Codex beta, not the Freehand source workflow.
 
 ### Optional executable backend
 
@@ -127,7 +177,7 @@ Adjust the path if you installed the skill elsewhere. The wizard:
   and for a delegate its exact model ID and transport (`codex-native` or
   `claude-cli`);
 - asks how many independent reviewers to configure (zero or more), with the same
-  details for each and the additional `antigravity-cli` and `cursor-cli`
+  details for each and the additional `antigravity-cli` and `grok-build-cli`
   transports;
 - offers `interface-default`, `inherit`, `auto`, common named levels, and custom
   lowercase levels for each delegate. The wizard checks the profile structure.
@@ -337,7 +387,9 @@ covers the sandbox check, prompt file and terminal-stream import.
 
 ### Add an experimental FreeHand reviewer
 
-Use the preview.13 skill and [CLI v0.1.10](cli.md#optional-backend-installation).
+Use a compatible skill and backend pair. For [Freehand as lead](#freehand-setup),
+use the source pair with `finding_identity: 1`. The published preview.13 skill
+and [CLI v0.1.10](cli.md#optional-backend-installation) predate that change.
 Confirm that `backend capabilities --json` lists `freehand-cli` and advertises
 `freehand_artifact_reference` and `freehand_packet_reference` for short
 review references. The skill expects a separately installed FreeHand CLI
@@ -373,34 +425,14 @@ write access to the assigned files and isolates its tools from credentials.
 Follow the [FreeHand writer procedure](../skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
 for dispatch, verified completion and the review handoff.
 
-### Add a Cursor reviewer
+### Migrate an existing Cursor profile
 
-This section applies to legacy `cursor-cli` profiles.
-
-First run the bundled `backend.py cursor-preflight` command with Python 3:
-
-```sh
-python3 -B ~/.agents/skills/agents-collab/scripts/backend.py cursor-preflight
-```
-
-For a checkout, use its `skills/agents-collab/scripts/backend.py` path. Stop
-if the command fails. Use the returned absolute `executable` for `--help`,
-`models`, and `about` to check CLI support, select an exact model ID, and
-check account access. Add an agent entry like this to an existing profile:
-
-```json
-"cursor-reviewer": {
-  "model": "grok-4.7-medium",
-  "transport": "cursor-cli",
-  "reasoning": "interface-default"
-}
-```
-
-For an explicit comparison, add a recipe such as
-`"two-cli-reviewers": ["hydrogen", "cursor-reviewer"]` to `review.recipes`.
-Use a compatible CLI 0.1.2 build or newer if the backend is enabled.
-The [Cursor review procedure](../skills/agents-collab/references/review-protocol.md#fresh-cursor-cli-review)
-describes packet delivery, temporary workspace controls and terminal receipts.
+The `cursor-cli` transport is retired. Select an available reviewer explicitly.
+Remove or replace **every** `cursor-cli` entry in `agents`, including unused
+ones. Update reviewer candidates and recipes, then [validate the profile](#3-validate-the-structure).
+For Grok Build, follow [the Grok reviewer setup](#add-a-grok-build-reviewer).
+No profile is rewritten automatically. Historical records retain their original
+transport and remain readable.
 
 ## 3. Validate the structure
 
@@ -432,6 +464,8 @@ where records resolve. Diagnostics name fields without echoing their values.
 ## 4. Invoke it
 
 ### Explicit-review beta
+
+The following instructions apply to the released Codex workflow.
 
 Use Codex CLI on macOS arm64 with manual records and one configured
 `claude-cli` reviewer. Use the existing Claude CLI login and select a model
@@ -488,14 +522,18 @@ should never require changing global configuration or bypassing permissions.
 3. For delegated work, it confirms model, access and controls before launch, and
    records requested settings separately from what the interface accepted.
 4. Reviewers get a neutral packet and the same frozen artifact.
+   Frozen review inputs let reviewers assess the same version.
+   The host separately establishes tool restrictions and
+   filesystem access boundaries.
 5. The writer handles findings. Rounds stop at the configured cap; unresolved
    material issues are reported, not waived.
 6. Private records go under `records_root`; the project receives durable outcomes.
 
 If a required model, effort or access path is unavailable, the lead reports it
 instead of silently substituting another model or paid access. A quota-unavailable
-Codex lead checkpoints and stops. For an interrupted Claude collaborator, the
-host offers Wait for Claude / Continue with an available configured Codex model;
+lead checkpoints and stops. For an interrupted Claude collaborator, keep
+the slot pending. Only a host with native delegation can offer continuation
+with an available configured Codex model;
 only an explicit evidenced choice and confirmed original absence permit the
 [recorded continuation](../skills/agents-collab/references/backend.md#quota-aware-continuation).
 Waiting retains an unfinished stage; defaults and frozen experiment conditions

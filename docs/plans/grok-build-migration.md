@@ -21,25 +21,27 @@ old records retain the original transport identity.
   installed help also advertises `grok usage --json` for plan usage and says
   that it requires Grok's background service. [CLI reference](https://docs.x.ai/build/cli/reference) ·
   [Headless scripting](https://docs.x.ai/build/cli/headless-scripting)
-- `agent` can resolve to the same binary as `grok`. The
-  [Cursor probe](../../cli/src/subscription/cursor.rs) and
-  [review renderer](../../skills/agents-collab/references/review-protocol.md#fresh-cursor-cli-review)
-  require the resolved executable to report a supported Cursor version.
+- `agent` can resolve to the same binary as `grok`. The historical
+  [Cursor review renderer](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/skills/agents-collab/references/review-protocol.md#fresh-cursor-cli-review)
+  requires the resolved executable to report a supported Cursor version.
+  The retired [preview.13 Cursor status probe](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/cli/src/subscription/cursor.rs)
+  used the same identity check.
 
 ## 1. Identify the executable before dispatch
 
-The Cursor status and review paths in source now require a supported Cursor
-version from the resolved `agent`. A Grok Build alias or unrecognized version
-blocks Cursor subcommands and review packet rendering. Regression fixtures
-cover a Grok Build alias and a switch of `agent` after a positive version
-check. The `grok-build-cli` renderer verifies the canonical `grok` executable.
+The preview.13 Cursor renderer refused packet rendering if the resolved `agent`
+reports a Grok Build alias or an unrecognized version. The `grok-build-cli`
+renderer verifies the canonical `grok` executable. The
+[preview.13 subscription status tests](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/cli/tests/subscription_status.rs)
+covered both the Grok Build alias and an executable switch after a positive
+Cursor status version check.
 
 The dispatcher and status adapter accept the same managed and standalone
-Build banners, checked against shared fixtures. The Grok version and billing
-probes and the legacy Cursor identity probe use controlled startup settings
-outside the caller's project. The legacy probe keeps the Cursor-compatible
-`--version` argument. The Python Cursor and Grok version checks cap stdout
-at 1 KiB and reap timed-out or oversized probes.
+Grok Build banners, checked against shared fixtures. The Grok version and
+billing probes use controlled startup settings outside the caller's project.
+The historical Cursor check used the same startup isolation with the
+Cursor-compatible `--version` argument. Both implementations cap version
+stdout at 1 KiB and reap timed-out or oversized probes.
 
 ## 2. Verify and add packet-only reviews
 
@@ -81,9 +83,9 @@ turn was needed. [Probe evidence](../subscription-status-sources.md#grok-build)
 
 `subscription watch` and human `subscription status` now use Codex, Claude
 CLI, Grok Build, and Antigravity. `subscription status --json` uses the
-same provider set by default. Add `--schema-version 1` for the v1 Cursor
-contract. The [status contract](../subscription-status-contract.md)
-covers quota normalization, scope, and the compatibility path.
+same provider set. Preview.13 offered `--schema-version 1` for the historical
+Cursor contract. The current candidate rejects that option before probing.
+The [status contract](../subscription-status-contract.md) preserves its examples.
 
 ## 4. Switch after each path is verified
 

@@ -19,7 +19,7 @@ Automatic Antigravity chunking requires the updated skill and a CLI with
 the `agy_auto_chunks` capability, included in v0.1.7. For subscription
 status and watch, use CLI v0.1.7. Grok Build review also
 works with compatible v0.1.3 builds.
-Antigravity and Cursor review with CLI records also work with compatible
+Antigravity review with CLI records also works with compatible
 v0.1.2 builds. The read-only `backend capabilities --json` probe must list
 every configured external reviewer transport. The
 [single-turn Antigravity stream check](#check-a-single-turn-antigravity-stream)
@@ -31,7 +31,9 @@ the preview.13 skill with CLI v0.1.10. The experimental route expects a
 separately installed FreeHand CLI 0.1.5 and host-supervised execution.
 Older backends cannot open FreeHand writer records in format 9.
 
-To package your own native release executable, use a selected private
+For a release candidate, use the [path-remapped build](#path-remapped-release-build).
+The packager preserves the supplied executable byte for byte, including any
+local paths. To package an existing build for local use, choose a private
 output directory:
 
 ```sh
@@ -116,6 +118,55 @@ also invokes the unchanged Python profile validator for compatibility cases.
 These tests establish offline structural behavior, not real review quality,
 provider access, effort attestation, faster coordination or token savings.
 
+### Path-remapped release build
+
+On macOS arm64, an optimized executable can still contain local paths to
+Rust dependencies and the toolchain. Start from the unmodified `source/`
+snapshot of a passed [local regression gate](#local-regression-gate). Set
+`GATE_SCRATCH` to that gate's directory and `CARGO_CACHE` to its populated
+Cargo home. Use absolute paths, the same toolchain and a clean build
+environment. The following runs in a subshell, requires a new `release-check/`
+directory and does not install or enable the CLI.
+
+```sh
+(
+  set -eu
+  umask 077
+  root=$(cd "${GATE_SCRATCH:?}" && pwd -P)
+  cache=$(cd "${CARGO_CACHE:?}" && pwd -P)
+  cd "$root/source"
+  out="$root/release-check"
+  mkdir "$out"
+  mkdir "$out/tmp"
+  export TMPDIR="$out/tmp" CARGO_TARGET_DIR="$out/target" CARGO_HOME="$cache"
+  export CARGO_NET_OFFLINE=true RUSTUP_AUTO_INSTALL=0
+  sysroot=$(rustc --print sysroot)
+  sysroot=$(cd "$sysroot" && pwd -P)
+  flags=$(printf '%s\037%s\037%s' "--remap-path-prefix=$cache=/cargo" \
+    "--remap-path-prefix=$sysroot=/rust" "--remap-path-prefix=$root=/build")
+  export CARGO_ENCODED_RUSTFLAGS="$flags"
+  cargo build --locked --offline --release --manifest-path cli/Cargo.toml
+  python3 -B scripts/package_cli.py --binary "$CARGO_TARGET_DIR/release/agents-collab" \
+    --output-dir "$out/package"
+  cd "$out/package"
+  shasum -a 256 -c SHA256SUMS
+)
+```
+
+The separator in `printf` keeps each mapping intact even when paths contain
+spaces. The archive and `SHA256SUMS` are in `release-check/package/`.
+The checksum checks this local copy, not its provenance. Repeat in a fresh
+scratch directory from the same pinned source. Compare both executables,
+archives and checksum files. Inspect the decompressed contents for local
+paths, including any additional build roots. Remapping does not remove
+arbitrary strings or establish reproducibility on other hosts.
+
+Before distribution, verify the exact archive and run the release-mode Rust
+checks with the same mappings. Set `AGENTS_COLLAB_TEST_BINARY` to the
+verified unpacked executable for the Python suite and run the separate
+writer evaluations. Keep the [qualification results](tickets/transport-08-release-regression.md#december-16-remapped-release-candidate)
+distinct from the debug gate and from live provider checks.
+
 ### GitHub Actions
 
 The [CLI checks workflow](../.github/workflows/check-cli.yml) runs on pull
@@ -129,7 +180,13 @@ status, quota capture, and terminal dashboard regressions.
 
 `scripts/check_cli.py` (Python 3.9+, standard library) runs all of the above
 plus the full Python suite against the freshly built binary, from one pinned
-commit. The script requires macOS arm64 and scratch on local APFS.
+commit. The script requires macOS arm64, the Swift toolchain available through
+`xcrun`, and scratch on local APFS.
+
+For a no-skip run, put `node` on `PATH` for the [website tests](../tests/test_site_copy.py).
+Use a Python build that exposes `os.waitid`, `P_PID`, `WEXITED`, `WNOHANG`
+and `WNOWAIT` for the [scheduled-worker tests](../tests/test_scheduled_worker.py).
+The gate script can start on Python 3.9 even when those tests cannot run.
 
 Cargo runs offline. Fetch the locked public crates once beforehand, into a cache
 you select (setting `CARGO_HOME` per command changes no global configuration):
@@ -160,14 +217,23 @@ It then runs, in order and stopping at the first failure:
 3. `cargo clippy --locked --offline --all-targets -- -D warnings`;
 4. `cargo test --locked --offline`;
 5. `python3 -m unittest discover -s tests -v` in the snapshot, with
-   `AGENTS_COLLAB_TEST_BINARY` set to the frozen binary copy.
+   `AGENTS_COLLAB_TEST_BINARY` set to the frozen binary copy;
+6. `python3 -m unittest discover -s evals/antigravity-writer -v` for offline
+   record, launch asset, stream, inventory, bridge, supervisor and tool checks.
+   These use synthetic fixtures and no signed-in client. They do not qualify live writing.
+   The [inventory evaluator](../evals/antigravity-writer/check_inventory.py) compares
+   direct fields in preselected declaration objects from one source, session,
+   configuration and phase. It distinguishes unreported, empty, populated,
+   invalid and conflicting lists. It does not parse raw transcripts or verify
+   permissions. Keep model answers, outbound requests and tool outcomes separate.
 
 `CARGO_TARGET_DIR`, `TMPDIR` and all logs stay in scratch, with
 `PYTHONDONTWRITEBYTECODE=1` and `CARGO_NET_OFFLINE=true`; test fault hooks are
 removed from the environment. A zero exit is not enough: Cargo test output must
 show passing tests, none failed or ignored. The Python suite must end with a
 plain `OK`, skip nothing and run `test_backend.RealBackendTests`, the real-engine
-cases. A missing binary or a binary changed during the run also fails.
+cases. The separate writer suite must also finish without skips and report
+passing tests from all seven required classes. A missing binary or a binary changed during the run also fails.
 
 `result.json` records the status (`incomplete`, `passed`, `failed` or
 `interrupted`), failure reason, revision, tree, archive and binary SHA-256, tool
@@ -234,13 +300,19 @@ agents-collab subscription status --json
 ```
 
 The current report looks up `codex`, `claude`, `grok`, and `agy` on `PATH` and
-uses their existing sessions. On macOS it also checks desktop app bundles
-for Codex. All reports show quota remaining. The terminal views show the
-time until reset in days, hours, and minutes, rounded up to the next whole
-minute. Use `--json` for structured output with exact UTC reset timestamps.
-The four provider checks run independently. Child I/O and waits have
-deadlines and output caps. Synchronous executable lookup and OS process
-creation can delay the overall report.
+uses their existing sessions. On macOS it also checks desktop app bundles for
+Codex. This command and the profile validator answer different questions. The
+profile validator checks profile structure, and this report collects runtime
+observations from provider status surfaces. Reported sign-in, recognized plan,
+and remaining quota do not establish access to an individual model or confirm
+successful model execution. Reports show remaining quota where a provider
+status surface supplies it, and unavailable or unknown fields stay explicit.
+
+The terminal views show the time until reset in days, hours, and minutes,
+rounded up to the next whole minute. Use `--json` for structured output with
+exact UTC reset timestamps. The four provider checks run independently. Child
+I/O and waits have deadlines and output caps. Synchronous executable lookup
+and OS process creation can delay the overall report.
 
 | Provider | Observations available through the selected surface |
 | --- | --- |
@@ -286,11 +358,12 @@ products. Individual model access and extra credits stay outside this check.
 Exit 0 means the command produced a report. The aggregate `coverage` and
 each provider's `outcome` indicate whether probe results were complete,
 partial, or unavailable. A failure to produce the report exits 1.
-Argument errors exit 2. JSON defaults to schema version 2 with the same
-providers as the dashboard and human status. Scripts that need Cursor can
-use `--json --schema-version 1`. See the
+Argument errors exit 2. This source build accepts only schema version 2.
+Replace `--json --schema-version 1` with `--json` or `--json --schema-version 2`.
+The third provider is `grok_build`, not `cursor`. Version 1 is rejected
+before provider probes. See the
 [result contract](subscription-status-contract.md) and
-[version 1 synthetic examples](subscription-status-examples.json).
+[historical version 1 synthetic examples](subscription-status-examples.json).
 
 ### Live dashboard
 
@@ -769,16 +842,21 @@ A review input has exactly these fields:
 
 ```json
 {
-  "schema_version":1,"assignment":"review-1","artifact":"ARTIFACT","packet":"PACKET",
+  "schema_version":2,"assignment":"review-1","artifact":"ARTIFACT","packet":"PACKET",
   "verdict":"pass",
   "verification":[{"category":"unknown","description":"No external test evidence available","object":"ARTIFACT"}],
   "limits":"Describe checks not run and unavailable evidence",
   "findings":[],
   "fresh_session":"Observed fresh session or explicit uncertainty",
   "automatic_context":"Memory, instructions, hooks, plugins and tool observations",
-  "tool_boundary":"Actual restrictions; fresh context alone is not isolation"
+  "tool_boundary":"Actual restrictions; fresh context alone is not isolation",
+  "prior_refs":[]
 }
 ```
+
+`schema_version` 2 selects [finding identity](#finding-identity). The earlier
+`schema_version` 1 shape, the same fields without `prior_refs`, is still
+validated, imported and replayed.
 
 `limits`, `fresh_session`, `automatic_context` and `tool_boundary` are nonempty
 strings, not arrays. For a quota-continuation review, `fresh_session` must equal
@@ -821,20 +899,68 @@ turn in the final local generation record before committing the review.
 
 A finding has `id`, `location` (source or requirement), `scenario`,
 `evidence` (reasoning), `uncertainty`, `material` (boolean) and `recommendation`.
-All textual fields are required and nonempty. IDs remain unique across rounds;
-source review and artifact provenance is retained. A pass cannot include a
+All textual fields are required and nonempty. Source review and artifact
+provenance is retained. A pass cannot include a
 material finding. Import all required initial results before starting repairs.
+
+### Finding identity
+
+`backend capabilities --json` reports `"finding_identity": 1`. Under review
+`schema_version` 2, a finding `id` is local to its review and must be unique
+only there. The engine derives each finding's key from the immutable assignment
+ID and that local ID as `ASSIGNMENT/LOCAL`. Each part is percent-encoded:
+letters, digits, `-`, `.`, `_` and `~` stay literal and every other byte becomes
+uppercase `%XX`. Two reviewers and a follow-up that each report `F1` therefore
+record `review-1/F1`, `review-2/F1` and `review-1-r2/F1`. `task show` lists every
+recorded key in `finding_keys` with its assignment, local ID, review, artifact,
+`material` flag and decision.
+
+For a focused follow-up, include the exact prior key **and** the original
+finding's location, failure scenario, evidence and requested correction in the
+common frozen packet. A fresh reviewer cannot look up a key in private history.
+Check the packet before dispatch and the returned references before resolving
+the finding. A structurally valid `pass` alone does not show the reviewer
+assessed that finding. [Two-file example](tickets/transport-05-grok-build-review.md#december-15-two-file-recheck)
+
+`prior_refs` is a required array, possibly empty, of keys of findings recorded
+by accepted earlier reviews of this task. It is separate from `findings`, which
+holds only what this review reports as new. A `null` value is rejected under
+either schema version. Import rejects a result, retains its
+original bytes and leaves accepted state unchanged when:
+
+- two findings in the result share an ID;
+- a `prior_refs` entry is repeated, is not a canonical key, names the result's
+  own assignment, or names no recorded finding of this task;
+- a finding `id` contains `/`, which would present a reference as a new finding
+  under an earlier assignment.
+
+A rejected result does not consume the assignment's one valid result. The
+assignment, its deadline and the round limits are unchanged, and an accepted
+review cannot be replaced.
+
+A `schema_version` 1 result keeps the earlier rule: no `prior_refs`, and finding
+IDs unique across the whole task. A reused ID is rejected with an upgrade
+instruction. Both contracts can appear in one record. Every review import
+result, in each import command and each disposition including a rejection,
+reports `"finding_identity": 1`, so replay can tell which engine judged a
+retained result.
 
 `disposition.json` records one finding decision:
 
 ```json
-{"finding":"F1","decision":"addressed","reason":"Explain the fix","evidence":["OBJECT"],"authority":"owner","criterion_compatible":true}
+{"finding":"review-1/F1","decision":"addressed","reason":"Explain the fix","evidence":["OBJECT"],"authority":"owner","criterion_compatible":true}
 ```
 
 ```sh
 "$CLI" finding resolve --record "$RECORD" --input "$INPUT/disposition.json" \
   --actor owner --key resolve-1 --expect 7 --json
 ```
+
+A `finding` value containing `/` is a key and selects exactly one finding; the
+result returns the key that was recorded. A bare ID is the earlier lookup and is
+accepted only while one recorded finding has that ID. Otherwise the command
+fails without a change and lists the keys to choose from. Blockers name
+findings by key once a record uses finding identity.
 
 Decisions are `addressed`, `rejected`, `deferred`, `unresolved`. The actor must
 match a declared decision authority and reference frozen evidence. This is
@@ -886,6 +1012,178 @@ encodes from the committed evidence. The evidence of an accepted or
 incomplete review must name that review's assignment. Two committed
 imports that retain different streams for one assignment and invocation
 are refused.
+
+### Run and complete a supervised Antigravity writer
+
+The source backend advertises `agy_writer: 4` and `agy_writer_recovery: 1`.
+The one-file procedure below needs at least contract 2 (record format 15).
+Two existing files need contract 3 or later. New two-file records use format
+18 and the [continuation procedure](../skills/agents-collab/references/backend.md#continue-an-interrupted-two-file-agy-write)
+requires the separate recovery capability. Contract 4 also admits one new
+file with `--agy-create-with-scratch` (format 17) and exactly the
+`sandbox-boundary` check. Neither mode enables automatic writer selection.
+
+For a single existing file, select an
+`antigravity-cli-writer` agent explicitly with `gemini-4-neon` and
+`medium` effort. Start with one existing editable UTF-8 file, at least
+one independent reviewer, the `sandbox-boundary` check, and a complete
+frozen inventory. The bundled guest supervisor runs this single
+acceptance check. The
+`antigravity-cli` transport remains available for review assignments.
+
+Seal the writer context and call `backend.py assignment --role writer`
+with the selected writer. The adapter commits `writer launch-agy` first.
+Its result contains the frozen assignment, packet, artifact, source bytes,
+launch nonce, exact ACP prompt and a binding SHA-256. The format 15 record
+keeps the launch and its response together.
+
+The [macOS guest supervisor](../skills/agents-collab/scripts/agy_writer_macos/)
+uses the pinned Antigravity CLI 1.5.30 in a disposable signed-in guest.
+Its inference process receives one loopback MCP server. A separate
+sandboxed tool performs the one approved edit, and a separate sandboxed
+process runs the acceptance check. Stage the binding and the binaries
+compiled from `bridge.swift`, `tool.swift` and `check-quota.swift` on a
+read-only guest share. `run.sh` takes that package, an empty result
+directory, the exact client path, and a guest-private working directory.
+Store the binding as compact key-sorted UTF-8 JSON in `binding.json`,
+and the launch binding digest in `binding.sha256`. For one existing file,
+stage the original bytes in `before.txt`. For two existing files, use
+`before-1.txt` and `before-2.txt` instead, in binding order. Name the
+compiled binaries `agy-writer-bridge`, `agy-writer-tool` and `check-quota`.
+
+The guest publishes `pending.txt` after the ACP and MCP proposal digests
+agree. Record the running ACP session and child PID with `observe`.
+For each proposed file, concatenate the `TOOL_PROPOSAL_HEX` fragments,
+decode the hex to bytes, then decode the complete bytes as UTF-8. A pair
+uses `TOOL_PROPOSAL_FILE` indices 1 and 2 in binding order; a single file
+has no index. Verify the exact bytes before showing the owner the full
+proposal, including which paths would change.
+
+For one file, the proposal digest is the SHA-256 of its proposed bytes.
+For a pair, hash each proposed file separately. Concatenate those two
+lowercase hexadecimal digests in binding order, each followed by an LF
+(including the last), and take the SHA-256 of that ASCII sequence. Check
+it against both `ACP_PROPOSAL_SHA256` and `TOOL_APPROVAL_AFTER_SHA256`.
+Only after explicit approval of this exact proposal, stage one line in
+`approve.txt` with the nonce, the word `approve`, the proposal digest and
+the launch binding SHA-256, separated by single spaces and ending in LF.
+Publish the whole grant atomically. Keep the owner's decision reference
+alongside the grant. Never reuse a grant for a new request.
+
+On cancellation, the supervisor stops the file tool and withdraws the
+pending request before waiting for the bridge to exit. On normal
+completion, cleanup withdraws the request after the bridge exits.
+The inference process can read the published settings. The sandbox
+blocks file links and access to the private restoration snapshot.
+The supervisor exports the direction-tagged transcript, which
+reserializes the ACP JSON. It also exports the tool completion,
+observed child exit and stdout EOF, edited bytes, and the sandbox test
+process's exit status and results to its private result directory.
+
+Use `make-receipt.py` to assemble the private input and import it with
+`backend.py command --entity writer --action complete-agy`. An
+ordinary completed observation is refused. `task check` replays the
+committed launch and checks the same approval, ACP trace, child exit and
+test evidence. Replay checks the approval digest against the edited
+bytes. The host checks the displayed proposal before approval.
+The review and completion artifacts must match the
+frozen inventory with exactly the approved file bytes substituted.
+Keep the approved edit unstaged while freezing the review artifact.
+Independent review and normal task completion remain required.
+[Authenticated trial](tickets/transport-04-antigravity-writer.md#december-14-authenticated-writer-backend-import)
+
+### Run and complete an authenticated Grok writer proposal
+
+The source-built CLI advertises `grok_writer: 2`. Configure a separate
+writer agent with `transport: grok-build-writer`, `model: grok-4.7` and
+`reasoning: medium`. Select it explicitly in a task with an independent
+reviewer, named host checks, and up to eight exact UTF-8 files of at most
+4 KiB each. The qualified client is Grok Build 1.0.106 on macOS arm64.
+The existing `grok-build-cli` transport takes reviewer assignments.
+See the [tested sandbox configuration and limits](tickets/transport-06-grok-build-writer.md#december-14-macos-sandbox-qualification)
+for the proposal process, ACP file tools and separately launched host checks.
+
+Start with a disposable checkout and freeze a writer context containing
+every editable file. Register the writer assignment and its private
+output path using the normal `assignment` command. Run the registered
+assignment with the helper.
+
+```sh
+$B grok-writer-run --record "$RECORD" --assignment "$ASSIGNMENT"
+```
+
+The helper records a fresh inference invocation. A tool-disabled
+subprocess uses the existing sign-in through a private, temporary
+read-only link and returns a JSON proposal from the frozen brief and
+scoped text. The helper removes the link when that subprocess exits.
+
+Before running the ACP writer, save authorized digests in a private
+host JSON object with `packet`, `artifact` and `approved_files`. The
+packet and artifact identify the frozen writer context. Map each
+changed relative path to the SHA-256 of its full approved UTF-8
+contents. The qualified ACP edit replaces existing nonempty text
+with nonempty text.
+
+```sh
+$B grok-writer-acp --record "$RECORD" --assignment "$ASSIGNMENT" --approvals "$APPROVALS"
+```
+
+The ACP writer uses a fresh home and a loopback relay that delivers
+only the preapproved file-tool sequence. The host serves reads, grants
+one-time permissions, buffers exact writes, and verifies readback.
+The writer uses an ephemeral relay token and a sandbox with network
+access limited to that relay. Its working directory is empty. The host
+retains the terminal responses and ordered ACP transcript in private
+attempt storage.
+
+**Interrupted file turn (source CLI, `grok_writer_recovery: 1`).** If the
+host reaps a killed ACP child (exit `-9`) between complete exchanges,
+the helper can record an interruption instead of a result. It requires
+at least one confirmed write, a remaining edit, no unconfirmed writes
+and no terminal response. The command exits unsuccessfully. Inspect
+`check` and `show` for the committed `interrupted` observation with
+Grok evidence. Only then, as the same approval authority, use the
+original approval file and assignment:
+
+```sh
+$B grok-writer-acp --record "$RECORD" --assignment "$ASSIGNMENT" --approvals "$APPROVALS" --resume
+```
+
+This reserves one continuation under the original inference invocation,
+packet and advisory deadline. It rechecks the retained transcript and
+proposal, restores the confirmed bytes in memory and discards all unused
+grants. A fresh ACP session can read and edit only the remainder, with
+new one-time approvals. No second inference runs. Completion replays
+both transcripts and requires checks over the combined replacements.
+If the prefix is ambiguous, the receipt is missing, or the continuation
+itself stops, preserve the record and reconcile manually. Do not restart
+inference, repeat the command or treat partial work as complete. A host
+wait receipt is not independent proof of process absence.
+
+Apply only the accepted replacements in the disposable checkout.
+Run the named checks against those bytes and add `checks` to the
+host evidence JSON. Each required check name maps to an object with
+the same `approved_files` map, its integer `exit_code` and nonempty
+text `output`. Record completion with the inference session ID from
+`grok-writer-run`. The separate ACP session comes from its retained
+receipt.
+
+```sh
+$B observe --record "$RECORD" --assignment "$ASSIGNMENT" \
+  --state completed --invocation "$SESSION" --exit-code 0 \
+  --interface-model grok-4.7 --interface-effort medium \
+  --boundary-observations "$BOUNDARY" --grok-writer-evidence "$HOST_EVIDENCE"
+```
+
+The engine retains the original proposal and ACP callback evidence. It
+checks both sessions, the frozen packet and artifact, the single-use
+approval and readback for each replacement, and the named check
+receipts. Freeze the approved checkout for independent review and
+complete the task through the usual review gate. Format 13 requires
+the ACP witness and fences older engines. Previously completed
+format 12 proposal records remain verifiable.
+[Grok headless reference](https://docs.grok.com/build/cli/headless-scripting) ·
+[ACP file system methods](https://agentclientprotocol.com/protocol/v1/file-system)
 
 ### Complete a FreeHand writer with its event stream
 
@@ -1054,7 +1352,25 @@ proves nothing. Live validation also refused a review that repeats a finding
 ID of an earlier accepted review, before either disposition. Replay applies
 the same check to a qualifying original, using the findings recorded before
 its import, and refuses the import before it proves a citation or changes
-replay state. An incomplete review adds no finding IDs. Replay records these
+replay state. An incomplete review adds no finding IDs. Under
+[finding identity](#finding-identity), replay applies the per-review rule
+instead: it checks every prior reference against the keys recorded before
+that import, requires the cached findings of each such review to equal its
+retained original, requires the record's identity format, and refuses an
+accepted or incomplete `schema_version` 2 original whose committed import
+result lacks the `finding_identity` agreement. A `schema_version` 2 original
+that an earlier engine rejected stays as that engine recorded it, but only
+before the first accepted `schema_version` 2 review: that review fences the
+record, so every later import result must carry the agreement. In every
+record format, the cached findings must be the findings of the accepted
+originals in import order, with the same review and ID at each position. Live
+validation of a new review reads the replayed findings. Replay also applies
+each retained disposition to the finding it selected at its revision. A result
+that names a key must agree with its request. A result without one, from an
+earlier engine, selects the first finding with that bare ID and is valid only
+before the fence. Each cached decision must equal the latest retained decision
+for that finding, so a decision cannot move or be copied to another finding.
+Replay records these
 objects only after that import's transport, eligibility and disposition
 checks pass. A failed import proves nothing. A rejection that fails no other
 rule and cites only such objects is refused as inconsistent with live
@@ -1273,7 +1589,12 @@ Sealing an explicit chunked Antigravity packet or recording automatic chunking
 at launch upgrades the record to format 7. An existing prototype record upgrades
 on its next successful mutation with this engine. Tasks with a FreeHand
 reviewer use format 8. Tasks with a chosen or eligible FreeHand writer use
-format 9. This engine reads formats 1–4 and 6–9. Other formats require an
+format 9. Accepting the first review under
+[finding identity](#finding-identity) moves a format 9 record to format 11 and
+any other record to format 10; each keeps the replay rules of the format it
+came from. Engines without finding identity refuse both, so none can resolve
+a reused local ID to the wrong finding. This engine reads formats 1–4 and
+6–11. Other formats require an
 explicit supported migration. Preserve
 the original record. Upgrades preserve the saved profile and highest record
 format. JSON response envelopes remain schema 1. SQLite stores
