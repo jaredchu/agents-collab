@@ -1,8 +1,10 @@
 # 07. Remove active Cursor support
 
-**Status** Integrated in local source, not released. The [combined retirement](#december-14-active-review-retirement)
-removes active Cursor review and subscription status. See the [migration](../guide.md#migrate-an-existing-cursor-profile)
-and [combined checks](transport-08-release-regression.md#december-15-combined-checks).
+**Status** Shipped in the [preview.14 prerelease](../releases/v0.2.0-preview.14.md#upgrading-from-preview13) on December 16, 2026.
+The [combined retirement](#december-14-active-review-retirement) removed active
+Cursor review and subscription status. Historical records remain readable.
+Upgrade the CLI and skill together and [migrate existing profiles](../guide.md#migrate-an-existing-cursor-profile)
+explicitly. No automatic rewrite or reviewer substitution is supported.
 
 ## December 13 inventory and status patch
 
@@ -116,10 +118,17 @@ retired commands and three incompatible profile and binary combinations
 without a provider probe. The pending legacy launch remained read-only at
 revision 6. The explicitly selected Grok profile started a new record.
 Three historical Cursor records kept their original hashes and states.
-## Next action
 
-Repeat on the release package under [Ticket 08](transport-08-release-regression.md).
-Upgrade the CLI and skill together; do not rewrite user profiles.
+<a name="next-action"></a>
+
+## December 16 prerelease checks
+
+After the [combined checks](transport-08-release-regression.md#december-15-combined-checks),
+[package checks](transport-08-release-regression.md#non-native-admission-and-retirement-checks)
+refused three retired profile cases and two retired commands, including
+mixed skill and CLI versions. Both tested CLIs kept the historical pending
+record read-only at revision 6. [Ticket 08](transport-08-release-regression.md#december-16-preview14-publication)
+records the tagged build and download checks and remains open for live qualification.
 
 ## Done when
 
