@@ -896,6 +896,16 @@ which passed 132 Rust and 309 Python tests.
   [CLI checks](https://github.com/jaredchu/agents-collab/actions/runs/48852879071) ·
   [Site deploy](https://github.com/jaredchu/agents-collab/actions/runs/48852878905)
 
+- [x] Reuse the same fixture for the [storage preview test](../tests/test_backend.py).
+  On December 17, the [macOS run for `e19d9b9`](https://github.com/jaredchu/agents-collab/actions/runs/50002902428/attempts/1)
+  saw `.git/objects/maintenance.lock` disappear between snapshots. The
+  [unchanged retry](https://github.com/jaredchu/agents-collab/actions/runs/50002902428/attempts/2)
+  passed. Local Git traces showed detached maintenance with the old setup
+  and none in 30 runs using `make_repo`. The full path comparison still
+  caught injected lock and record changes in all three modes. Reconsider
+  the fixture controls only when unguarded setup no longer starts background
+  maintenance and repeated snapshots stay stable on the affected runners.
+
 - [x] Ship the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md)
   in preview.4. The owner approved the same eligibility rules across
   repositories, with automation off by default and repository rules taking
