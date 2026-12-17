@@ -52,7 +52,10 @@ anonymous downloads matched the tested 26-file skill ZIP and remapped
 macOS arm64 CLI. Both preview.13 and preview.14 report CLI 0.1.10; use
 the matching archive and check capabilities. [Verification and open limits](tickets/transport-08-release-regression.md#december-16-preview14-publication)
 
-The prerelease did not merge the release branch or deploy the site.
+[Cursor retirement](tickets/transport-07-remove-cursor.md#december-16-prerelease-checks)
+shipped in this prerelease. Publication did not itself change `main` or
+deploy the site. [PR #11](https://github.com/jaredchu/agents-collab/pull/11)
+merged on December 17; all 21 live responses matched the checked build.
 The latest stable release remained v0.1.1. Explicit review is not evidence
 of reliable automatic activation, writer isolation or unattended execution.
 
@@ -63,6 +66,15 @@ records the preview.8 fixture in which Neon found the planted defect but the
 CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
+
+### Finding ID diagnostics (unreleased)
+
+The CLI now explains the [finding ID syntax](cli.md#finding-identity) instead
+of reporting a project or task error for IDs such as `finding.1`. Validation
+and reviewer prompts are unchanged. Offline imports for both review schemas
+preserved rejected bytes and accepted state. Synthetic records with old and
+new errors verified on the previous and updated CLI builds.
+[Regression tests](../cli/tests/finding_identity.rs)
 
 ### Scheduled worker host (experimental)
 
@@ -775,15 +787,26 @@ passes both supplied paths exactly, selects the expected backend, and
 validates the profile. Keep the selector guard and verify separately
 that traversal paths are rejected.
 
-### Preview.10 candidate
+<a name="preview10-candidate"></a>
 
-The preview.10 candidate packages the selector fix and reuses the
-published CLI v0.1.7 archive. A fresh Codex CLI preflight using the
-candidate ZIP passed on the first selector call. Both asset checksums,
-the website build, and all 309 Python tests passed. The tested beta
-scope stays limited to explicit review with manual records and one
-configured Claude CLI reviewer.
-[Candidate notes](releases/v0.2.0-preview.10.md)
+### Preview.10 publication
+
+The [December 7, 2026 prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.10)
+shipped the selector fix from `04d396d` and reused the CLI v0.1.7 archive.
+The beta covered only explicit review in Codex CLI on macOS arm64 with manual
+records and one configured Claude CLI reviewer. A fresh preflight with the
+candidate ZIP passed on the first selector call. Both archive checksums,
+the website build and all 309 local Python tests passed.
+[Release notes](releases/v0.2.0-preview.10.md)
+
+All three public assets matched the draft. All 21 [site responses](https://github.com/jaredchu/agents-collab/actions/runs/47734533262)
+matched the checked build. Both install pages pinned preview.10, and two
+revalidated downloads from the stable ZIP URL matched the release.
+
+The [first hosted CLI check](https://github.com/jaredchu/agents-collab/actions/runs/47734533346/attempts/1)
+failed when testing whether quitting watch canceled an in-flight Claude
+refresh. That test passed locally and on the [hosted retry](https://github.com/jaredchu/agents-collab/actions/runs/47734533346/attempts/2),
+which passed 132 Rust and 309 Python tests.
 
 ## Evidence and limits
 
@@ -1337,7 +1360,7 @@ configured Claude CLI reviewer.
   records the tested configuration, evidence limits and control removal
   checks. Replaying the approved patch under a separate test sandbox passed
   12 cases and six denial canaries. Ticket 06 source qualification is
-  complete for that bounded setup. The combined release remains pending.
+  complete for that bounded setup. Combined live qualification remains open.
   [Cursor
   retirement](tickets/transport-07-remove-cursor.md) started on the parallel
   track. An isolated patch refuses the retired status schema before provider

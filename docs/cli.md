@@ -908,9 +908,13 @@ material finding. Import all required initial results before starting repairs.
 
 ### Finding identity
 
-`backend capabilities --json` reports `"finding_identity": 1`. Under review
-`schema_version` 2, a finding `id` is local to its review and must be unique
-only there. The engine derives each finding's key from the immutable assignment
+`backend capabilities --json` reports `"finding_identity": 1`. In both review
+schemas, use 1–40 ASCII characters for each finding `id`. Start with a letter
+or digit, then use letters, digits, `_` or `-`. For example, `finding-1` is
+valid and `finding.1` is not.
+
+Under `schema_version` 2, a finding `id` must be unique only within its
+review. The engine derives each finding's key from the immutable assignment
 ID and that local ID as `ASSIGNMENT/LOCAL`. Each part is percent-encoded:
 letters, digits, `-`, `.`, `_` and `~` stay literal and every other byte becomes
 uppercase `%XX`. Two reviewers and a follow-up that each report `F1` therefore

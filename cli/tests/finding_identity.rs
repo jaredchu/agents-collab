@@ -453,6 +453,33 @@ fn reused_local_ids_get_distinct_keys_and_exact_dispositions() {
 }
 
 #[test]
+fn finding_id_syntax_has_the_same_diagnostic_and_limits_in_both_schemas() {
+    for fenced in [false, true] {
+        for schema in [1, 2] {
+            let mut f = Fixture::active(fenced);
+            let artifact = f.freeze();
+            let packet = f.packet(&artifact, 0);
+            f.reviewer("A", "alpha", &packet);
+            let submit = |ids: &[&str]| match schema {
+                1 => legacy("A", &artifact, &packet, ids),
+                _ => review("A", &artifact, &packet, ids, &[]),
+            };
+            for id in ["finding.1", "", "_first", "-first", "café", &"F".repeat(41)] {
+                let input = submit(&[id]);
+                let original = f.reject(
+                    &input,
+                    "invalid finding ID: use 1-40 ASCII characters, starting with a letter or digit; \
+                     then use letters, digits, '_' or '-' (example: finding-1)",
+                );
+                let stored = fs::read(f.record.join("objects").join(original)).unwrap();
+                assert_eq!(stored, serde_json::to_vec(&input).unwrap());
+            }
+            f.accept(&submit(&["0", "finding-1", "F_2", &"F".repeat(40)]));
+        }
+    }
+}
+
+#[test]
 fn invalid_identity_is_rejected_and_an_authorized_retry_keeps_the_assignment() {
     for fenced in [false, true] {
         let mut f = Fixture::active(fenced);
