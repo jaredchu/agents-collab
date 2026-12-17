@@ -459,15 +459,10 @@ class RealBackendTests(unittest.TestCase):
         BackendTests.setUp(self)
         self.binary = Path(os.environ["AGENTS_COLLAB_TEST_BINARY"]).resolve()
         self.config.write_text(json.dumps({"version": 1, "mode": "cli", "binary": str(self.binary)}))
-        self.repo = self.root / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q")
-        self.git("config", "user.name", "Synthetic Test")
-        self.git("config", "user.email", "synthetic@example.com")
-        (self.repo / "source.txt").write_text("original frozen input\n")
-        (self.repo / "other.txt").write_text("outside selected scope\n")
-        self.git("add", ".")
-        self.git("commit", "-qm", "fixture")
+        self.repo = make_repo(self.root, {
+            "source.txt": "original frozen input\n",
+            "other.txt": "outside selected scope\n",
+        })
         self.records = self.root / "records"
         self.records.mkdir()
         profile = json.loads((SCRIPTS.parent / "examples/profile.example.json").read_text())
@@ -477,9 +472,6 @@ class RealBackendTests(unittest.TestCase):
         self.profile = self.root / "profile.json"
         self.profile.write_text(json.dumps(profile))
         self.original_profile = self.profile.read_bytes()
-
-    def git(self, *args):
-        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
 
     def invoke(self, *args):
         return BackendTests.invoke(self, "--profile", str(self.profile), *args)

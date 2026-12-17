@@ -906,6 +906,17 @@ which passed 132 Rust and 309 Python tests.
   the fixture controls only when unguarded setup no longer starts background
   maintenance and repeated snapshots stay stable on the affected runners.
 
+- [x] Extend the fixture controls to real-engine tests. On December 17,
+  [PR #14](https://github.com/jaredchu/agents-collab/pull/14) fixed the portable
+  test, but the [first macOS run on `a52707d`](https://github.com/jaredchu/agents-collab/actions/runs/50013601309/attempts/1)
+  saw the same lock disappear in `RealBackendTests`. The [unchanged retry](https://github.com/jaredchu/agents-collab/actions/runs/50013601309/attempts/2)
+  passed. Local Git traces showed maintenance launches before but not after
+  the setup changes in the [backend](../tests/test_backend.py), [native dispatch](../tests/test_native_dispatch.py),
+  [chunk import](../tests/test_transport_repairs.py) and [Rust workflow](../cli/tests/workflows.rs)
+  samples. Both storage tests passed 30 repetitions each and still caught
+  all six injected changes. The same removal check applies: verify stable
+  snapshots without detached maintenance on the affected runners first.
+
 - [x] Ship the [opt-in commit attribution policy](../skills/agents-collab/references/commit-attribution.md)
   in preview.4. The owner approved the same eligibility rules across
   repositories, with automation off by default and repository rules taking

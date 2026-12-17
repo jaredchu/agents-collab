@@ -20,6 +20,7 @@ sys.path.insert(0, str(SCRIPTS))
 import backend
 import grok_acp
 import grok_writer
+from test_review_integration import make_repo
 
 
 class GrokWriterPromptTests(unittest.TestCase):
@@ -550,11 +551,8 @@ class NativeDispatchTests(unittest.TestCase):
 class NativeDispatchEngineTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
-        self.root=Path(self.temp.name).resolve();self.repo=self.root/'repo';self.repo.mkdir()
-        subprocess.run(['git','init','-q',str(self.repo)],check=True)
-        (self.repo/'source.txt').write_text('immutable original source\n')
-        subprocess.run(['git','-C',str(self.repo),'add','.'],check=True)
-        subprocess.run(['git','-C',str(self.repo),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','base'],check=True)
+        self.root = Path(self.temp.name).resolve()
+        self.repo = make_repo(self.root, {"source.txt": "immutable original source\n"})
         (self.root/'records').mkdir();self.config=self.root/'backend.json';self.profile=self.root/'profile.json'
         self.config.write_text(json.dumps({'version':1,'mode':'cli','binary':str(Path(os.environ['AGENTS_COLLAB_TEST_BINARY']).resolve())}))
         p=json.loads((SCRIPTS.parent/'examples/profile.example.json').read_text());p['records_root']=str(self.root/'records')

@@ -20,6 +20,7 @@ fn git(repo: &Path, args: &[&str]) {
     let o = Command::new("git")
         .arg("-C")
         .arg(repo)
+        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .output()
         .unwrap();
