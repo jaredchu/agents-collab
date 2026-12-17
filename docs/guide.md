@@ -172,7 +172,8 @@ below when using the project-local copy. The wizard:
   `claude-cli`);
 - asks how many independent reviewers to configure (zero or more), with the same
   details for each and the additional `antigravity-cli` and `grok-build-cli`
-  transports;
+  transports. Both require CLI records. A separate [Freehand reviewer](#add-an-experimental-freehand-reviewer)
+  also requires CLI records and is configured by hand, not in the wizard;
 - offers `interface-default`, `inherit`, `auto`, common named levels, and custom
   lowercase levels for each delegate. The wizard checks the profile structure.
   Model and interface support are checked before dispatch;

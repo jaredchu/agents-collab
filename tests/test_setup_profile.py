@@ -137,6 +137,17 @@ class WizardCase(unittest.TestCase):
 
 
 class Flows(WizardCase):
+    def test_reviewer_menu_shows_record_requirements_before_selection(self):
+        answers = ["", "", "1", "synthetic-model", "2", "", "", ""]
+        result = self.run_cli(["--output", str(self.out), "--dry-run"], answers)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        menu = result.stdout.split("Transport for reviewer 1:", 1)[1].split("Choice:", 1)[0]
+        self.assertRegex(menu, r"1\) codex-native .*native delegation tools")
+        self.assertRegex(menu, r"2\) claude-cli .*manual or CLI records")
+        self.assertRegex(menu, r"3\) antigravity-cli .*CLI records required")
+        self.assertRegex(menu, r"4\) grok-build-cli .*CLI records required")
+        self.assertFalse(self.out.exists())
+
     def test_delegates_can_explicitly_choose_auto_and_inherit(self):
         answers = list(TEAM_ANSWERS)
         answers[4] = '6'
