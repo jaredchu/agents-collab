@@ -140,7 +140,7 @@ fn subscription_plan_only_uses_recognized_status_field_and_filters_private_data(
     let report = Report::from_providers([
         ProviderReport::missing(Provider::Codex),
         claude,
-        ProviderReport::missing(Provider::Cursor),
+        ProviderReport::missing(Provider::GrokBuild),
         ProviderReport::missing(Provider::Antigravity),
     ])
     .unwrap();

@@ -332,7 +332,7 @@ fn mixed_malformed_rows_keep_valid_siblings_in_both_formats() {
     let report = Report::from_providers([
         ProviderReport::missing(Provider::Codex),
         ProviderReport::missing(Provider::Claude),
-        ProviderReport::missing(Provider::Cursor),
+        ProviderReport::missing(Provider::GrokBuild),
         agy,
     ])
     .unwrap();

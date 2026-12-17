@@ -297,7 +297,7 @@ esac
         os.write(terminal.master, b"q")
         self.assert_restored(terminal)
 
-    def test_agy_account_probe_reaps_a_stalled_terminal_and_keeps_v1_compatible(self):
+    def test_agy_account_probe_reaps_a_stalled_terminal_in_schema_2(self):
         self.env["AGS_TEST_CLI"] = str(Path(BINARY).resolve())
         self.executable("agy", r'''
 case "$*" in
@@ -319,21 +319,16 @@ esac
 ''')
         command = [str(Path(BINARY).resolve()), "subscription", "status", "--json"]
         pid_file = self.root / "agy-account.pid"
-        for legacy in (True, False):
-            args = command + (["--schema-version", "1"] if legacy else [])
-            result = subprocess.run(args, env=self.env, timeout=8, capture_output=True, check=True)
-            data = json.loads(result.stdout)
-            agy = next(row for row in data["data"]["providers"] if row["provider"] == "antigravity")
-            self.assertEqual(agy["quota"]["state"], "observed")
-            self.assertNotIn(b"private-agy@example.invalid", result.stdout + result.stderr)
-            if legacy:
-                self.assertFalse(pid_file.exists())
-                self.assertEqual(agy["authentication"]["state"], "unknown")
-            else:
-                self.assertEqual(agy["authentication"]["value"], {"status": "signed_in"})
-                self.assertEqual(agy["plan"]["value"], "Google AI Pro")
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(int(pid_file.read_text()), 0)
+        result = subprocess.run(command, env=self.env, timeout=8, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["schema_version"], 2)
+        agy = next(row for row in data["data"]["providers"] if row["provider"] == "antigravity")
+        self.assertEqual(agy["quota"]["state"], "observed")
+        self.assertNotIn(b"private-agy@example.invalid", result.stdout + result.stderr)
+        self.assertEqual(agy["authentication"]["value"], {"status": "signed_in"})
+        self.assertEqual(agy["plan"]["value"], "Google AI Pro")
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pid_file.read_text()), 0)
 
     def test_claude_quota_snapshot_flows_from_statusline_into_reports(self):
         self.executable("claude", r'''

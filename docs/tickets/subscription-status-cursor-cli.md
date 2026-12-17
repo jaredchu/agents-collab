@@ -2,7 +2,9 @@
 
 ## Status
 
-Completed. The Cursor CLI adapter passed offline tests against the
+Completed for the historical schema 1 report. The current source uses
+[schema 2](../subscription-status-contract.md#envelope-and-providers) only.
+The Cursor CLI adapter passed offline tests against the
 [shared Rust contract](subscription-status-core.md).
 
 ## Scope
@@ -21,13 +23,13 @@ remaining usage as separate observations.
 
 ## Outcome
 
-The [adapter](../../cli/src/subscription/cursor.rs) uses JSON from
+The [preview.13 adapter](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/cli/src/subscription/cursor.rs) uses JSON from
 `agent status` and `agent about`. It retains recognized public IDs from
 `agent models` and masks other IDs and private option values. It skips
 plan and catalog after confirmed sign-out and
 retains independently observed results when another check fails.
 
-The [offline fixtures](../../cli/src/subscription/cursor/tests.rs) cover
+The [offline fixtures](https://github.com/jaredchu/agents-collab/blob/v0.2.0-preview.13/cli/src/subscription/cursor/tests.rs) cover
 sign-in, signed-out skips, missing plan and catalog, malformed output, and
 private-field filtering. A standalone adapter check against the installed CLI
 observed authentication, plan, and catalog with the existing session and

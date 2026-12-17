@@ -1,13 +1,14 @@
 # Agents Collab
 
-> Agents Collab is a Codex skill for delegating coding work and getting independent reviews across providers. It has a scoped explicit-review beta for Codex CLI on macOS arm64 with one configured Claude CLI reviewer and manual records. Personal preferences and execution records stay outside shared project files.
+> Agents Collab preview.14 uses interactive Freehand as the primary lead for explicit review of existing changes. Start with one independent Claude CLI reviewer and manual records. A separate Freehand reviewer needs the matching optional CLI for macOS arm64. Personal preferences and execution records stay outside shared project files.
 
 Project by Jared Chu: https://cv.jaredchu.com/
 Source and MIT license: https://github.com/jaredchu/agents-collab
 
 ## Canonical pages
 - [Home](https://agents-collab.com/): purpose, boundaries and answers.
-- [Guide](https://agents-collab.com/guide/): installation and the tested explicit-review beta workflow.
+- [Guide](https://agents-collab.com/guide/): Freehand installation, profile setup and explicit review.
+- [Preview.14](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14): downloads, upgrade requirements and experimental limits.
 - [Research](https://agents-collab.com/research/): existing approaches and design rationale.
 - [Experiments](https://agents-collab.com/experiments/): methods, results, qualifications and original source artifacts.
 - [Story](https://agents-collab.com/story/): why personal workflow policy was separated from project knowledge.
@@ -16,6 +17,6 @@ Source and MIT license: https://github.com/jaredchu/agents-collab
 ## Evidence and limits
 Independent reviews corrected a reproduced regression missed by self-check in a small pilot; the result is sensitive to existing failures. No added quality advantage over matched manual coordination was established for the skill.
 The three-case, six-workflow Rust CLI comparison showed passing final code in both arms, with no added CLI usefulness demonstrated; its frozen rule was inconclusive. Execution qualifications remain in the report.
-Installation alone does not establish reliable automatic skill activation. The optional CLI records artifacts, packets and lifecycle state; the host still calls models. Current binary packaging supports macOS arm64 and local APFS.
+Installation alone does not establish reliable automatic skill activation. The optional Rust CLI stores artifacts, packets and task records, while the host dispatches and supervises collaborators. A fresh review omits the writer conversation, can still load automatic context, and needs separately established tool and filesystem controls. Current binary packaging supports macOS arm64 and local APFS.
 
 This file is a navigation aid, not an access rule or a promise of search indexing or AI citations. Source reports are authoritative for their own methods and findings. Raw private execution data is not published.

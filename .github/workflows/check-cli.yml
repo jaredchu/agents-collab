@@ -26,7 +26,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
+
+      - name: Check non-reaping wait support for scheduled-worker tests
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os, sys
+          required = ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT")
+          missing = [name for name in required if not hasattr(os, name)]
+          if missing:
+              sys.exit("Scheduled-worker tests require os." + ", os.".join(missing))
+          PYTHON
 
       - name: Set up Rust
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy

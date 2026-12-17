@@ -610,8 +610,14 @@ class DispatchFixture(unittest.TestCase):
         self.engine = backend.Backend.__new__(backend.Backend)
         self.engine.record = self.root
         self.engine.host = self.root
+        self.engine.binary = self.root / "absent-cli"
         self.engine.call = lambda entity, action: {"integrity": "verified", "committed_status": "verified",
                                                    "revision": 7, "state": "active", "record_sha256": "f" * 64}
+        # The synthetic engine stands for a record CLI that agrees on finding identity;
+        # tests/test_finding_identity.py covers the agreement check itself.
+        agreed = mock.patch.object(backend, "require_finding_identity")
+        agreed.start()
+        self.addCleanup(agreed.stop)
 
     def store(self, value):
         raw = backend.encoded(value) if isinstance(value, dict) else value
@@ -969,14 +975,47 @@ class RealEngineIntegrationTests(unittest.TestCase):
         grok.write_text("#!/bin/sh\n[ \"$*\" = '--no-auto-update --version' ] || exit 99\n"
                         "printf 'grok 1.0.97 (945b2101f8a1) [stable]\\n'\n")
         grok.chmod(0o700)
-        route = self.ok("route", "--review-required", "--repository", str(self.repo), "--project", "fixture",
-                        "--task", "grok-retry", "--writer", "writer", "--reviewer", "reviewer",
-                        "--scope", "source.txt", "--criterion", "C1=Check the offline fixture",
-                        "--boundary", "Synthetic offline fixture", "--check", "offline")
+        task_args = ("--repository", str(self.repo), "--project", "fixture", "--task", "grok-retry",
+                     "--scope", "source.txt", "--criterion", "C1=Check the offline fixture",
+                     "--boundary", "Synthetic offline fixture", "--check", "offline")
+        before = inventory(self.root)
+        for command in (("start",), ("route", "--review-required")):
+            with self.subTest(command=command):
+                code, out, err = self.invoke(*command, *task_args, "--writer", "reviewer", "--reviewer", "writer")
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("grok-build-cli is available only for reviewers", err)
+        self.assertFalse((self.root / "records" / "fixture").exists())
+        self.assertEqual(inventory(self.root), before)
+
+        route = self.ok("route", "--review-required", *task_args, "--writer", "writer", "--reviewer", "reviewer")
         record, host = route["record"], Path(route["host"])
         instructions = host / "instructions.txt"
         instructions.write_text("Read the frozen source and return the registered review result.")
         writer = self.ok(*self.context_argv(record, host, instructions, "writer_context", "writer-context.txt"))
+        before = self.ok("check", "--record", record)
+        code, out, err = self.invoke("assignment", "--record", record, "--id", "grok-write",
+                                     "--packet", writer["packet"], "--agent", "reviewer", "--role", "writer",
+                                     "--output-destination", str(host / "grok-writer.txt"))
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("only registered writer with exact scope permitted", err)
+        code, out, err = self.invoke("observe", "--record", record, "--assignment", "grok-write", "--state",
+                                     "completed", "--invocation", "synthetic-grok-writer",
+                                     "--boundary-observations", "Synthetic claim with no writer assignment")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("unknown assignment", err)
+        code, out, err = self.invoke(*self.context_argv(record, host, instructions, "review", "too-early.txt"))
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("one completed writer", err)
+        self.assertFalse((host / "too-early.txt").exists())
+        code, out, err = self.invoke("complete", "--record", record, "--evidence", writer["artifact"],
+                                     "--reason", "Synthetic claim using writer-context artifact")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("required reviewers have not completed same current identity", err)
+        self.assertEqual(self.ok("check", "--record", record), before)
+        self.assertEqual(self.ok("show", "--record", record)["record"]["assignments"], [])
+        self.assertFalse((host / "grok-writer.txt").exists())
+        self.assertFalse((host / "grok-attempts").exists())
+
         self.ok("assignment", "--record", record, "--id", "write-1", "--packet", writer["packet"],
                 "--agent", "writer", "--role", "writer", "--output-destination", str(host / "writer.txt"))
         self.ok("observe", "--record", record, "--assignment", "write-1", "--state", "completed",
