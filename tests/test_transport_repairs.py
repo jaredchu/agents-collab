@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / 'skills/agents-collab/scripts'
 sys.path.insert(0, str(SCRIPTS))
 import backend
+from test_review_integration import commit, git
 
 WITNESS_LINE = re.compile(r'^(?:Agents-Collab-Checkpoint (\d+)|Agents-Collab-End-Marker): '
                           r'(agy-(?:cp|end)-[0-9a-f]{32})$', re.M)
@@ -534,10 +535,9 @@ class AntigravityChunkImportTests(unittest.TestCase):
         # character boundaries, and after line breaks, so import checks both cut rules of the Python plan.
         lines = ''.join(f'line {i:05d} ' + 'y' * 60 + '\n' for i in range(3000))
         (repo / source).write_text('€🧪' * 58_000 + lines, encoding='utf-8')
-        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-        subprocess.run(['git', '-C', str(repo), 'add', '.'], check=True)
-        subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                        '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base'], check=True)
+        git(repo, 'init', '-q')
+        git(repo, 'add', '.')
+        commit(repo, 'base')
         records = root / 'records'
         records.mkdir()
         profile = json.loads((SCRIPTS.parent / 'examples/profile.example.json').read_text())
