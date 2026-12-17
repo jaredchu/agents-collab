@@ -83,8 +83,8 @@ MAX_REVIEWERS = 8
 MAX_ATTEMPTS = 5
 
 TRANSPORT_CHOICES = (
-    ("codex-native", "codex-native (native subagent of a Codex lead)"),
-    ("claude-cli", "claude-cli (installed, authenticated Claude CLI)"),
+    ("codex-native", "codex-native (requires native delegation tools on a Codex lead)"),
+    ("claude-cli", "claude-cli (authenticated Claude CLI; manual or CLI records)"),
 )
 COMMON_LEVELS = ("low", "medium", "high")
 
@@ -104,8 +104,9 @@ agents-collab profile setup (configuration only)
 This builds a v1 profile. It asks for no credentials and contacts no model or
 service. It cannot check that a model ID exists, that you can use it, that a
 transport works or that a reasoning level is supported: levels are requests the
-lead checks before dispatch. The lead stays your current session; this does not
-switch its model or effort. Press Ctrl-C or end input to cancel without writing.
+lead checks before dispatch. CLI records require the optional Agents Collab
+backend. Your current session stays the lead with its model and effort unchanged.
+Press Ctrl-C or end input to cancel without writing.
 """
 
 
@@ -285,8 +286,8 @@ def ask_delegate(p: Prompter, role: str, *, reviewer: bool = False) -> Dict[str,
     choices = TRANSPORT_CHOICES
     if reviewer:
         choices += (
-            (vp.AGY_TRANSPORT, "antigravity-cli (installed, authenticated agy; review only)"),
-            (vp.GROK_TRANSPORT, "grok-build-cli (installed, authenticated Grok Build; review only)"),
+            (vp.AGY_TRANSPORT, "antigravity-cli (authenticated agy; review only; CLI records required)"),
+            (vp.GROK_TRANSPORT, "grok-build-cli (authenticated Grok Build; review only; CLI records required)"),
         )
     index = choose(p, f"Transport for {role}:", [label for _, label in choices])
     transport = choices[index][0]

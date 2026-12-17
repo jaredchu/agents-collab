@@ -29,6 +29,11 @@ follows or replaces a symlink or nonregular target. It requests no credentials
 and calls no model. A generated profile establishes structure only, not model
 availability, supported effort, access or records-path isolation.
 
+For manual review from Freehand, choose `claude-cli` with existing access.
+The wizard does not offer an experimental [Freehand reviewer](review-protocol.md#fresh-freehand-cli-review).
+Configure that worker explicitly in the profile with CLI records; keep the
+interactive lead as `host`.
+
 ## Location and loading
 
 Optional executable-backend preferences live separately in
@@ -119,8 +124,9 @@ A separate `freehand-cli` entry is a worker.
 not provide them. The remaining delegates require their authenticated CLIs.
 `antigravity-cli`, `grok-build-cli` and `freehand-cli` support
 packet-only review. FreeHand also supports experimental writer assignments.
-`freehand-cli` and Grok Build workers require CLI records. The backend must advertise the
-corresponding transport and must advertise `freehand_writer` for FreeHand writing.
+Antigravity, Grok Build and `freehand-cli` workers require CLI records.
+The backend must advertise the corresponding transport and must advertise
+`freehand_writer` for FreeHand writing.
 The explicit `grok-build-writer` transport requires `grok_writer: 2`.
 Select it directly with the qualified `grok-4.7` model and `medium`
 effort. Reviewer slots and writer recipes refuse this transport.
