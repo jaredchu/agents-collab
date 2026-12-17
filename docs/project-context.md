@@ -70,8 +70,10 @@ CLI refused import because the saved session lacked the evidence to verify it.
 ### Finding ID diagnostics (unreleased)
 
 The CLI now explains the [finding ID syntax](cli.md#finding-identity) instead
-of reporting a project or task error for IDs such as `finding.1`. Validation
-and reviewer prompts are unchanged. Offline imports for both review schemas
+of reporting a project or task error for IDs such as `finding.1`. The
+[skill reference](../skills/agents-collab/references/backend.md#finding-identity)
+now gives valid and invalid examples for both schemas. Validation and
+reviewer prompts are unchanged. Offline imports for both review schemas
 preserved rejected bytes and accepted state. Synthetic records with old and
 new errors verified on the previous and updated CLI builds.
 [Regression tests](../cli/tests/finding_identity.rs)
