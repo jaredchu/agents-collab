@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show which reviewers require CLI records or native delegation in the
+  [profile wizard](docs/guide.md#interactive-setup-recommended). Profile defaults are unchanged.
 - Explain invalid finding IDs in the CLI and document the syntax in the
   [skill reference](skills/agents-collab/references/backend.md#finding-identity).
   Both schemas accept `finding-1` and reject `finding.1`.
