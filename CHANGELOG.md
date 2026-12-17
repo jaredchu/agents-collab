@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Explain invalid finding IDs in the CLI and document the syntax in the
+  [skill reference](skills/agents-collab/references/backend.md#finding-identity).
+  Both schemas accept `finding-1` and reject `finding.1`.
 - Update the setup guide and website to use the preview.14 Freehand workflow
   and verify the published ZIP before copying it into a trusted project.
 

@@ -553,6 +553,21 @@ class BuildScript(unittest.TestCase):
                 self.assertEqual(archive.read("agents-collab/LICENSE"),
                                  (REPO / "LICENSE").read_bytes())
 
+    def test_packaged_finding_id_guidance_matches_cli_guide(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "skill.zip"
+            build.build_package_zip(path)
+            with zipfile.ZipFile(path) as archive:
+                reference = archive.read("agents-collab/references/backend.md").decode("utf-8")
+        guide = (REPO / "docs/cli.md").read_text(encoding="utf-8")
+        for name, text in (("skill", reference), ("CLI", guide)):
+            with self.subTest(document=name):
+                section = text.split("### Finding identity\n", 1)[1].split("\n##", 1)[0]
+                rule = " ".join(section.split())
+                self.assertIn("1–40 ASCII characters", rule)
+                self.assertIn("Start with a letter or digit, then use letters, digits, `_` or `-`", rule)
+                self.assertIn("`finding-1` is valid and `finding.1` is not", rule)
+
     def test_curated_list_matches_package_folder(self):
         actual = sorted(p.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("*")
                         if p.is_file() and "__pycache__" not in p.parts

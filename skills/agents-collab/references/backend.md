@@ -1127,10 +1127,17 @@ be observed `completed`.
 
 ### Finding identity
 
-Each review numbers its own findings: `F1`, `F2` and so on, with no assignment
-prefix. An ID is unique within its review only, so two reviewers and a later
-round may each report `F1`. The record CLI derives the full key of every finding
-as `ASSIGNMENT_ID/LOCAL_ID`, with each part percent-encoded (letters, digits,
+In both review schemas, use 1–40 ASCII characters for each finding `id`.
+Start with a letter or digit, then use letters, digits, `_` or `-`. For
+example, `finding-1` is valid and `finding.1` is not.
+
+Under `schema_version` 2, number findings `F1`, `F2` and so on without an
+assignment prefix. IDs must be unique only within that review, so two
+reviewers and a later round may each report `F1`. Under `schema_version` 1,
+IDs must be unique across the whole task.
+
+The record CLI derives the full key of every finding as
+`ASSIGNMENT_ID/LOCAL_ID`, with each part percent-encoded (letters, digits,
 `-`, `.`, `_` and `~` stay literal; every other byte becomes uppercase `%XX`).
 `review-1/F1` and `review-2/F1` are different findings. `show` lists each key in
 `finding_keys` with its assignment, local ID, review, artifact and decision.
