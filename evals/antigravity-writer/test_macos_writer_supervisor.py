@@ -21,10 +21,11 @@ if [[ -f "$HOME/wait-for-signal" ]]; then
     exec /bin/sleep 25
 fi
 """
-BRIDGE = """#!/bin/bash
+BRIDGE_READY = """#!/bin/bash
 if [[ "$1" == verify-bundle ]]; then exit 0; fi
 printf '%s\n' 'ACP_SESSION_ID=synthetic' 'ACP_CHILD_PID=100' 'ACP_TOOL_CALL_ID=edit'
-printf 'ACP_PROPOSAL_SHA256=%064d\n' 1
+"""
+BRIDGE = BRIDGE_READY + """printf 'ACP_PROPOSAL_SHA256=%064d\n' 1
 exec /bin/sleep 15
 """
 SIGNAL_HOOK = """
@@ -272,8 +273,13 @@ sleep(15)
         self.assertEqual(list(self.work.glob("*/prior-settings.json")), [])
 
     def test_cancellation_retires_approval_and_stops_the_sidecar_before_the_bridge(self):
-        bridge = BRIDGE.replace("1\nexec /bin/sleep", "0\ntrap '' TERM\nexec /bin/sleep")
-        self.assertNotEqual(bridge, BRIDGE)
+        # Outlive both the pending check and the cleanup deadline. A natural
+        # exit must not mask a supervisor that fails to stop the bridge.
+        bridge = BRIDGE_READY + """trap '' TERM
+echo "$$" >"$HOME/bridge.pid"
+printf 'ACP_PROPOSAL_SHA256=%064d\n' 0
+exec /bin/sleep 35
+"""
         self.executable(self.share / "agy-writer-bridge", bridge)
         environment = {**os.environ, "HOME": str(self.home)}
         environment.pop("BASH_ENV", None)
@@ -290,6 +296,7 @@ sleep(15)
                 (run,) = self.work.glob("agy-writer.*")
                 tool_log = (run / "receipts/tool.stdout").read_text().splitlines()
                 tool_pid = int(next(line.split("=")[1] for line in tool_log if line.startswith("FIXTURE_TOOL_PID=")))
+                bridge_pid = int((self.home / "bridge.pid").read_text())
                 process.terminate()
                 deadline = time.monotonic() + 3
                 while pending.exists() and time.monotonic() < deadline:
@@ -298,10 +305,19 @@ sleep(15)
                 self.assertIsNone(process.poll())
                 with self.assertRaises(ProcessLookupError):
                     os.kill(tool_pid, 0)
+                os.kill(bridge_pid, 0)
                 self.assertEqual((run / "target/greeting.txt").read_bytes(), b"fixture\n")
                 self.assertFalse((self.export / "result").exists())
-                output, _ = process.communicate(timeout=12)
+                # Forty quarter-second polls take at least ten seconds, plus
+                # process startup, scheduler delays and configuration restore.
+                output, _ = process.communicate(timeout=20)
+                self.assertEqual(process.returncode, 1, output)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(bridge_pid, 0)
                 self.assertIn("TEMPORARY_CONFIG_RESTORED=yes", output)
+                self.assertEqual(self.settings.read_bytes(), b"original settings\n")
+                self.assertFalse(self.agent.exists())
+                self.assertFalse((self.export / "result").exists())
             finally:
                 if process.poll() is None:
                     process.kill()
