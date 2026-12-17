@@ -17,6 +17,7 @@ SCRIPTS = REPO / "skills/agents-collab/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import backend
 import install_backend as safe
+from test_review_integration import make_repo
 
 
 class BackendTests(unittest.TestCase):
@@ -107,12 +108,7 @@ class BackendTests(unittest.TestCase):
         # selected executable path, and performs no CLI mutation or version call.
         binary.write_text("#!/bin/sh\nexit 99\n");binary.chmod(0o700)
         self.config.write_text(json.dumps({"version":1,"mode":"cli","binary":str(binary)}))
-        repo = self.root / "repo";repo.mkdir()
-        subprocess.run(["git","init","-q",str(repo)],check=True)
-        (repo / "source.txt").write_text("synthetic\n")
-        subprocess.run(["git","-C",str(repo),"add","."],check=True)
-        subprocess.run(["git","-C",str(repo),"-c","user.name=Fixture","-c",
-                        "user.email=fixture@example.invalid","commit","-qm","base"],check=True)
+        repo = make_repo(self.root, {"source.txt": "synthetic\n"})
         records = self.root / "records";records.mkdir()
         profile = self.root / "supplied-profile.json"
         data = json.loads((SCRIPTS.parent / "examples/profile.example.json").read_text())
