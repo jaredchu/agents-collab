@@ -1751,7 +1751,10 @@ fn check_new_findings(
 fn check_finding_ids(r: &ReviewSpec) -> Result<()> {
     let mut ids = BTreeSet::new();
     for finding in &r.findings {
-        component(&finding.id)?;
+        component(&finding.id).context(
+            "invalid finding ID: use 1-40 ASCII characters, starting with a letter or digit; \
+             then use letters, digits, '_' or '-' (example: finding-1)",
+        )?;
         ensure!(ids.insert(&finding.id), "duplicate finding identity");
     }
     Ok(())
