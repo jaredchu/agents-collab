@@ -89,6 +89,11 @@ review requirements and the record engine's timing limits remain unchanged.
 
 ### Freehand lead checks
 
+The unreleased [profile wizard](guide.md#interactive-setup-recommended) labels transport
+requirements before selection. Manual review from Freehand uses `claude-cli`;
+a separate Freehand reviewer still needs explicit profile configuration and
+CLI records. The wizard does not probe the backend or change routing defaults.
+
 On December 15, 2026 the maintainer selected interactive Freehand for explicit
 review of existing changes. The earlier manual pilot used the preview.13
 package with explicit authorization and a separate Claude CLI reviewer per
