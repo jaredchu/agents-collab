@@ -523,6 +523,48 @@ class FreeHandEngineTests(FreeHandEngineCase):
         self.assertIn(original_result["freehand_evidence"]["events_object"], saved["objects"])
         self.assertEqual(len(saved["reviews"]), 1)
 
+    def test_finding_material_requires_an_explicit_boolean_and_replays(self):
+        cases = (
+            ("missing", {}, "missing field `material`"),
+            ("null", {"material": None}, "expected a boolean"),
+            ("string", {"material": "true"}, "expected a boolean"),
+            ("number", {"material": 1}, "expected a boolean"),
+            ("true", {"material": True}, None),
+            ("false", {"material": False}, None),
+        )
+        for name, fields, reason in cases:
+            with self.subTest(material=name):
+                record, host, output, _ = self.launched("material-" + name)
+                dispatch = self.ok("freehand-dispatch", "--record", record, "--assignment", "review-1")
+                self.complete(record)
+                finding = {"id": "F1", "location": "source.txt:1", "scenario": "Synthetic",
+                           "evidence": "Synthetic", "uncertainty": "None", "recommendation": "Synthetic",
+                           **fields}
+                verdict = "pass" if fields.get("material") is False else "changes_required"
+                raw = self.review(dispatch, verdict=verdict, findings=[finding])
+                output.write_bytes(raw.encode())
+                events = host / "review.ndjson"
+                events.write_bytes(stream(raw))
+                code, out, err = self.invoke(*self.import_argv(record, output, events))
+                self.assertEqual(code, 0 if reason is None else 1, err)
+                value = json.loads(out)
+                self.assertIs(value["valid_review"], reason is None)
+                result = value["result"]["result"]
+                saved = self.show(record)["record"]
+                if reason is None:
+                    self.assertIs(saved["findings"][0]["spec"]["material"], fields["material"])
+                    terminal = result["review"]
+                else:
+                    self.assertEqual(result["validation"], "rejected")
+                    self.assertIn(reason, result["reason"])
+                    self.assertEqual(saved["reviews"], [])
+                    self.assertEqual(saved["findings"], [])
+                    terminal = result["original"]
+                objects = Path(record) / "objects"
+                self.assertEqual((objects / terminal).read_bytes(), raw.encode())
+                self.assertEqual((objects / result["freehand_evidence"]["events_object"]).read_bytes(), stream(raw))
+                self.assertEqual(self.ok("check", "--record", record)["integrity"], "verified")
+
     def test_rejected_result_is_retained_and_fixes_the_session_stream(self):
         record, host, output, packet = self.launched("freehand-rejected")
         dispatch = self.ok("freehand-dispatch", "--record", record, "--assignment", "review-1")
