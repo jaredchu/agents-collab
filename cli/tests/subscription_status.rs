@@ -11,8 +11,64 @@ fn fixtures() -> Value {
 }
 
 #[test]
-fn shared_report_preserves_wire_fields_and_recomputes_coverage_for_all_examples() {
-    for (case, expected) in fixtures().as_object().unwrap() {
+fn historical_schema_1_examples_preserve_cursor_evidence() {
+    let examples = fixtures();
+    for (case, example) in examples.as_object().unwrap() {
+        assert_eq!(example["schema_version"], 1, "{case}");
+        let providers: Vec<_> = example["data"]["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|provider| provider["provider"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            providers,
+            ["codex", "claude", "cursor", "antigravity"],
+            "{case}"
+        );
+    }
+
+    let complete = &examples["complete"]["data"]["providers"][2];
+    assert_eq!(complete["version"]["source"], "cursor.version");
+    assert_eq!(complete["version"]["value"], "2026.11.22-e9042b2");
+    assert_eq!(
+        complete["authentication"]["value"]["mode"],
+        "cursor_account"
+    );
+    assert_eq!(complete["catalog"]["value"], json!(["composer-2.5"]));
+    let unavailable = &examples["unavailable"]["data"]["providers"][2];
+    assert_eq!(unavailable["outcome"], "unavailable");
+    assert_eq!(unavailable["version"]["reason"], "executable_missing");
+}
+
+#[test]
+fn shared_report_recomputes_coverage_for_schema_2_examples() {
+    // Preserve the published v1 examples. Reuse only the three common providers;
+    // supply independent schema 2 evidence in the third slot.
+    for (case, example) in fixtures().as_object().unwrap() {
+        let mut expected = example.clone();
+        let grok = if case == "unavailable" {
+            serde_json::to_value(ProviderReport::missing(Provider::GrokBuild)).unwrap()
+        } else {
+            let partial = case == "mixed";
+            let mut probe = json!({"surface":"grok.billing", "outcome":"success"});
+            if partial {
+                probe =
+                    json!({"surface":"grok.billing", "outcome":"partial", "reason":"exit_nonzero"});
+            }
+            let skipped =
+                json!({"state":"unknown", "reason":"not_applicable", "source":"grok.billing"});
+            json!({
+                "provider":"grok_build", "outcome": if partial { "partial" } else { "complete" },
+                "probes":[{"surface":"grok.version", "outcome":"success"},probe],
+                "executable":{"state":"observed","value":true,"source":"local.executable_lookup"},
+                "version":{"state":"observed","value":"1.0.96","source":"grok.version"},
+                "authentication":{"state":"observed","value":{"status":"signed_out"},"source":"grok.billing"},
+                "plan":skipped, "quota":skipped,
+                "catalog":{"state":"unsupported","reason":"no_unattended_surface"}
+            })
+        };
+        expected["data"]["providers"][2] = grok;
         let reports: [ProviderReport; 4] =
             serde_json::from_value(expected["data"]["providers"].clone()).unwrap();
         let mut rebuilt = Vec::new();
@@ -32,7 +88,7 @@ fn shared_report_preserves_wire_fields_and_recomputes_coverage_for_all_examples(
         let expected_providers = serde_json::to_value(reports).unwrap();
         assert_eq!(
             report.json(),
-            json!({"schema_version":1,"ok":true,"data":{
+            json!({"schema_version":2,"ok":true,"data":{
                 "coverage":expected["data"]["coverage"],
                 "providers":expected_providers
             }}),
@@ -43,7 +99,7 @@ fn shared_report_preserves_wire_fields_and_recomputes_coverage_for_all_examples(
             "Subscription status ({})",
             expected["data"]["coverage"].as_str().unwrap()
         )));
-        for name in ["Codex", "Claude", "Cursor CLI", "Antigravity"] {
+        for name in ["Codex", "Claude", "Grok Build", "Antigravity"] {
             assert!(text.contains(&format!("\n{name} (")));
         }
         if case == "codex_login_fallback" {
@@ -60,19 +116,19 @@ fn shared_report_preserves_wire_fields_and_recomputes_coverage_for_all_examples(
 #[test]
 fn invalid_version_and_bounded_catalog_use_validated_values() {
     let input = fixtures();
-    let cursor = &input["complete"]["data"]["providers"][2];
-    let mut fields: ProviderFields = serde_json::from_value(cursor.clone()).unwrap();
-    let probes = serde_json::from_value(cursor["probes"].clone()).unwrap();
-    fields.version = Evidence::observed("9".repeat(129), Surface::CursorVersion);
+    let codex = &input["complete"]["data"]["providers"][0];
+    let mut fields: ProviderFields = serde_json::from_value(codex.clone()).unwrap();
+    let probes = serde_json::from_value(codex["probes"].clone()).unwrap();
+    fields.version = Evidence::observed("9".repeat(129), Surface::CodexVersion);
     let ids: Vec<_> = (0..130).rev().map(|i| format!("model-{i:03}")).collect();
-    fields.catalog = Evidence::observed([ids.clone(), ids].concat(), Surface::CursorModels);
+    fields.catalog = Evidence::observed([ids.clone(), ids].concat(), Surface::CodexAccount);
     let output =
-        serde_json::to_value(ProviderReport::new(Provider::Cursor, probes, fields)).unwrap();
+        serde_json::to_value(ProviderReport::new(Provider::Codex, probes, fields)).unwrap();
     assert_eq!(output["outcome"], "complete");
     assert_eq!(
         output["version"],
         json!({
-            "state":"unavailable","reason":"invalid_response","source":"cursor.version"
+            "state":"unavailable","reason":"invalid_response","source":"codex.version"
         })
     );
     assert_eq!(output["probes"][0]["outcome"], "failed");
@@ -336,75 +392,32 @@ fn executable_returns_success_when_all_providers_are_missing() {
 }
 
 #[test]
-fn cursor_status_refuses_agent_alias_to_grok_build() {
+fn retired_schema_is_rejected_before_any_provider_probe() {
     let fixture = CliFixture::new();
-    fixture.executable(
-        "grok",
-        r#"
-        printf '%s\n' "$*" >> "$HOME/grok.calls"
-        [ "$*" = --version ] && [ "$PWD" = / ] || exit 99
-        [ -z "${XAI_API_KEY+x}" ] && [ -z "${GROK_AUTH_PROVIDER_COMMAND+x}" ] || exit 99
-        [ "$GROK_HOME" = "$HOME/grok-home" ] || exit 99
-        [ "$GROK_DISABLE_AUTOUPDATER" = 1 ] && [ "$GROK_WORKFLOWS" = 0 ] || exit 99
-        [ "$GROK_TELEMETRY_ENABLED" = 0 ] && [ "$GROK_TELEMETRY_TRACE_UPLOAD" = 0 ] || exit 99
-        printf 'grok 1.0.96 (d7d7ffad0170) [stable]\n'
-    "#,
-    );
-    std::os::unix::fs::symlink("grok", fixture.root.path().join("agent")).unwrap();
-
-    let output = fixture
-        .command()
-        .env("GROK_HOME", fixture.root.path().join("grok-home"))
-        .env("XAI_API_KEY", "should-not-propagate")
-        .env("GROK_AUTH_PROVIDER_COMMAND", "should-not-run")
-        .env("GROK_TELEMETRY_ENABLED", "1")
-        .env("GROK_WORKFLOWS", "1")
-        .args(["subscription", "status", "--json", "--schema-version", "1"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let cursor = &report["data"]["providers"][2];
-    assert_eq!(cursor["provider"], "cursor");
-    assert_eq!(cursor["outcome"], "unavailable");
-    assert_eq!(
-        cursor["executable"],
-        json!({
-            "state": "unavailable", "reason": "invalid_response", "source": "cursor.version"
-        })
-    );
-    assert_eq!(cursor["authentication"]["reason"], "prerequisite_failed");
-    assert_eq!(cursor["probes"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        std::fs::read_to_string(fixture.root.path().join("grok.calls")).unwrap(),
-        "--version\n"
-    );
-    assert!(!report.to_string().contains("d7d7ffad0170"));
+    for executable in ["agent", "codex", "claude", "agy", "grok"] {
+        fixture.executable(executable, r#": > "$HOME/provider-started"; exit 99"#);
+    }
+    for args in [
+        &["--json", "--schema-version", "1"][..],
+        &["--schema-version=1", "--json"],
+    ] {
+        let result = fixture.status(args);
+        assert_eq!(result.status.code(), Some(2));
+        assert!(result.stdout.is_empty());
+        let error = String::from_utf8(result.stderr).unwrap();
+        assert!(error.contains("retired") && error.contains("--schema-version 2"));
+        assert!(!fixture.root.path().join("provider-started").exists());
+    }
 }
 
 #[test]
-fn cursor_subcommands_use_the_target_that_passed_the_version_check() {
+fn current_status_never_runs_the_legacy_agent() {
     let fixture = CliFixture::new();
-    fixture.executable("grok", ": > \"$HOME/grok-called\"; exit 99");
-    fixture.executable("cursor-agent", r#"
-        case "$*" in
-            --version)
-                /bin/ln -sfn grok "$HOME/agent"
-                printf '2026.11.22-e9042b2\n' ;;
-            'status --format json') printf '%s\n' '{"status":"unauthenticated","isAuthenticated":false}' ;;
-            *) exit 99 ;;
-        esac
-    "#);
-    std::os::unix::fs::symlink("cursor-agent", fixture.root.path().join("agent")).unwrap();
-
-    let output = fixture.status(&["--json", "--schema-version", "1"]);
-    assert!(output.status.success());
-    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let cursor = &report["data"]["providers"][2];
-    assert_eq!(cursor["version"]["value"], "2026.11.22-e9042b2");
-    assert_eq!(cursor["authentication"]["value"]["status"], "signed_out");
-    assert!(!fixture.root.path().join("grok-called").exists());
+    fixture.executable("agent", r#": > "$HOME/agent-called"; exit 99"#);
+    for args in [&[][..], &["--json"], &["--json", "--schema-version", "2"]] {
+        assert!(fixture.status(args).status.success());
+        assert!(!fixture.root.path().join("agent-called").exists());
+    }
 }
 
 #[test]
@@ -538,7 +551,7 @@ fn grok_v2_report(fixture: &CliFixture) -> Value {
 }
 
 #[test]
-fn grok_v2_status_reads_only_billing_and_preserves_v1_json() {
+fn grok_v2_status_reads_only_billing_and_matches_explicit_schema() {
     let fixture = CliFixture::new();
     fixture.executable("agent", ": > \"$HOME/agent-called\"; exit 99");
     grok_billing_fixture(
@@ -582,12 +595,6 @@ fn grok_v2_status_reads_only_billing_and_preserves_v1_json() {
     assert_eq!(v2["schema_version"], 2);
     assert_eq!(v2["data"]["providers"][2], report);
     assert!(!fixture.root.path().join("agent-called").exists());
-
-    let legacy = fixture.status(&["--json", "--schema-version", "1"]);
-    assert!(legacy.status.success());
-    let v1: Value = serde_json::from_slice(&legacy.stdout).unwrap();
-    assert_eq!(v1["schema_version"], 1);
-    assert_eq!(v1["data"]["providers"][2]["provider"], "cursor");
 }
 
 #[test]
@@ -711,7 +718,7 @@ fn a_delayed_provider_lookup_does_not_serialize_sibling_providers() {
             .collect::<Vec<_>>();
         release.send(()).unwrap();
         // Each of the other workers finished while the first was waiting.
-        for provider in [Provider::Claude, Provider::Cursor, Provider::Antigravity] {
+        for provider in [Provider::Claude, Provider::GrokBuild, Provider::Antigravity] {
             let position = siblings.iter().position(|&done| done == provider).unwrap();
             siblings.swap_remove(position);
         }

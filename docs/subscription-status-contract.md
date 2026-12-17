@@ -1,28 +1,25 @@
 # Subscription status CLI contract
 
-Run `agents-collab subscription status [--json [--schema-version 1|2]]` from the current source build.
+Run `agents-collab subscription status [--json [--schema-version 2]]` from the current source build.
 The command uses the read-only [status surfaces](subscription-status-sources.md)
 and keeps task records, profiles, interactive login, and model dispatch outside
 its path. Both display modes use one typed report.
 
 ## Envelope and providers
 
-JSON success is `{"schema_version":2,"ok":true,"data":{"coverage":"complete","providers":[...]}}`
-by default. Version 1 uses the same envelope with
-`schema_version:1`.
+JSON success is `{"schema_version":2,"ok":true,"data":{"coverage":"complete","providers":[...]}}`.
 Exit 0 means the report was produced, including runs with no available
 providers. Report-production failures exit 1 with the existing
 `schema_version`, `ok:false`, and `error` envelope and a sanitized
 `subscription_report_failed` kind. Argument errors retain Clap's exit 2
 behavior. The status command accepts no record or mutation flags.
 
-Both contracts contain exactly four provider results. The dashboard, human
-status, and default JSON use the version 2 provider set.
-
-| Version | JSON flag | Provider IDs in order |
-| --- | --- | --- |
-| 1 | `--json --schema-version 1` | `codex`, `claude`, `cursor`, `antigravity` |
-| 2 | `--json` or `--json --schema-version 2` | `codex`, `claude`, `grok_build`, `antigravity` |
+Status and watch use the same four providers, in order: `codex`, `claude`,
+`grok_build`, `antigravity`. Use `--json` or `--json --schema-version 2`.
+The source build rejects `--schema-version 1` before starting providers.
+Migrate scripts by selecting version 2 and matching provider IDs rather
+than assuming the third result is Cursor. Grok Build reports quota, not
+the former Cursor catalog. This change does not affect task record formats.
 
 Each result has `provider`, `outcome`, `probes`, and the evidence fields
 `executable`, `version`, `authentication`, `plan`, `catalog`, and `quota`.
@@ -37,35 +34,30 @@ Each result has `provider`, `outcome`, `probes`, and the evidence fields
 | `unavailable` | `reason`, `source` | A selected probe failed. Use its failure reason, or `prerequisite_failed` if an earlier failure prevented it. |
 
 Use named source IDs. `local.executable_lookup` supplies observed
-`executable` booleans. For Cursor and Grok Build, a resolved executable that
+`executable` booleans. For Grok Build, a resolved executable that
 fails the required identity check instead reports `executable` as
-`unavailable` with source `cursor.version` or `grok.version`.
+`unavailable` with source `grok.version`.
 `version` is a validated provider version token of at most 128 bytes.
 Claude and Antigravity accept three numeric components. Grok Build extracts
 three numeric components from its version banner. Codex also accepts
-known alpha, beta, and release-candidate suffixes. Cursor accepts its dated
-build format. A successful version command with no recognized token records
+known alpha, beta, and release-candidate suffixes. A successful version command with no recognized token records
 `invalid_response`.
 `authentication` is
 `{"status":"signed_in"|"signed_out"|"not_required","mode":...}` when observed.
 Omit `mode` if unknown. Supported modes are `chatgpt`, `claude_account`,
-`cursor_account`, `api_key`, `oauth_token`, and `cloud`. Preserve a
+`api_key`, `oauth_token`, and `cloud`. Preserve a
 verified signed-out response as an observed authentication state. A missing
 account response alone is insufficient to report signed-out.
 
-`plan` is a recognized provider tier label. `catalog` records distinct
-advertised entries. Cursor retains recognized public model IDs with known
-public option values. It represents other entries as report-local
-`unrecognized_model_N` placeholders. Keep at most 128 entries, prioritizing
-known IDs, then sort the result. An unrecognized plan label stays unknown.
+`plan` is a recognized provider tier label. An unrecognized label stays unknown.
+`catalog` is retained in the wire format and is unsupported for all four providers.
 
 | Provider | Probe source IDs and field mapping |
 | --- | --- |
-| Codex | `codex.version`, `codex.account` for authentication and plan, `codex.rate_limits` for quota. `codex.login_status` is an authentication fallback when the account probe fails. Catalog is unsupported in v1. |
-| Claude | `claude.version`, `claude.auth_status` for authentication and plan. `claude.status_line` reports opt-in interactive quota snapshots and `claude.delegate_stream` reports account-bound snapshots from an explicit Claude refresh or a legacy delegation stream. Catalog is unsupported in v1. |
-| Cursor (v1) | `cursor.version`, `cursor.status` for authentication, `cursor.about` for plan, `cursor.models` for catalog. Unattended quota is unsupported in v1. |
+| Codex | `codex.version`, `codex.account` for authentication and plan, `codex.rate_limits` for quota. `codex.login_status` is an authentication fallback when the account probe fails. |
+| Claude | `claude.version`, `claude.auth_status` for authentication and plan. `claude.status_line` reports opt-in interactive quota snapshots and `claude.delegate_stream` reports account-bound snapshots from an explicit Claude refresh or a legacy delegation stream. |
 | Grok Build (v2) | `grok.version` and `grok.billing` for sign-in, recognized tier, and quota from the CLI's read-only ACP billing extension. Catalog is unsupported. |
-| Antigravity | `agy.version`, `agy.usage` for both model groups by default. `--agy-gemini-only` filters to Gemini Models. The current report and dashboard use `agy.status_line` for direct sign-in and a recognized plan. Version 1 continues to report only quota. Catalog is unsupported. |
+| Antigravity | `agy.version`, `agy.usage` for both model groups by default. `--agy-gemini-only` filters to Gemini Models. The current report and dashboard use `agy.status_line` for direct sign-in and a recognized plan. Catalog is unsupported. |
 
 The Antigravity adapter requires a valid version token, `usage` listed in
 `agy --help`, and `--json` listed in `agy usage --help`. A missing
@@ -150,15 +142,9 @@ inapplicable status probe is skipped. A required status probe prevented by a
 failed prerequisite counts as failed for coverage. Codex's login fallback can
 supply partial evidence when the structured account probe fails. For Codex,
 skip rate limits as inapplicable when `codex.account` succeeds and confirms
-sign-out or non-ChatGPT access. For Cursor, skip account tier and catalog
-checks after confirmed sign-out. For these skips, return
-`{"state":"unknown","reason":"not_applicable","source":"<skipped surface>"}`
-for Codex quota or for Cursor plan and catalog respectively. Codex plan
-comes from the account probe and follows the ordinary field rules.
-Cursor requires a recognized version from the resolved executable before
-running status, plan, or catalog probes. A failed version check leaves Cursor
-unavailable. After identity verification, independent read-only checks remain
-eligible after a status probe fails.
+sign-out or non-ChatGPT access. For this skip, return
+`{"state":"unknown","reason":"not_applicable","source":"codex.rate_limits"}`
+for quota. Codex plan comes from the account probe and follows the ordinary field rules.
 
 Grok Build checks the canonical `grok` executable before it starts the
 bounded stdio probe. A matching authentication-required reply supplies
@@ -178,9 +164,21 @@ the probe partial while sign-in and validated plan remain usable.
   observations can still be present.
 - Report `complete` when all four providers are complete, `unavailable` when
   all are unavailable, and `partial` otherwise. Field omissions and deliberate
-  v1 exclusions do not change a successful probe into a failure.
+  exclusions do not change a successful probe into a failure.
 
-[Version 1 synthetic full report examples](subscription-status-examples.json) cover
+### Historical schema 1
+
+Version 1 used `cursor` in place of `grok_build` and returned only quota
+for Antigravity. The retired adapter required a dated `cursor.version` build
+token before `cursor.status`, `cursor.about`, and `cursor.models`. Its identity
+check used the Grok startup settings because `agent` could resolve to Grok.
+It reported `cursor_account` authentication and skipped tier and catalog as
+inapplicable on sign-out. Otherwise the independent checks could run even
+after a failed status probe. The sorted catalog kept up to 128 entries,
+prioritizing recognized public IDs and options over `unrecognized_model_N`
+placeholders. Quota was unsupported.
+
+[Historical version 1 synthetic full report examples](subscription-status-examples.json) cover
 successful and mixed runs, missing executables, deliberate skips, and
 malformed quota rows. The signed-out Codex and Cursor results remain complete.
 The malformed quota example retains Antigravity's usable rows and marks
@@ -198,7 +196,7 @@ without consulting host `PATH`. A missing executable emits a single failed
 that depends on that executable is unavailable with reason
 `executable_missing` and source `local.executable_lookup`. Fields with no
 selected surface remain unsupported. A successful lookup supplies the executable
-field without a separate lookup entry. Cursor and Grok Build still require a
+field without a separate lookup entry. Grok Build requires a
 successful version check before reporting that the provider executable is available.
 
 One-shot probes use fixed argument arrays and null stdin. On normal exit,
@@ -216,8 +214,7 @@ ACP initialization and one billing request, then closes stdin and reaps the
 child. Both its version and billing probes run outside the caller's project
 with updates, telemetry, and workflows disabled. They keep the CLI's configured
 home and sign-in and filter process overrides for API keys and alternate
-endpoints. The legacy Cursor identity probe uses the same startup settings
-because `agent` can resolve to Grok Build. The billing probe uses `--no-leader`.
+endpoints. The billing probe uses `--no-leader`.
 On Codex initialization
 failure, record the root failure reason against `codex.account`, skip
 `codex.rate_limits` with `prerequisite_failed`, and leave the login fallback

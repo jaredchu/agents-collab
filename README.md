@@ -1,70 +1,62 @@
 # Agents Collab
 
-Agents Collab is a Codex skill for delegating coding work and getting
-independent reviews across providers. Configure who writes
-the change and who reviews it, then give each reviewer the same frozen version
-of the change. Claude Code can write or review. Gemini through Antigravity and
+Agents Collab helps you request an independent review from Freehand.
+The interactive session gives each reviewer the same frozen change in a
+separate session. Claude Code can write or review. Gemini through Antigravity and
 Grok through Grok Build can review. The optional CLI backend also supports
 experimental FreeHand [writing](docs/guide.md#add-an-experimental-freehand-writer) and
 [review](docs/guide.md#add-an-experimental-freehand-reviewer).
+The source CLI also supports an opt-in
+[Grok writer proposal](docs/cli.md#run-and-complete-an-authenticated-grok-writer-proposal)
+with approved ACP file tools, host checks and independent review.
 
 [Quick start](#quick-start) · [Setup guide](docs/guide.md) ·
 [Experiments](docs/experiments.md) · [Project website](https://agents-collab.com)
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
-> **Scoped explicit-review beta.** [v0.2.0-preview.13](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13)
-> qualifies explicit review of an existing change in Codex CLI on macOS arm64,
-> with manual records and one configured Claude CLI reviewer. Implementation
-> with review, other transports and the optional Rust backend remain experimental.
-> Licensed under the [MIT License](LICENSE).
-> [Release notes and downloads](docs/releases/v0.2.0-preview.13.md) ·
-> [Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
-> [Changelog](CHANGELOG.md)
+> **[Freehand preview · v0.2.0-preview.14](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14)** ·
+> [Release notes and downloads](docs/releases/v0.2.0-preview.14.md) ·
+> [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## Quick start
 
-Browse the [Agents Collab skill on skills.sh](https://www.skills.sh/jaredchu/agents-collab/agents-collab).
+### Freehand
 
-Install for Codex with [Vercel’s Skills CLI](https://github.com/vercel-labs/skills):
+1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-skill.zip) and
+   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS). Follow the
+   [Freehand setup](docs/guide.md#freehand-setup) to verify and copy the skill
+   into `.agents/skills/agents-collab` in a trusted project. Check `freehand skills`.
+2. Keep your existing profile or create one with Python 3.9+ from the project root:
 
-```sh
-npx skills add jaredchu/agents-collab@v0.2.0-preview.13 --skill agents-collab --global --agent codex
-```
+   ```sh
+   python3 .agents/skills/agents-collab/scripts/setup_profile.py
+   python3 -B .agents/skills/agents-collab/scripts/backend.py status
+   ```
 
-The command installs the tagged release in your user skills directory
-(`~/.agents/skills`). See the [setup guide](docs/guide.md#1-install-the-package-folder)
-for requirements and options that preserve an existing install.
+   Keep the current lead as writer. For manual records, choose one `claude-cli`
+   reviewer with existing authorized access. A separate Freehand reviewer needs
+   the [matching preview.14 CLI](docs/cli.md#optional-backend-installation).
+   Verify `finding_identity: 1` and the selected transport; both preview.13 and
+   preview.14 report CLI `0.1.10`.
+3. Start a fresh Freehand session. Name the change and ask explicitly:
 
-After installing or updating the skill, create your profile with the wizard, which asks for your writer,
-reviewers and reasoning requests, previews the result and writes only after you
-confirm:
+   ```text
+   Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.
+   ```
 
-```sh
-python3 ~/.agents/skills/agents-collab/scripts/setup_profile.py
-```
+The lead is not its own independent reviewer. Delegated writing and the
+[scheduled helper](skills/agents-collab/references/scheduled-worker.md) remain
+experimental. The skill supplies no runner or permission policy.
 
-It keeps an existing profile unless you pass `--replace`; `--dry-run` previews
-without writing. It asks for no credentials, calls no model and cannot check
-that a model or reasoning level is available to you. You can also
-[copy a template and edit it by hand](docs/guide.md#2-create-or-keep-a-profile)
-and validate its structure.
+### Published Codex beta
 
-With your profile and model access set up, give Codex an explicit request.
-
-```text
-Use $agents-collab to get an independent review of docs/proposal.md using my profile's default reviewer selection. Report findings without editing project files.
-```
-
-For the beta, configure one reviewer using the `claude-cli` transport and
-an existing Claude login. Codex freezes the change, sends it to a fresh
-reviewer, and records the findings and terminal receipt. See the
-[tested workflow](docs/guide.md#explicit-review-beta).
-
-Prefer no Node.js? Use the [manual ZIP or checkout instructions](docs/guide.md#manual-installation).
-The workflow currently targets a Codex lead. Other lead assistants require
-separate validation. Report setup problems or documentation gaps through
-[GitHub Issues](https://github.com/jaredchu/agents-collab/issues).
+The earlier [preview.13 beta](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.13) covered explicit review in Codex CLI
+on macOS arm64 with manual records and one configured Claude CLI reviewer.
+[Earlier setup](docs/guide.md#one-command-for-codex) ·
+[Qualification](docs/guide.md#explicit-review-beta) ·
+[Effort migration from before preview.1](docs/releases/v0.2.0-preview.1.md#profile-migration) ·
+[Report a problem](https://github.com/jaredchu/agents-collab/issues)
 
 ## Evaluation and limits
 
@@ -73,7 +65,7 @@ The goal is dependable implicit activation for appropriate teamwork. The
 required collaboration routes on ordinary prompts. Explicit invocation matched
 all three expected routes in that small diagnostic, including staying solo for
 routine work. The prompts omitted model names. Use explicit invocation for
-this beta. The [draft activation study](docs/plans/implicit-activation-study.md)
+this preview. The [draft activation study](docs/plans/implicit-activation-study.md)
 describes the proposed next measurement. Method review passed for the earlier
 draft. The proposed 18 runs still require approval and preregistration.
 
@@ -116,11 +108,11 @@ Read these before relying on it:
   The manual path has no executable lifecycle enforcement. The optional Rust
   backend adds local snapshots, packets and structural gates; it supplies no
   automatic dispatcher, deadline supervisor or model/authority attestation.
-- **Codex-led pilot.** The design targets a Codex lead with native subagents,
-  Claude CLI and packet-only [Antigravity](docs/guide.md#add-an-antigravity-reviewer)
-  and [Grok Build](docs/guide.md#add-a-grok-build-reviewer) reviews. It also supports
-  [legacy Cursor profiles](docs/guide.md#add-a-cursor-reviewer).
-  Other lead assistants need their own validation.
+- **Host capabilities.** Only hosts with native delegation can use `codex-native`.
+  Other worker routes include Claude CLI and packet-only [Antigravity](docs/guide.md#add-an-antigravity-reviewer)
+  and [Grok Build](docs/guide.md#add-a-grok-build-reviewer) reviews.
+  [Migrate existing Cursor profiles](docs/guide.md#migrate-an-existing-cursor-profile).
+  A Freehand host cannot substitute a CLI worker for a frozen native reviewer.
 - **Accepted effort is not attested effort.** An interface accepting a requested
   model or reasoning level differs from runtime attestation. A model's claim
   about itself is not evidence.

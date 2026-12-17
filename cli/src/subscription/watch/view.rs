@@ -128,7 +128,7 @@ impl ProviderView {
         let accent = match self.provider {
             Provider::Codex => HEALTHY,
             Provider::Claude => Color::AnsiValue(215),
-            Provider::GrokBuild | Provider::Cursor => Color::AnsiValue(117),
+            Provider::GrokBuild => Color::AnsiValue(117),
             Provider::Antigravity => Color::AnsiValue(183),
         };
         let title = vec![Span::new(self.provider.name(), Ink::Accent(accent))];

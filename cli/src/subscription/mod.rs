@@ -3,7 +3,6 @@ pub mod antigravity;
 pub mod claude;
 pub mod claude_stream;
 pub mod codex;
-pub mod cursor;
 mod grok;
 mod reset;
 pub mod runner;
@@ -30,15 +29,13 @@ pub struct ProbeOptions {
 pub enum Provider {
     Codex,
     Claude,
-    Cursor,
     GrokBuild,
     Antigravity,
 }
 
 impl Provider {
-    /// Provider order in the version 1 wire contract.
-    pub const ALL: [Self; 4] = [Self::Codex, Self::Claude, Self::Cursor, Self::Antigravity];
-    const CURRENT: [Self; 4] = [
+    /// Provider order for subscription status and watch (schema 2).
+    pub const ALL: [Self; 4] = [
         Self::Codex,
         Self::Claude,
         Self::GrokBuild,
@@ -49,7 +46,6 @@ impl Provider {
         match self {
             Self::Codex => "Codex",
             Self::Claude => "Claude",
-            Self::Cursor => "Cursor CLI",
             Self::GrokBuild => "Grok Build",
             Self::Antigravity => "Antigravity",
         }
@@ -59,30 +55,16 @@ impl Provider {
         match self {
             Self::Codex => &[Surface::CodexAccount, Surface::CodexRateLimits],
             Self::Claude => &[Surface::ClaudeAuthStatus],
-            Self::Cursor => &[
-                Surface::CursorStatus,
-                Surface::CursorAbout,
-                Surface::CursorModels,
-            ],
             Self::GrokBuild => &[Surface::GrokBilling],
             Self::Antigravity => &[Surface::AgyUsage],
         }
-    }
-
-    fn has_catalog(self) -> bool {
-        self == Self::Cursor
     }
 
     fn has_quota(self) -> bool {
         matches!(self, Self::Codex | Self::GrokBuild | Self::Antigravity)
     }
 
-    fn probe(
-        self,
-        runner: &mut SystemRunner,
-        options: &ProbeOptions,
-        agy_account: bool,
-    ) -> ProviderReport {
+    fn probe(self, runner: &mut SystemRunner, options: &ProbeOptions) -> ProviderReport {
         match self {
             Self::Codex => codex::probe(runner),
             Self::Claude => claude::probe_with_config(
@@ -90,11 +72,8 @@ impl Provider {
                 options.claude_quota_snapshot.as_deref(),
                 options.require_private_claude_directory,
             ),
-            Self::Cursor => cursor::probe(runner),
             Self::GrokBuild => grok::probe(runner),
-            Self::Antigravity => {
-                antigravity::probe_with_account(runner, options.gemini_only, agy_account)
-            }
+            Self::Antigravity => antigravity::probe_with_account(runner, options.gemini_only, true),
         }
     }
 }
@@ -119,14 +98,6 @@ pub enum Surface {
     ClaudeStatusLine,
     #[serde(rename = "claude.delegate_stream")]
     ClaudeDelegateStream,
-    #[serde(rename = "cursor.version")]
-    CursorVersion,
-    #[serde(rename = "cursor.status")]
-    CursorStatus,
-    #[serde(rename = "cursor.about")]
-    CursorAbout,
-    #[serde(rename = "cursor.models")]
-    CursorModels,
     #[serde(rename = "grok.version")]
     GrokVersion,
     #[serde(rename = "grok.billing")]
@@ -222,7 +193,6 @@ pub enum AuthenticationStatus {
 pub enum AuthenticationMode {
     Chatgpt,
     ClaudeAccount,
-    CursorAccount,
     ApiKey,
     OauthToken,
     Cloud,
@@ -428,11 +398,7 @@ impl ProviderReport {
             version: Evidence::unavailable(reason, source),
             authentication: Evidence::unavailable(reason, source),
             plan: Evidence::unavailable(reason, source),
-            catalog: if provider.has_catalog() {
-                Evidence::unavailable(reason, source)
-            } else {
-                Evidence::unsupported()
-            },
+            catalog: Evidence::unsupported(),
             quota: if provider.has_quota() {
                 Evidence::unavailable(reason, source)
             } else {
@@ -480,17 +446,6 @@ fn valid_version_token(surface: Surface, value: &str) -> bool {
             let mut parts = suffix.split('.');
             matches!(parts.next(), Some("alpha" | "beta" | "rc")) && parts.all(version_number)
         }
-        (Surface::CursorVersion, Some(hash)) => {
-            major.len() == 4
-                && minor.len() == 2
-                && patch.len() == 2
-                && minor
-                    .parse::<u8>()
-                    .is_ok_and(|month| (1..=12).contains(&month))
-                && patch.parse::<u8>().is_ok_and(|day| (1..=31).contains(&day))
-                && hash.len() == 7
-                && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-        }
         _ => false,
     }
 }
@@ -524,23 +479,7 @@ fn provider_coverage(provider: Provider, probes: &[Probe]) -> Coverage {
     }
 }
 
-#[derive(Clone, Copy, clap::ValueEnum)]
-#[repr(u8)]
-pub enum ReportVersion {
-    #[value(name = "1")]
-    V1 = 1,
-    #[value(name = "2")]
-    V2 = 2,
-}
-
-impl ReportVersion {
-    fn providers(self) -> [Provider; 4] {
-        match self {
-            Self::V1 => Provider::ALL,
-            Self::V2 => Provider::CURRENT,
-        }
-    }
-}
+pub const STATUS_SCHEMA: u8 = 2;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Report {
@@ -561,26 +500,14 @@ impl fmt::Display for ReportError {
 impl std::error::Error for ReportError {}
 
 impl Report {
-    pub fn current(options: &ProbeOptions, version: ReportVersion) -> Result<Self, ReportError> {
-        Self::collect_with(version.providers(), |provider| {
-            provider.probe(
-                &mut SystemRunner::new(),
-                options,
-                matches!(version, ReportVersion::V2),
-            )
-        })
+    pub fn current(options: &ProbeOptions) -> Result<Self, ReportError> {
+        Self::collect(|provider| provider.probe(&mut SystemRunner::new(), options))
     }
 
     /// Run each provider independently. Join workers in their display order.
     /// OS-level executable lookup and spawning are synchronous.
     pub fn collect(probe: impl Fn(Provider) -> ProviderReport + Sync) -> Result<Self, ReportError> {
-        Self::collect_with(Provider::ALL, probe)
-    }
-
-    fn collect_with(
-        providers: [Provider; 4],
-        probe: impl Fn(Provider) -> ProviderReport + Sync,
-    ) -> Result<Self, ReportError> {
+        let providers = Provider::ALL;
         thread::scope(|scope| {
             let mut workers = Vec::with_capacity(providers.len());
             for provider in providers {
@@ -611,7 +538,7 @@ impl Report {
         now: u64,
     ) -> Result<Self, ReportError> {
         let identities = providers.each_ref().map(|report| report.provider);
-        if identities != Provider::ALL && identities != Provider::CURRENT {
+        if identities != Provider::ALL {
             return Err(ReportError);
         }
         let coverage = if providers.iter().all(|p| p.outcome == Coverage::Complete) {
@@ -653,16 +580,11 @@ impl Report {
     }
 
     pub fn json(&self) -> serde_json::Value {
-        let version = if self.providers[2].provider == Provider::GrokBuild {
-            ReportVersion::V2
-        } else {
-            ReportVersion::V1
-        };
-        serde_json::json!({"schema_version":version as u8,"ok":true,"data":self})
+        serde_json::json!({"schema_version":STATUS_SCHEMA,"ok":true,"data":self})
     }
 
-    pub fn json_error(error: ReportError, version: ReportVersion) -> serde_json::Value {
-        serde_json::json!({"schema_version":version as u8,"ok":false,"error":{
+    pub fn json_error(error: ReportError) -> serde_json::Value {
+        serde_json::json!({"schema_version":STATUS_SCHEMA,"ok":false,"error":{
             "kind":"subscription_report_failed","message":error.to_string()
         }})
     }

@@ -12,7 +12,7 @@ after an observation.
 | Codex 0.171.0-alpha.13.2 | Observed via `account.type` and `codex login status` | Observed via `account.planType` | Observed structured rate-limit window, percentage used, and reset timestamp | Unknown in these checks |
 | Claude CLI 2.1.332 | Observed via `loggedIn` and `authMethod` | Observed via `subscriptionType` | Interactive scope documented. No quota data observed through the tested status command or terminal check | Unknown in these checks |
 | Grok Build 1.0.96 | Observed through authenticated ACP billing and a signed-out fixture | Observed in `subscription_tier` | Observed included percentage used, shared-pool status, weekly period, and UTC reset | Outside the billing response |
-| Cursor CLI 2026.11.22-e9042b2 (v1 compatibility) | Observed in `agent status` text | Observed as `Subscription Tier` in `agent about` | Unknown from tested CLI surfaces. Vendor documents dashboard usage | Account model catalog observed via `agent models`. Invocation eligibility remains unknown |
+| Cursor CLI 2026.11.22-e9042b2 (historical v1) | Observed in `agent status` text | Observed as `Subscription Tier` in `agent about` | Unknown from tested CLI surfaces. Vendor documents dashboard usage | Account model catalog observed via `agent models`. Invocation eligibility remains unknown |
 | Antigravity CLI 1.5.20 and 1.5.21 | Direct sign-in field unknown. The quota request succeeded | Unknown from the tested report | Observed text rows with quota group, window, percent remaining, and timestamp. Some rows returned the Unix epoch | Group-level quota observed. Individual model entitlement remains unknown |
 
 The commands use status or catalog surfaces. No model turn was requested.
@@ -125,6 +125,8 @@ Recheck a zero-usage account on supported Grok builds and retire the fallback
 when those responses supply the percentage explicitly.
 
 ### Cursor CLI
+
+Historical observations only. Current subscription status no longer probes Cursor.
 
 - `agent status`, `agent about`, and `agent models` ran without a terminal.
   All three exited 0 and wrote plain text to stdout with empty stderr.
@@ -261,8 +263,8 @@ values and a distinguishable observation time.
 
 ## Design handoff
 
-Use structured output for Codex, Claude, and Grok Build status. Retain the
-Cursor authentication, plan, and bounded catalog adapters for version 1 JSON.
+Use structured output for Codex, Claude, and Grok Build status.
+The former Cursor catalog has no equivalent in the version 2 provider set.
 Antigravity quota requires structured output from the standalone `usage`
 subcommand. The [status contract](subscription-status-contract.md) defines evidence states,
 percentage normalization, and compatibility.

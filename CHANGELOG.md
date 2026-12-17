@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+- Update the setup guide and website to use the preview.14 Freehand workflow
+  and verify the published ZIP before copying it into a trusted project.
+
+## v0.2.0-preview.14
+
+- Include the experimental scheduled host for a single recorded assignment.
+  No runner, permission policy or schedule is installed. Only synthetic
+  scheduled-worker tests have run.
+- Pair the 26-file skill with the matching optional macOS arm64 CLI.
+  Both preview.13 and preview.14 report `0.1.10`; verify the release digest
+  and `finding_identity: 1`, not the version string alone.
+- Make interactive Freehand the primary lead for explicit review of an existing
+  change. [Source setup](docs/guide.md#freehand-setup) distinguishes manual
+  Claude reviews from separate Freehand workers using CLI records. The
+  published preview.13 beta scope is unchanged.
+
+- Retire active Cursor review. Existing profiles need an explicit reviewer
+  choice; the skill does not rewrite them. Historical records stay readable.
+  [Migration](docs/guide.md#migrate-an-existing-cursor-profile)
+- Breaking change to subscription status: `--schema-version 1` is retired.
+  Use `--json` or `--json --schema-version 2` and match `grok_build` instead
+  of `cursor`. The dashboard and human report already use these providers.
+  [Migration and historical examples](docs/subscription-status-contract.md#historical-schema-1)
+
+- Give every finding a full key, `ASSIGNMENT/LOCAL-ID`. Reviewers number
+  findings within their own review and cite earlier findings in `prior_refs`,
+  so two reviewers and a follow-up can each report `F1`. Dispositions name
+  the full key; a bare ID works only while it is unique. The skill and CLI
+  must both report `finding_identity: 1` before dispatch or import, and
+  otherwise stop with an upgrade instruction. Earlier `schema_version` 1
+  results and records replay unchanged.
+  [Finding identity](skills/agents-collab/references/backend.md#finding-identity)
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.14.md)
+
 ## v0.2.0-preview.13
 
 - Pair the skill with optional CLI v0.1.10 for macOS arm64.

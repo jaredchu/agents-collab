@@ -79,7 +79,7 @@ fn run_dashboard(
     let mut screen = Screen::enter()?;
     let mut size = terminal::size()?;
     let mut scroll = 0usize;
-    let mut providers = Provider::CURRENT.map(ProviderView::new);
+    let mut providers = Provider::ALL.map(ProviderView::new);
     let mut active: Option<Refresh> = None;
     let mut claude_schedule = claude_refresh.map(|(path, model, interval)| {
         ClaudeSchedule::new(path, model, interval, Arc::clone(&stop), Instant::now())
@@ -147,15 +147,16 @@ struct Refresh {
 
 impl Refresh {
     fn start(stop: &Arc<AtomicBool>, options: &ProbeOptions, agy_paused: bool) -> Self {
-        let jobs = Provider::CURRENT.map(|provider| {
+        let jobs = Provider::ALL.map(|provider| {
             if provider == Provider::Antigravity && agy_paused {
                 return None;
             }
             let stop = Arc::clone(stop);
             let options = options.clone();
-            Some(thread::Builder::new().spawn(move || {
-                provider.probe(&mut SystemRunner::cancellable(stop), &options, true)
-            }))
+            Some(
+                thread::Builder::new()
+                    .spawn(move || provider.probe(&mut SystemRunner::cancellable(stop), &options)),
+            )
         });
         Self {
             stop: Arc::clone(stop),

@@ -4,7 +4,8 @@
 Builds an immutable `git archive` snapshot of one clean, pinned commit inside a
 new caller-selected scratch directory, then runs cargo fmt --check, a locked
 build, clippy (all targets, warnings denied), cargo test and the full Python
-suite against a frozen copy of the freshly built binary. Every source, build,
+suite against a frozen copy of the freshly built binary, followed by the
+separate offline Antigravity writer evaluations. Every source, build,
 temporary and log file stays inside that scratch directory. Cargo runs offline;
 fetch locked dependencies separately beforehand (see docs/cli.md).
 
@@ -32,6 +33,16 @@ SOURCE = Path(__file__).resolve().parents[1]
 SCHEMA = "agents-collab-check-cli/1"
 # Test classes that exercise the real engine; each must run, never skip.
 REAL_ENGINE_CLASSES = ("test_backend.RealBackendTests",)
+# These offline evaluations live outside tests/ and include the Swift guest helpers.
+WRITER_CLASSES = (
+    "test_check_acp_record.WriterRecordTests",
+    "test_check_launch_assets.LaunchAssetTests",
+    "test_check_stream.WriterStreamTests",
+    "test_inventory.InventoryTests",
+    "test_macos_writer_bridge.WriterBridgeTests",
+    "test_macos_writer_supervisor.WriterSupervisorTests",
+    "test_macos_writer_tool.WriterToolTests",
+)
 # Test-only fault hooks must never leak into a gate run.
 STRIPPED_ENV = ("AGENTS_COLLAB_FAULT", "AGENTS_COLLAB_CAPTURE_PAUSE", "AGENTS_COLLAB_TEST_BINARY")
 
@@ -163,8 +174,12 @@ def analyze_unittest(text, required=REAL_ENGINE_CLASSES):
         # Python 3.9 prints "(module.Class)", 3.11+ "(module.Class.test)"; a docstring adds a line.
         line = r"^test_\w+ \(" + re.escape(name) + r"(?:\.test_\w+)?\)(?:\n[^\n]*)? \.\.\. ok$"
         if not re.search(line, text, re.M):
-            return f"missing real-engine coverage from {name}"
+            return f"missing required coverage from {name}"
     return None
+
+
+def analyze_writer_suite(text):
+    return analyze_unittest(text, required=WRITER_CLASSES)
 
 
 def plan(snapshot, scratch, binary):
@@ -178,6 +193,8 @@ def plan(snapshot, scratch, binary):
         ("cargo-test", cargo + ["test", "--locked", "--offline", "--manifest-path", manifest], {}, analyze_cargo_test),
         ("python-suite", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
          {"AGENTS_COLLAB_TEST_BINARY": str(binary)}, analyze_unittest),
+        ("agy-writer-suite", [sys.executable, "-m", "unittest", "discover", "-s", "evals/antigravity-writer", "-v"],
+         {}, analyze_writer_suite),
     ]
 
 

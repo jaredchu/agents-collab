@@ -64,6 +64,25 @@ class AnalyzerTests(unittest.TestCase):
             with self.subTest(case=label):
                 self.assertIsNotNone(check_cli.analyze_unittest(text))
 
+    def test_gate_requires_offline_writer_evaluations_separately(self):
+        steps = check_cli.plan(REPO, REPO, REPO / "bin/agents-collab")
+        name, argv, extra, analyze = steps[-1]
+        self.assertEqual(steps[-2][0], "python-suite")
+        self.assertEqual(name, "agy-writer-suite")
+        self.assertEqual(argv, [sys.executable, "-m", "unittest", "discover", "-s", "evals/antigravity-writer", "-v"])
+        self.assertEqual(extra, {})
+        classes = ("test_check_acp_record.WriterRecordTests", "test_check_launch_assets.LaunchAssetTests",
+                   "test_check_stream.WriterStreamTests", "test_inventory.InventoryTests",
+                   "test_macos_writer_bridge.WriterBridgeTests",
+                   "test_macos_writer_supervisor.WriterSupervisorTests", "test_macos_writer_tool.WriterToolTests")
+        output = "".join(f"test_ok ({cls}.test_ok) ... ok\n" for cls in classes) + f"Ran {len(classes)} tests in 0.1s\n\nOK\n"
+        self.assertIsNone(analyze(output))
+        self.assertIsNotNone(analyze(GOOD_UNITTEST))
+        self.assertIsNotNone(analyze(output.replace("... ok", "... skipped 'Swift unavailable'", 1)))
+        for cls in classes:
+            with self.subTest(missing=cls):
+                self.assertIn(cls, analyze(output.replace(cls, "other.Tests")))
+
     def test_cargo_success_requires_nonzero_unignored_passes(self):
         self.assertIsNone(check_cli.analyze_cargo_test(GOOD_CARGO))
         for label, text in {"none": "", "ignored": GOOD_CARGO.replace("0 ignored; 0 measured\nrunning 2",
