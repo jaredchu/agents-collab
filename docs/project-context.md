@@ -1023,6 +1023,9 @@ which passed 132 Rust and 309 Python tests.
   found that Freehand 0.1.5 offers only Bash, which the brief forbids. The
   two-file policy also blocked runtime logging before command launch. Keep
   the writer on hold until the brief and isolation requirements are met.
+  The unreleased [writer procedure](../skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
+  puts these checks before launch intent. The host performs them; the CLI
+  does not enforce them.
   The [Claude packet-only check](tickets/transport-08-release-regression.md#december-16-claude-packet-only-controls)
   reproduced six scripted messages on both builds. The host disabled built-in
   tools separately in five archived attempts. Safe mode alone does not.
