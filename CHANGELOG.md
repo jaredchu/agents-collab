@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document the [Freehand writer hold](skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
+  and the tool and isolation checks required before recording launch intent.
 - Show which reviewers require CLI records or native delegation in the
   [profile wizard](docs/guide.md#interactive-setup-recommended). Profile defaults are unchanged.
 - Explain invalid finding IDs in the CLI and document the syntax in the
