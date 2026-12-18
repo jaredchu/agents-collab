@@ -1009,6 +1009,11 @@ which passed 132 Rust and 309 Python tests.
   The [Freehand reviewer check](tickets/transport-08-release-regression.md#december-16-freehand-reviewer-removal-checks)
   verified 33 archived reviews. Keep both short references and the finding
   example. The newer Astra comparison still used all three controls.
+  The [offline Freehand import test](../tests/test_freehand_review.py)
+  checks that `material` accepts both Booleans and rejects an omitted field,
+  `null`, a string and a number. It verifies the original terminal and event
+  bytes and replays all six records. This does not test model behavior
+  without the example.
   The [Grok writer replay](tickets/transport-08-release-regression.md#december-16-grok-writer-evidence-replay)
   verified four proposals and six approved writes across three records.
   Identical final file bytes did not satisfy the missing integration check.
