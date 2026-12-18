@@ -35,8 +35,10 @@ DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
 INSTALL_PAGES = ("index.html", "guide/index.html")
-PREVIEW = "v0.2.0-preview.14"
-PREVIEW_ZIP_SHA256 = "f118b58c5fdec8787c42c221dc0b7e49fe2cfaa3c37bda7cab0e817a2a3ba2a8"
+PREVIEW = "v0.2.0-preview.15"
+PREVIEW_ZIP_SHA256 = "5680fe19b24fb3e7a7864863d54651a0763a8ab933ebe43a981c751b3715f156"
+PREVIEW_CLI = "agents-collab-0.1.11-darwin-arm64.tar.gz"
+PREVIEW_CLI_SHA256 = "d8b9c688f2e212517871c114081defac3a3bdfd9150abc1d784bfa57e47a679a"
 INSTALL_WRAPPER = re.compile(
     rb'<code id="install-command"><!--email_off-->(npx skills add [^<\r\n]+)'
     rb'<!--/email_off--></code>'
@@ -360,17 +362,37 @@ class Website(unittest.TestCase):
                 if rel in INSTALL_PAGES:
                     for name in ("agents-collab-skill.zip", "SHA256SUMS"):
                         self.assertIn(f'href="{downloads}{name}"', page)
-                    self.assertNotIn("/releases/download/v0.2.0-preview.13/", page)
                     self.assertIn('id="review-prompt">Read the agents-collab skill', page)
         self.assertIn('href="guide/#install"', self.read("index.html"))
         guide = self.read("guide/index.html")
-        self.assertIn(downloads + "agents-collab-0.1.10-darwin-arm64.tar.gz", guide)
+        self.assertIn(downloads + PREVIEW_CLI, guide)
         self.assertIn("finding_identity: 1", guide)
         self.assertIn("freehand skills", guide)
         for name in ("README.md", "docs/guide.md"):
             text = (REPO / name).read_text(encoding="utf-8")
             self.assertIn(downloads + "agents-collab-skill.zip", text)
             self.assertIn(downloads + "SHA256SUMS", text)
+
+    def test_published_preview_assets_and_setup_links(self):
+        # Check the released pair, not a ZIP rebuilt from a later development tree.
+        notes_path = f"docs/releases/{PREVIEW}.md"
+        notes = (REPO / notes_path).read_text(encoding="utf-8")
+        self.assertIn(f"{PREVIEW_ZIP_SHA256}  agents-collab-skill.zip\n"
+                      f"{PREVIEW_CLI_SHA256}  {PREVIEW_CLI}\n", notes)
+        prefix = f"{REPO_URL}/releases/download/{PREVIEW}/"
+        for name in ("agents-collab-skill.zip", PREVIEW_CLI, "SHA256SUMS"):
+            self.assertIn(f"({prefix}{name})", notes)
+        for name in ("README.md", "CHANGELOG.md"):
+            self.assertIn(f"({notes_path})", (REPO / name).read_text(encoding="utf-8"))
+        cli = (REPO / "docs/cli.md").read_text(encoding="utf-8")
+        self.assertIn(f"(releases/{PREVIEW}.md#downloads)", cli)
+        self.assertIn(f"/releases/tag/{PREVIEW}", self.read("llms.txt"))
+        for name in ("README.md", "docs/guide.md", "docs/cli.md", notes_path,
+                     "website/index.html", "website/guide/index.html"):
+            with self.subTest(file=name):
+                text = (REPO / name).read_text(encoding="utf-8")
+                for tag in re.findall(r"/releases/download/([^/]+)/", text):
+                    self.assertEqual(tag, PREVIEW)
 
     def test_preview_zip_instructions_preserve_existing_skill(self):
         page = self.read("guide/index.html")
@@ -479,10 +501,10 @@ class Website(unittest.TestCase):
             REPO_URL + "/releases/tag/v0.2.0-preview.13",
             REPO_URL + f"/releases/tag/{PREVIEW}",
             REPO_URL + f"/releases/download/{PREVIEW}/agents-collab-skill.zip",
-            REPO_URL + f"/releases/download/{PREVIEW}/agents-collab-0.1.10-darwin-arm64.tar.gz",
-            REPO_URL + f"/blob/{PREVIEW}/docs/guide.md#freehand-setup",
+            REPO_URL + f"/releases/download/{PREVIEW}/{PREVIEW_CLI}",
+            REPO_URL + "/blob/main/docs/guide.md#freehand-setup",
             REPO_URL + f"/blob/{PREVIEW}/docs/guide.md#migrate-an-existing-cursor-profile",
-            REPO_URL + f"/blob/{PREVIEW}/docs/guide.md#add-an-experimental-freehand-reviewer",
+            REPO_URL + "/blob/main/docs/guide.md#add-an-experimental-freehand-reviewer",
             REPO_URL + f"/blob/{PREVIEW}/skills/agents-collab/references/scheduled-worker.md",
             REPO_URL + f"/releases/download/{PREVIEW}/SHA256SUMS",
             REPO_URL + "/blob/v0.1.1/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",

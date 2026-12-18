@@ -44,9 +44,17 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Preview.15 prerelease
+
+[Preview.15](releases/v0.2.0-preview.15.md) shipped on December 18 for explicit
+review from interactive Freehand. Use the [current setup guide](guide.md#freehand-setup)
+with the verified skill ZIP and optional macOS arm64 CLI `0.1.11`. The tagged
+setup guide still points to preview.14. The new CLI archive name distinguishes
+it from both `0.1.10` downloads. [Verification and open limits](tickets/transport-08-release-regression.md#december-18-preview15-publication)
+
 ### Preview.14 prerelease
 
-The [public prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14) targets the [verified commit](https://github.com/jaredchu/agents-collab/commit/e99e89f532ad152f6e737517e97627710b3479c6).
+The [preview.14 prerelease](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14) targets the [verified commit](https://github.com/jaredchu/agents-collab/commit/e99e89f532ad152f6e737517e97627710b3479c6).
 The pinned gate passed all 690 offline tests. The release-mode build and
 anonymous downloads matched the tested 26-file skill ZIP and remapped
 macOS arm64 CLI. Both preview.13 and preview.14 report CLI 0.1.10; use
@@ -67,15 +75,7 @@ CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
 
-### Preview.15 preparation (unreleased)
-
-The candidate pairs the Freehand skill with CLI `0.1.11` for explicit review
-of existing changes. The new version distinguishes the CLI archive from
-preview.13 and preview.14. See the [unreleased changes](../CHANGELOG.md#unreleased).
-Keep the published setup pins on preview.14 until replacement assets are
-verified. Live writer qualification and unattended execution are out of scope.
-
-### Finding ID diagnostics (unreleased)
+### Finding ID diagnostics (preview.15)
 
 The CLI now explains the [finding ID syntax](cli.md#finding-identity) instead
 of reporting a project or task error for IDs such as `finding.1`. The
@@ -97,7 +97,7 @@ review requirements and the record engine's timing limits remain unchanged.
 
 ### Freehand lead checks
 
-The unreleased [profile wizard](guide.md#interactive-setup-recommended) labels transport
+The preview.15 [profile wizard](guide.md#interactive-setup-recommended) labels transport
 requirements before selection. Manual review from Freehand uses `claude-cli`;
 a separate Freehand reviewer still needs explicit profile configuration and
 CLI records. The wizard does not probe the backend or change routing defaults.
@@ -1031,7 +1031,7 @@ which passed 132 Rust and 309 Python tests.
   found that Freehand 0.1.5 offers only Bash, which the brief forbids. The
   two-file policy also blocked runtime logging before command launch. Keep
   the writer on hold until the brief and isolation requirements are met.
-  The unreleased [writer procedure](../skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
+  The preview.15 [writer procedure](../skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
   puts these checks before launch intent. The host performs them; the CLI
   does not enforce them.
   The [Claude packet-only check](tickets/transport-08-release-regression.md#december-16-claude-packet-only-controls)

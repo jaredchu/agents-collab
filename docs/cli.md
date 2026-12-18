@@ -11,23 +11,24 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[preview.14 downloads](releases/v0.2.0-preview.14.md#downloads)
-include CLI v0.1.10 for macOS arm64. Verify the archive SHA-256 against that
-release's `SHA256SUMS`, not the website download list. Preview.13 has the
-same CLI version and archive name but different bytes. Use the preview.14
-skill and archive together. Check `agents-collab backend capabilities --json`
+[preview.15 downloads](releases/v0.2.0-preview.15.md#downloads)
+include CLI `0.1.11` for macOS arm64. Verify the archive SHA-256 against that
+release's `SHA256SUMS`, not the website download list. Use the preview.15
+skill and CLI together. Do not reuse a `0.1.10` archive: preview.13 and
+preview.14 used that same filename for different bytes.
+Check `agents-collab backend capabilities --json`
 for `finding_identity: 1` and the selected transport.
 
 Earlier versions introduced Grok Build review (v0.1.3), Antigravity review
 (v0.1.2), automatic chunking and subscription status/watch (v0.1.7), and the
 [single-turn stream check](#check-a-single-turn-antigravity-stream) (v0.1.8).
-These are historical milestones, not upgrade targets. For preview.14, check
+These are historical milestones, not upgrade targets. For preview.15, check
 that each external transport is listed, and require `agy_auto_chunks` for
 automatic Antigravity chunking.
 
 For [FreeHand reviewing](#import-a-freehand-review-with-its-event-stream)
 or [FreeHand writing](#complete-a-freehand-writer-with-its-event-stream), use
-the preview.14 pair. Live delegated edits remain on hold. The experimental
+the preview.15 pair. Live delegated edits remain on hold. The experimental
 route expects a separately installed FreeHand CLI 0.1.5 and host-supervised
 execution.
 Older backends cannot open FreeHand writer records in format 9.

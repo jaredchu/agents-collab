@@ -15,16 +15,16 @@ with approved ACP file tools, host checks and independent review.
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
-> **[Freehand preview · v0.2.0-preview.14](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14)** ·
-> [Release notes and downloads](docs/releases/v0.2.0-preview.14.md) ·
+> **[Freehand preview · v0.2.0-preview.15](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.15)** ·
+> [Release notes and downloads](docs/releases/v0.2.0-preview.15.md) ·
 > [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## Quick start
 
 ### Freehand
 
-1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-skill.zip) and
-   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS). Follow the
+1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.15/agents-collab-skill.zip) and
+   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.15/SHA256SUMS). Follow the
    [Freehand setup](docs/guide.md#freehand-setup) to verify and copy the skill
    into `.agents/skills/agents-collab` in a trusted project. Check `freehand skills`.
 2. Keep your existing profile or create one with Python 3.9+ from the project root:
@@ -36,9 +36,9 @@ with approved ACP file tools, host checks and independent review.
 
    Keep the current lead as writer. For manual records, choose one `claude-cli`
    reviewer with existing authorized access. A separate Freehand reviewer needs
-   the [matching preview.14 CLI](docs/cli.md#optional-backend-installation).
-   Verify `finding_identity: 1` and the selected transport; both preview.13 and
-   preview.14 report CLI `0.1.10`.
+   the [matching preview.15 CLI](docs/cli.md#optional-backend-installation).
+   Use CLI `0.1.11` and verify `finding_identity: 1` and the selected transport.
+   Do not reuse the `0.1.10` archive from preview.13 or preview.14.
 3. Start a fresh Freehand session. Name the change and ask explicitly:
 
    ```text

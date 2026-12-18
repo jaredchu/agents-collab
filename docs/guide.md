@@ -9,9 +9,9 @@ See the [README](../README.md#what-it-is-not) for the current limits.
 
 ### Freehand setup
 
-Choose the [preview.14 ZIP](#from-the-release-zip) or the tagged checkout
+Choose the [preview.15 ZIP](#from-the-release-zip) or the tagged checkout
 below. Install the skill only once. For a checkout, set `source_root` to the
-absolute path of the `v0.2.0-preview.14` checkout and run this from a trusted target project.
+absolute path of the `v0.2.0-preview.15` checkout and run this from a trusted target project.
 Use Python 3.9+ and [Freehand CLI](https://github.com/microsoft/FreeHand).
 The following command preserves any existing installation:
 
@@ -78,13 +78,13 @@ for that release’s guarded copy. The command does not create or overwrite
 
 For this older installation, follow the user-level instructions under
 [profile setup](#2-create-or-keep-a-profile). Do not pair its skill with a
-preview.14 backend.
+preview.14 or preview.15 backend.
 
 ### Optional executable backend
 
 The manual workflow needs no executable backend. To enable local snapshots,
 sealed packets and structural lifecycle records, use the separately packaged
-[preview.14 Rust backend and installer](cli.md#optional-backend-installation)
+[preview.15 Rust backend and installer](cli.md#optional-backend-installation)
 with the matching skill. Its setting
 is `~/.config/agents-collab/backend.json`; installation and enablement preserve
 the collaboration profile. This does not add automatic model dispatch or make
@@ -105,8 +105,8 @@ source repository is https://github.com/jaredchu/agents-collab
 
 ### From the release ZIP
 
-Save the [preview.14 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/agents-collab-skill.zip).
-Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.14/SHA256SUMS).
+Save the [preview.15 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.15/agents-collab-skill.zip).
+Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.15/SHA256SUMS).
 From your trusted project root, run the following command. Adjust the first
 line to match the download location. It checks the ZIP digest before copying
 and refuses an existing destination, including a symlink.
@@ -117,9 +117,9 @@ import hashlib, io, shutil, sys, tempfile, zipfile
 from pathlib import Path
 
 archive = Path(sys.argv[1]).read_bytes()
-expected = "f118b58c5fdec8787c42c221dc0b7e49fe2cfaa3c37bda7cab0e817a2a3ba2a8"
+expected = "5680fe19b24fb3e7a7864863d54651a0763a8ab933ebe43a981c751b3715f156"
 if hashlib.sha256(archive).hexdigest() != expected:
-    raise SystemExit("Not the preview.14 skill ZIP; nothing copied")
+    raise SystemExit("Not the preview.15 skill ZIP; nothing copied")
 dest = Path(".agents/skills/agents-collab")
 if dest.exists() or dest.is_symlink():
     raise SystemExit("Existing skill left unchanged")
@@ -135,7 +135,7 @@ selection. A profile and an existing provider login are separate from the skill.
 
 ### From a repository checkout
 
-Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.14`
+Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.15`
 checkout instead of the ZIP.
 
 ### Copy to the user skills directory
@@ -383,7 +383,7 @@ covers the sandbox check, prompt file and terminal-stream import.
 ### Add an experimental FreeHand reviewer
 
 Use a compatible skill and backend pair. For [Freehand as lead](#freehand-setup),
-use the [preview.14 pair](cli.md#optional-backend-installation) with
+use the [preview.15 pair](cli.md#optional-backend-installation) with
 `finding_identity: 1`. The earlier preview.13 backend predates that change.
 Confirm that `backend capabilities --json` lists `freehand-cli` and advertises
 `freehand_artifact_reference` and `freehand_packet_reference` for short
@@ -408,7 +408,7 @@ covers dispatch, evidence capture and import.
 
 Live delegated editing is on hold pending tool and isolation checks. A
 capability is not evidence of isolation. For offline fixtures, use the
-matching preview.14 pair and confirm `freehand_writer: true`
+matching preview.15 pair and confirm `freehand_writer: true`
 in `backend capabilities --json`. Define an agent using the
 [`freehand-cli` profile entry above](#add-an-experimental-freehand-reviewer).
 Select the agent explicitly with `start --writer AGENT` or put it in an
