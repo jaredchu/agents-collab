@@ -568,6 +568,25 @@ class BuildScript(unittest.TestCase):
                 self.assertIn("Start with a letter or digit, then use letters, digits, `_` or `-`", rule)
                 self.assertIn("`finding-1` is valid and `finding.1` is not", rule)
 
+    def test_packaged_freehand_writer_preflight_precedes_launch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "skill.zip"
+            build.build_package_zip(path)
+            with zipfile.ZipFile(path) as archive:
+                skill = archive.read("agents-collab/SKILL.md").decode("utf-8")
+                backend = archive.read("agents-collab/references/backend.md").decode("utf-8")
+                protocol = archive.read("agents-collab/references/review-protocol.md").decode("utf-8")
+        link = "review-protocol.md#freehand-cli-writer"
+        self.assertIn(link, skill.split("`assignment`", 1)[0])
+        dispatch = backend.split("#### FreeHand dispatch", 1)[1].split("`freehand-dispatch", 1)[0]
+        self.assertIn(link, dispatch)
+        writer = protocol.split("## FreeHand CLI writer", 1)[1].split("\n## ", 1)[0]
+        preflight = " ".join(writer.split("`freehand-dispatch`", 1)[0].split())
+        for phrase in ("on hold", "`freehand_writer`", "before `assignment`", "only Bash",
+                       "explicit owner approval for shell use", "runtime logs", "leave the writer pending"):
+            with self.subTest(requirement=phrase):
+                self.assertIn(phrase, preflight)
+
     def test_curated_list_matches_package_folder(self):
         actual = sorted(p.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("*")
                         if p.is_file() and "__pycache__" not in p.parts
