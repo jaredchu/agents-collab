@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bump the optional macOS arm64 CLI to `0.1.11` so its archive has a
+  distinct name from the `0.1.10` downloads in preview.13 and preview.14.
 - Document the [Freehand writer hold](skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
   and the tool and isolation checks required before recording launch intent.
 - Show which reviewers require CLI records or native delegation in the
