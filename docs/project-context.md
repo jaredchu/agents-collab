@@ -67,6 +67,14 @@ CLI refused import because the saved session lacked the evidence to verify it.
 [Matched trials](experiments.md#5-matched-review-effort-pilot) ·
 [Transport verification](verification-history.md#observed-neon-import-boundary-on-preview8)
 
+### Preview.15 preparation (unreleased)
+
+The candidate pairs the Freehand skill with CLI `0.1.11` for explicit review
+of existing changes. The new version distinguishes the CLI archive from
+preview.13 and preview.14. See the [unreleased changes](../CHANGELOG.md#unreleased).
+Keep the published setup pins on preview.14 until replacement assets are
+verified. Live writer qualification and unattended execution are out of scope.
+
 ### Finding ID diagnostics (unreleased)
 
 The CLI now explains the [finding ID syntax](cli.md#finding-identity) instead
