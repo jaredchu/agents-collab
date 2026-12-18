@@ -29,6 +29,10 @@ record to bypass a frozen reviewer. On resume, verify the existing packet,
 artifact and receipt before reusing a result. Never redispatch completed work.
 This review route does not qualify automated writing or scheduled sessions.
 
+Live writing by a delegated `freehand-cli` worker is on hold. Check the
+[writer prerequisites](references/review-protocol.md#freehand-cli-writer)
+before creating a writer assignment, including when a recipe selects the worker.
+
 A separate [experimental scheduled host](references/scheduled-worker.md)
 can supervise one recorded packet-only assignment with a preapproved isolated
 runner. No runner or grant is supplied; scheduler metadata alone never permits

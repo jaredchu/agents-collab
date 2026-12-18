@@ -910,6 +910,10 @@ the evidence. See the [Grok Build review procedure](review-protocol.md#fresh-gro
 
 #### FreeHand dispatch
 
+For a **writer**, check the [FreeHand writer prerequisites](review-protocol.md#freehand-cli-writer)
+before `assignment` or `observe --state launching`. Live delegated writing
+is on hold. The renderer runs after launch intent, too late for this check.
+
 For an experimental `freehand-cli` writer or reviewer, run
 `freehand-dispatch --record RECORD --assignment ID` after launch intent commits.
 It returns headless arguments, the exact stdin message and its hash. The host

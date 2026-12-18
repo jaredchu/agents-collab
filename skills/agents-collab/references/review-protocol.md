@@ -613,9 +613,25 @@ needed to keep reviewers apart.
 
 ## FreeHand CLI writer
 
-This experimental path requires CLI records and the `freehand_writer`
-capability. Check the FreeHand version, configured exact model, effort and
-authorized sign-in as for [review](#fresh-freehand-cli-review).
+**Live delegated writing is on hold.** This experimental route requires
+CLI records and the `freehand_writer` capability. Neither grants permission
+to edit. Check the following before `assignment` records launch intent,
+including when a writer recipe selects FreeHand:
+
+- **Tools:** FreeHand 0.1.5 offers only Bash. Do not dispatch a brief that
+  forbids shell use on this client. A synthetic `edit_file` event does not
+  establish editor support. Require a supported non-shell editor or a revised
+  brief with explicit owner approval for shell use.
+- **Isolation:** The two-file rehearsal policy blocked runtime logs before
+  Bash started. Verify that the runtime can log while the actual tool process
+  can edit only the approved files and cannot access credentials, private
+  runtime state, host checks or reviewer files. Do not widen write access to
+  make logging work.
+
+If either check is unmet, leave the writer pending and report the blocker.
+Require fresh owner approval for any live trial. Check the FreeHand version,
+configured exact model, effort and existing authorized sign-in as for
+[review](#fresh-freehand-cli-review).
 
 1. Set the assignment's editable scope, fixed acceptance checks and time
    bound. Prepare a disposable checkout and fresh runtime state. Give the
