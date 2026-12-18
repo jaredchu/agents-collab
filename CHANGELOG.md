@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Point the installation guides and website at the verified preview.15
+  archives. The source tag itself still contains preview.14 setup pins.
+
+## v0.2.0-preview.15
+
 - Bump the optional macOS arm64 CLI to `0.1.11` so its archive has a
   distinct name from the `0.1.10` downloads in preview.13 and preview.14.
 - Document the [Freehand writer hold](skills/agents-collab/references/review-protocol.md#freehand-cli-writer)
@@ -13,6 +18,8 @@
   Both schemas accept `finding-1` and reject `finding.1`.
 - Update the setup guide and website to use the preview.14 Freehand workflow
   and verify the published ZIP before copying it into a trusted project.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.15.md)
 
 ## v0.2.0-preview.14
 

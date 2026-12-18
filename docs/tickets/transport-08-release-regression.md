@@ -5,6 +5,22 @@ retirement with the Freehand lead and supervised Antigravity writer work.
 The December 14 baseline below predates those changes. Full live release
 qualification is still pending.
 
+## December 18 preview.15 publication
+
+[Preview.15](../releases/v0.2.0-preview.15.md) pairs the 26-file skill with
+CLI `0.1.11` for explicit Freehand review. The [tagged merge](https://github.com/jaredchu/agents-collab/commit/0c7ea8326b84db141a7169f3ff442633f638d781)
+passed the [post-merge gate](https://github.com/jaredchu/agents-collab/actions/runs/50261642003):
+214 Rust tests, 421 Python tests and 60 offline writer evaluations. No tests
+were skipped or ignored. Test names matched the optimized rehearsal.
+
+Two remapped builds from the merge on the same host and toolchain reproduced
+both archives, the checksum list and all 22 site files. Anonymous downloads
+of all three [release assets](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.15)
+matched the prepared bytes. All ZIP entries matched the tag. The CLI manifest,
+executable and license verified. The website checksum list covers the ZIP
+and example profile, not the CLI. Keep the live checks open: this release
+adds writer guidance, not enforcement or live qualification.
+
 ## December 16 preview.14 publication
 
 [Preview.14](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.14) is a public prerelease for explicit review from Freehand.
