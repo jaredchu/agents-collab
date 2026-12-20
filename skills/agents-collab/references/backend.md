@@ -879,6 +879,24 @@ verify both files before sealing the artifact for review.
 
 #### Grok Build dispatch
 
+The proposal timer defaults to 120 seconds. On `grok-writer-run`, set
+`--timeout-seconds` (1–600) only within the frozen task limits. The helper
+caps the wait at the remaining assignment time. Do not change a frozen
+limit, upgrade the record CLI or redispatch on your own.
+
+**Proposal retry is distinct from file recovery.** With capability
+`grok_proposal_retry: 1` and explicit owner authorization, a declared
+decision authority may repeat `grok-writer-run` **once** with
+`--approve-retry HASH`. The routine review opt-in route does not allow
+this retry. Use the latest interrupted observation's `raw`
+hash from `show` and verify `check`. First confirm a timed-out, reaped
+first proposal on the same client and active format 13 assignment, empty
+stdout and stderr, no output or file work, and an unexpired deadline.
+Generic legacy errors alone are not proof. Stop on uncertainty, quota or
+access limits. The new session uses the same frozen inputs. Keep both
+attempts and use the new inference ID for approval, completion and any
+later file recovery. An older CLI cannot replay the new retry receipt.
+
 For a `grok-build-writer`, use `grok-writer-run` and `grok-writer-acp`
 as described in [configuration](configuration.md). If the latter reports a
 recorded interruption, inspect `show` and `check` before doing anything

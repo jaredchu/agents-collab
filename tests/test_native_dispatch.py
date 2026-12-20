@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -46,6 +47,23 @@ class GrokWriterPromptTests(unittest.TestCase):
         self.assertEqual(payload["requirements"], sealed["requirements"])
         self.assertEqual(payload["authority_boundaries"], sealed["authority_boundaries"])
 
+    def test_opt_in_route_requires_stable_writer_session(self):
+        state = {'state': 'active', 'schema_version': 13,
+                 'spec': {'decision_authorities': ['lead'], 'review_required': True}}
+        with self.assertRaisesRegex(ValueError, 'stable writer session'):
+            backend.grok_retry_job(state, argparse.Namespace(actor='lead'), {'grok_proposal_retry': 1})
+
+    def test_writer_proposal_budget(self):
+        with mock.patch.object(grok_writer.time, 'time', return_value=1000.5):
+            for invalid in (0, -1, True, 601, 1.5):
+                with self.assertRaises(ValueError):
+                    grok_writer.proposal_budget(invalid, 1800)
+            self.assertEqual(grok_writer.proposal_budget(600, 1800), 600)
+            self.assertEqual(grok_writer.proposal_budget(480, 1010), 9.5)
+            for expired in (None, 1000, 1001):
+                with self.assertRaisesRegex(ValueError, 'deadline'):
+                    grok_writer.proposal_budget(120, expired)
+
     def test_timeout_error_does_not_expose_frozen_prompt(self):
         marker = "unique frozen source marker"
         with tempfile.TemporaryDirectory() as temporary:
@@ -57,9 +75,11 @@ class GrokWriterPromptTests(unittest.TestCase):
             with mock.patch.object(grok_writer.sys, "platform", "darwin"), \
                  mock.patch.object(grok_writer.platform, "machine", return_value="arm64"), \
                  mock.patch.object(grok_writer.subprocess, "run",
-                                   side_effect=subprocess.TimeoutExpired(["grok", marker], 120)):
+                                   side_effect=subprocess.TimeoutExpired(["grok", marker], 300)) as child:
                 with self.assertRaisesRegex(ValueError, "Grok writer timed out") as raised:
-                    grok_writer.run(root / "grok", runtime, root, "session", marker, credential)
+                    grok_writer.run(root / "grok", runtime, root, "session", marker, credential,
+                                    timeout=300, deadline=int(time.time()) + 600)
+            self.assertEqual(child.call_args.kwargs["timeout"], 300)
             self.assertNotIn(marker, str(raised.exception))
             self.assertTrue(raised.exception.__suppress_context__)
             self.assertFalse((runtime / "grok-home/auth.json").is_symlink())
@@ -628,6 +648,63 @@ class NativeDispatchEngineTests(unittest.TestCase):
         return record,context,output,json.loads(out)
 
     def test_grok_recovery_binds_one_confirmed_prefix_to_one_fresh_file_turn(self):
+        self.grok_recovery(retry=False)
+
+    def test_grok_proposal_retry_before_file_recovery(self):
+        self.grok_recovery(retry=True)
+
+    def test_grok_retry_rejects_forged_links_and_second_reservation(self):
+        profile = json.loads(self.profile.read_text())
+        profile['agents']['writer'].update(transport='grok-build-writer', model='grok-4.7')
+        self.profile.write_text(json.dumps(profile))
+        record, _, _, _ = self.prepared('writer')
+        args = argparse.Namespace(config=str(self.config), actor='lead')
+        adapter = backend.Backend(args)
+        adapter.bind(record)
+        adapter.begin('offline-test')
+
+        def observe(status, session, **fields):
+            receipt = dict(schema_version=1, assignment='job-1', state=status, invocation=session,
+                           process_start=None, interface_model='grok-4.7', interface_effort='medium',
+                           observed_model=None, observed_effort=None, exit_code=None, reason='Fixture',
+                           reconciled=True, absence_established=True, boundary_observations='Fixture')
+            receipt.update(fields)
+            adapter.mutation('assignment', 'observe', receipt)
+
+        def last():
+            return adapter.call('task', 'show')['record']['assignments'][0]['observations'][-1]['raw']
+
+        observe('running', 'first')
+        observe('interrupted', 'first', reason=backend.GROK_LEGACY_REASON)
+        stop = last()
+        for session, reference, actor in [('first', stop, 'lead'), ('second', 'stale', 'lead'),
+                                          ('second', stop, 'other')]:
+            args.actor = actor
+            with self.assertRaises(ValueError):
+                observe('running', session, grok_proposal_retry=reference)
+            self.assertEqual(last(), stop)
+        args.actor = 'lead'
+        observe('running', 'second', grok_proposal_retry=stop)
+        with contextlib.closing(sqlite3.connect(Path(record) / 'state.sqlite3')) as db:
+            saved = db.execute('SELECT body FROM state WHERE singleton=1').fetchone()[0]
+            for change in ('late', 'wrong-authority'):
+                state = json.loads(saved)
+                job = state['assignments'][0]
+                if change == 'late':
+                    job['observations'][-1]['at'] = job['deadline']
+                else:
+                    state['events'][-1]['actor'] = 'other'
+                db.execute('UPDATE state SET body=? WHERE singleton=1', (json.dumps(state),))
+                db.commit()
+                self.assertEqual(self.invoke('check', '--record', record)[0], 1, change)
+            db.execute('UPDATE state SET body=? WHERE singleton=1', (saved,))
+            db.commit()
+        observe('interrupted', 'second', reason=backend.GROK_TIMEOUT_REASON)
+        with self.assertRaisesRegex(ValueError, 'one interrupted first attempt'):
+            observe('running', 'third', grok_proposal_retry=last())
+        self.assertEqual(adapter.call('task', 'check')['committed_status'], 'verified')
+
+    def grok_recovery(self, *, retry):
         profile = json.loads(self.profile.read_text())
         profile['agents']['writer'].update(transport='grok-build-writer', model='grok-4.7')
         self.profile.write_text(json.dumps(profile))
@@ -647,7 +724,15 @@ class NativeDispatchEngineTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             return json.loads(out)
 
-        def proposal(client, runtime, attempt, session, prompt, credential):
+        def proposal(client, runtime, attempt, session, prompt, credential, *, timeout, deadline):
+            if retry and attempt.name != 'retry':
+                self.assertEqual(timeout, 120)
+                (runtime / 'grok-home').mkdir()
+                (attempt / 'grok-writer.sb').write_text('test policy')
+                for name in ('stdout.json', 'stderr.txt'):
+                    (attempt / name).touch()
+                raise grok_writer.ProposalTimeout('Synthetic timeout')
+            self.assertEqual(timeout, 360 if retry else 120)
             body = {'assignment': 'job-1', 'packet': context['packet'], 'artifact': context['artifact'],
                     'files': [{'path': k, 'content': v} for k, v in changes.items()]}
             raw = grok_acp.encode({'type': 'result', 'subtype': 'success', 'stopReason': 'end_turn',
@@ -664,8 +749,48 @@ class NativeDispatchEngineTests(unittest.TestCase):
              mock.patch.object(grok_writer, 'credential_store', return_value=None), \
              mock.patch.object(grok_writer, 'run', side_effect=proposal) as inference, \
              mock.patch.object(grok_acp, 'run', side_effect=synthetic_acp_turn) as turns:
-            session = run('grok-writer-run', *job)['session']
+            launch = ['grok-writer-run', *job]
+            attempt = host / 'grok-writer' / backend.safe.digest(b'job-1')
             original = assignment()
+            if retry:
+                self.assertIn('timeout must be', self.invoke(*launch, '--timeout-seconds', '601')[2])
+                self.assertFalse(attempt.exists())
+                self.assertIn('Synthetic timeout', self.invoke(*launch)[2])
+                interrupted = assignment()
+                stop = interrupted['observations'][-1]
+                self.assertEqual(interrupted['state'], 'interrupted')
+                self.assertEqual(self.invoke(*launch)[0], 1)
+                self.assertIn('exact reconciled', self.invoke(*launch, '--approve-retry', 'stale')[2])
+                launch += ['--approve-retry', stop['raw'], '--timeout-seconds', '360']
+                with mock.patch.object(backend, 'require_grok_writer', return_value={'grok_writer': 2}):
+                    self.assertIn('lacks Grok proposal retry', self.invoke(*launch)[2])
+                self.assertIn('authority', self.invoke(*launch, '--actor', 'stranger')[2])
+                for name in ('stdout.json', 'stderr.txt', 'binding.json', 'acp-witness.json'):
+                    path = attempt / name
+                    prior = path.read_bytes() if path.exists() else None
+                    path.write_bytes(b'{}')
+                    self.assertIn('matching empty attempt', self.invoke(*launch)[2])
+                    if prior is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(prior)
+                self.assertEqual(assignment(), interrupted)
+                inference.assert_called_once()
+                first = (attempt / 'binding.json').read_bytes()
+            session = run(*launch)['session']
+            if retry:
+                after = assignment()
+                self.assertEqual(after['observations'][:-1], interrupted['observations'])
+                self.assertEqual(after['observations'][-1]['receipt']['grok_proposal_retry'], stop['raw'])
+                self.assertNotEqual(session, stop['receipt']['invocation'])
+                self.assertEqual((attempt / 'binding.json').read_bytes(), first)
+                self.assertEqual(inference.call_args.args[4], inference.call_args_list[0].args[4])
+                self.assertEqual(inference.call_args.kwargs['deadline'], original['deadline'])
+                self.assertEqual(self.invoke(*launch)[0], 1)
+                with backend.open_attempt_lock(attempt):
+                    self.assertEqual(self.invoke(*acp)[0], 1)
+                    turns.assert_not_called()
+                attempt = attempt / 'retry'
             code, _, error = self.invoke(*acp)
             self.assertEqual(code, 1)
             self.assertIn('Recorded interrupted ACP writer', error)
@@ -676,7 +801,7 @@ class NativeDispatchEngineTests(unittest.TestCase):
             self.assertTrue(run('check', '--record', record)['completion_blockers'])
             self.assertEqual(self.invoke('observe', *job, '--state', 'running', '--invocation', session,
                                          '--reconciled', '--reason', 'Bypass', '--boundary-observations', 'Test')[0], 1)
-            attempt = host / 'grok-writer' / backend.safe.digest(b'job-1')
+            self.assertEqual(self.invoke('grok-writer-run', *job, '--approve-retry', checkpoint['raw'])[0], 1)
             trace = attempt / 'acp.ndjson'
             original_trace = trace.read_bytes()
             trace.write_bytes(original_trace[:-1])
@@ -686,7 +811,7 @@ class NativeDispatchEngineTests(unittest.TestCase):
             result = run(*acp, '--resume')
             self.assertEqual(self.invoke(*acp, '--resume')[0], 1)
             self.assertEqual(turns.call_count, 2)
-            inference.assert_called_once()
+            self.assertEqual(inference.call_count, 2 if retry else 1)
             resumed = assignment()
             self.assertEqual(resumed['observations'][-1]['receipt']['grok_resume'], checkpoint['raw'])
             self.assertEqual(resumed['deadline'], original['deadline'])
@@ -706,6 +831,10 @@ class NativeDispatchEngineTests(unittest.TestCase):
         complete = ['observe', *job, '--state', 'completed', '--invocation', session, '--exit-code', '0',
                     '--interface-model', 'grok-4.7', '--interface-effort', 'medium', '--boundary-observations',
                     'Synthetic receipts only', '--grok-writer-evidence', str(evidence)]
+        if retry:
+            with backend.open_attempt_lock(attempt.parent):
+                self.assertEqual(self.invoke(*complete)[0], 1)
+                self.assertEqual(assignment(), resumed)
         witness = Path(result['witness'])
         saved = witness.read_bytes()
         altered = json.loads(saved)

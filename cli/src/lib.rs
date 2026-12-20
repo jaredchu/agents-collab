@@ -287,6 +287,8 @@ struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     grok_resume: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    grok_proposal_retry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     agy_launch_nonce: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     agy_resume: Option<agy_writer::Resume>,
@@ -1496,6 +1498,7 @@ fn observe(s: &mut State, r: Receipt, raw: String) -> Result<Option<Value>> {
     );
     let at = now();
     agy_writer::check_recovery_time(a, &a.observations, &r, at)?;
+    grok_writer::check_retry_time(a, &r, at)?;
     let mut launch = None;
     if r.agy_resume.is_some() {
         launch = Some(json!({"resumed_at": at, "deadline": a.deadline}));
@@ -2280,7 +2283,10 @@ fn mutate(
             agy_writer::authorized(s, &receipt, command, actor)?;
             agy_writer::check_next(s, root, &receipt)?;
             grok_writer::check_next(s, root, &receipt)?;
-            if receipt.grok_writer.is_some() || receipt.grok_resume.is_some() {
+            if receipt.grok_writer.is_some()
+                || receipt.grok_resume.is_some()
+                || receipt.grok_proposal_retry.is_some()
+            {
                 ensure!(
                     s.spec
                         .decision_authorities
