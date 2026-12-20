@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.">
   <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
   <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/experiments/#page","url":"https://agents-collab.com/experiments/","name":"AI collaboration experiments and results — Agents Collab","description":"Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.","inLanguage":"en","dateModified":"2026-12-12","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/experiments/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/experiments/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Experiments","item":"https://agents-collab.com/experiments/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/experiments/#page","url":"https://agents-collab.com/experiments/","name":"AI collaboration experiments and results — Agents Collab","description":"Read Agents Collab experiments on independent review, skill activation and the Rust CLI, with methods, results, source artifacts and limitations.","inLanguage":"en","dateModified":"2026-12-20","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/experiments/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/experiments/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Experiments","item":"https://agents-collab.com/experiments/"}]}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -51,8 +51,25 @@
       <p class="kicker">Lab notebook</p>
       <p class="breadcrumb"><a href="../">Home</a> / Experiments</p>
       <h1>Testing collaboration and its tooling</h1>
-      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-12">12 December 2026</time></p>
-      <p class="lede">Matched Opus trials compared requested reasoning effort on small synthetic reviews and repairs. A separate Antigravity test checked whether the CLI could verify the evidence behind a large review. Earlier CLI, quality and routing studies follow.</p>
+      <p class="page-meta">Project by <a href="https://cv.jaredchu.com/">Jared Chu</a> · Updated <time datetime="2026-12-20">20 December 2026</time></p>
+      <p class="lede">How much does a second reviewer add? Our latest pilot compared three reviewers on the same code and ran their examples. Earlier studies cover reasoning effort, tools and routing.</p>
+
+      <h2 id="trio-review"><span class="num">20 December 2026 · Reviewer pilot</span>Three reviewers found the same four bugs. One example didn’t fail.</h2>
+      <p>Claude Opus 5.5, Gemini 4 Neon and Grok 4.7 each reviewed four synthetic Python changes and one follow-up. All three caught every seeded defect, passed the clean change and recognized the repair. No reviewer found a defect the others missed.</p>
+      <p>One billing example separated them. Grok correctly flagged a precision error but predicted a one-cent shortfall on an input that Python billed correctly. Opus and Neon supplied inputs that failed. All three proposed the same integer fix.</p>
+      <div class="table-wrap" role="region" aria-labelledby="trio-caption" tabindex="0">
+        <table>
+          <caption id="trio-caption">Five reviews per workflow, High effort requested</caption>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Opus</th><th scope="col">Neon</th><th scope="col">Grok</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Bugs with a reproducing example</th><td>4/4</td><td>4/4</td><td>3/4</td></tr>
+            <tr><th scope="row">Unedited reviews imported</th><td>5/5</td><td>5/5</td><td>5/5</td></tr>
+            <tr><th scope="row">Median time to exit</th><td>23.6 s</td><td>77.2 s</td><td>118.7 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>We timed each scored client process, excluding setup, import and one failed Claude login before inference. That assignment resumed with identical input. No model answer was retried. With one run per case and different clients, these times describe the pilot, not a general speed ranking.</p>
+      <p><a href="https://github.com/jaredchu/agents-collab/blob/main/evals/trio-review/2026-12-20/results.md">All 15 results, method and offline replay</a> · <a href="https://github.com/jaredchu/agents-collab/blob/main/evals/trio-review/2026-12-20/fixtures.json">Requirements and source hashes</a></p>
 
       <h2 id="astra-freehand-model-comparison"><span class="num">12 December 2026 · Matched writer and review experiment</span>GPT-6.3 and GPT-6.2 Astra through FreeHand</h2>
       <p>Both model versions used FreeHand 0.1.5 on the same two-file invoice repair, clean clamp refactor, and seeded pagination regression.</p>

@@ -852,6 +852,11 @@ which passed 132 Rust and 309 Python tests.
 
 ### Completed milestones
 
+- [x] Complete the [three-reviewer pilot](../evals/trio-review/2026-12-20/results.md)
+  on December 20. All 15 answers imported unchanged after one pre-inference
+  startup failure. Detection tied on four seeded defects, but one proposed
+  billing example did not fail. No general ranking or routing change follows.
+
 - [x] Publish the [experimental record backend](releases/v0.1.1.md) and
   the [effort policy preview](releases/v0.2.0-preview.1.md).
 - [x] Publish [preview.2](releases/v0.2.0-preview.2.md) and verify live
