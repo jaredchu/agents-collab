@@ -9,9 +9,9 @@ See the [README](../README.md#what-it-is-not) for the current limits.
 
 ### Freehand setup
 
-Choose the [preview.16 ZIP](#from-the-release-zip) or the tagged checkout
+Choose the [preview.17 ZIP](#from-the-release-zip) or the tagged checkout
 below. Install the skill only once. For a checkout, set `source_root` to the
-absolute path of the `v0.2.0-preview.16` checkout and run this from a trusted target project.
+absolute path of the `v0.2.0-preview.17` checkout and run this from a trusted target project.
 Use Python 3.9+ and [Freehand CLI](https://github.com/microsoft/FreeHand).
 The following command preserves any existing installation:
 
@@ -78,13 +78,13 @@ for that release’s guarded copy. The command does not create or overwrite
 
 For this older installation, follow the user-level instructions under
 [profile setup](#2-create-or-keep-a-profile). Do not pair its skill with a
-preview.14, preview.15 or preview.16 backend.
+preview.14, preview.15, preview.16 or preview.17 backend.
 
 ### Optional executable backend
 
 The manual workflow needs no executable backend. To enable local snapshots,
 sealed packets and structural lifecycle records, use the separately packaged
-[preview.16 Rust backend and installer](cli.md#optional-backend-installation)
+[preview.17 Rust backend and installer](cli.md#optional-backend-installation)
 with the matching skill. Its setting
 is `~/.config/agents-collab/backend.json`; installation and enablement preserve
 the collaboration profile. This does not add automatic model dispatch or make
@@ -105,8 +105,8 @@ source repository is https://github.com/jaredchu/agents-collab
 
 ### From the release ZIP
 
-Save the [preview.16 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.16/agents-collab-skill.zip).
-Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.16/SHA256SUMS).
+Save the [preview.17 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.17/agents-collab-skill.zip).
+Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.17/SHA256SUMS).
 From your trusted project root, run the following command. Adjust the first
 line to match the download location. It checks the ZIP digest before copying
 and refuses an existing destination, including a symlink.
@@ -117,9 +117,9 @@ import hashlib, io, shutil, sys, tempfile, zipfile
 from pathlib import Path
 
 archive = Path(sys.argv[1]).read_bytes()
-expected = "40b78d4e97be38db093baa7a5b4097629a505e5a5baf31f83cd75265269887fe"
+expected = "1176705a3adfcb75e518735f55391610894bd9010b718acf6374cc8d10f56a1a"
 if hashlib.sha256(archive).hexdigest() != expected:
-    raise SystemExit("Not the preview.16 skill ZIP; nothing copied")
+    raise SystemExit("Not the preview.17 skill ZIP; nothing copied")
 dest = Path(".agents/skills/agents-collab")
 if dest.exists() or dest.is_symlink():
     raise SystemExit("Existing skill left unchanged")
@@ -135,7 +135,7 @@ selection. A profile and an existing provider login are separate from the skill.
 
 ### From a repository checkout
 
-Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.16`
+Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.17`
 checkout instead of the ZIP.
 
 ### Copy to the user skills directory
@@ -382,10 +382,15 @@ covers the sandbox check, prompt file and terminal-stream import.
 
 ### Add an experimental Grok Build writer
 
-Use the preview.16 skill with the verified macOS arm64 CLI `0.1.11`. The
-archive is unchanged from preview.15. Check `agents-collab backend capabilities --json`
+Use the preview.17 skill with the verified macOS arm64 CLI `0.1.12`.
+Check `agents-collab backend capabilities --json`
 for `grok_writer: 2` and, before resuming an interrupted file turn,
-`grok_writer_recovery: 1`. Add a separate entry under `agents` in the private profile:
+`grok_writer_recovery: 1`. Proposal retry is different: it requires
+`grok_proposal_retry: 1` and explicit owner approval. Only a declared
+decision authority may initiate it after confirming the first process is
+gone and checking the other [retry prerequisites](cli.md#run-and-complete-an-authenticated-grok-writer-proposal).
+Older CLIs cannot replay a record containing a retry. Add a separate entry
+under `agents` in the private profile:
 
 ```json
 "grok-writer": {
@@ -405,7 +410,7 @@ runs separate acceptance checks and requests independent review. Follow the
 ### Add an experimental FreeHand reviewer
 
 Use a compatible skill and backend pair. For [Freehand as lead](#freehand-setup),
-use the [preview.16 pair](cli.md#optional-backend-installation) with
+use the [preview.17 pair](cli.md#optional-backend-installation) with
 `finding_identity: 1`. The earlier preview.13 backend predates that change.
 Confirm that `backend capabilities --json` lists `freehand-cli` and advertises
 `freehand_artifact_reference` and `freehand_packet_reference` for short
@@ -430,7 +435,7 @@ covers dispatch, evidence capture and import.
 
 Live delegated editing is on hold pending tool and isolation checks. A
 capability is not evidence of isolation. For offline fixtures, use the
-matching preview.16 pair and confirm `freehand_writer: true`
+matching preview.17 pair and confirm `freehand_writer: true`
 in `backend capabilities --json`. Define an agent using the
 [`freehand-cli` profile entry above](#add-an-experimental-freehand-reviewer).
 Select the agent explicitly with `start --writer AGENT` or put it in an

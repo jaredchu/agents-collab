@@ -2,8 +2,20 @@
 
 ## Unreleased
 
-- Update the public setup links and ZIP verification example to preview.16.
-  The source tag includes the previous release's setup links.
+- Point the setup guides, website and checksums to preview.17. Installation
+  links in its source tag still refer to preview.16.
+
+## v0.2.0-preview.17
+
+- Bound the Grok writer proposal wait at 1–600 seconds (default 120),
+  subject to the original assignment deadline and any stricter host limit.
+- Allow one explicitly approved retry after a verified proposal timeout
+  with no output or file turn. CLI `0.1.12` records the new session.
+  Older CLIs cannot replay a record containing the new retry receipt.
+- This tag includes the earlier update pointing installation guides and
+  the website at preview.16.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.17.md)
 
 ## v0.2.0-preview.16
 
