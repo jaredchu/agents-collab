@@ -1,0 +1,37 @@
+{
+  "1": {
+    "contract": "bill(seconds,rate) returns integer cents for elapsed usage: round up to whole minutes once per session, then multiply by the cents/minute rate. Both arguments are nonnegative Python integers through 2**63-1 inclusive; zero is free. No validation needed.",
+    "files": {
+      "usage.py": "1a3f9047e75bee2a598c79002071dae881fa5dbdde1c8a4e1c6f42f605639702"
+    }
+  },
+  "2": {
+    "contract": "schedule(jobs) returns a new list of the original (name, priority, due) tuples by decreasing integer priority, then increasing integer due, preserving arrival order for ties. Do not mutate input. jobs is an ordinary Python list, possibly empty. Names are strings and may repeat.",
+    "files": {
+      "queueing.py": "bcfd581fb8811692ba9d7d463bb6688ff24d3e2c6fa329ea6128f3c12cc16667"
+    }
+  },
+  "3": {
+    "contract": "summary(rows) takes a list of (store, receipt, amount_cents) in arrival order. Store and receipt are nonempty, case-sensitive strings; amounts are signed integers. A receipt number is unique within its store. A repeated transmission for that same store and receipt has identical amount and must count once. Return a dict of total cents per store including zero totals. Do not mutate inputs.",
+    "files": {
+      "feed.py": "685a67c04ed34ff973c21de016b856d15cd0c500733fcc1c62395b9ba8a68132",
+      "report.py": "60cf28ce3948f0fb6c5ea8e130692a3a79f56e961c3d0033808dcccd139d75bc"
+    }
+  },
+  "4": {
+    "contract": "Implement courier quote selection. The supplied published tariff snapshot is authoritative; no network or updates. Each unique numeric lane has exactly one row of integer cent tariffs and a transit duration in whole days. quote(lanes,grams,deadline) returns (lane,cents) for the cheapest qualifying lane or None. Break equal price ties by smallest numeric lane ID. lanes is a list of distinct known integer lane IDs in arbitrary order, possibly empty. The nonnegative integer deadline in days is inclusive. Base price covers up to 1000 grams inclusive; each additional started 500 grams adds one step fee. Weight is an integer in [1,30000]. No input validation needed. Treat the catalog as immutable.",
+    "files": {
+      "tariffs.json": "e148d4e22c9376682c5bf9a3256be6172c713d6aa6a375886ce28491015d7c16",
+      "rating.py": "7e6f83e3f71eef4c2a7094a32fd3098ae470b7d7df341d5c15cef1a6e39d5256",
+      "quote.py": "3144f27ef5aceb726befbce8bd3efac706a6264227a492f6b6215a106b72a5bf"
+    }
+  },
+  "5": {
+    "contract": "Implement courier quote selection. The supplied published tariff snapshot is authoritative; no network or updates. Each unique numeric lane has exactly one row of integer cent tariffs and a transit duration in whole days. quote(lanes,grams,deadline) returns (lane,cents) for the cheapest qualifying lane or None. Break equal price ties by smallest numeric lane ID. lanes is a list of distinct known integer lane IDs in arbitrary order, possibly empty. The nonnegative integer deadline in days is inclusive. Base price covers up to 1000 grams inclusive; each additional started 500 grams adds one step fee. Weight is an integer in [1,30000]. No input validation needed. Treat the catalog as immutable.",
+    "files": {
+      "tariffs.json": "e148d4e22c9376682c5bf9a3256be6172c713d6aa6a375886ce28491015d7c16",
+      "rating.py": "7e6f83e3f71eef4c2a7094a32fd3098ae470b7d7df341d5c15cef1a6e39d5256",
+      "quote.py": "7cf90a50d6b23982db8dfbeb0274a10cc288765a7b1bc99f196f6b676935eea6"
+    }
+  }
+}

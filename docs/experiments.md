@@ -1,5 +1,14 @@
 # Experiments
 
+## Three reviewers, four seeded defects (20 December 2026)
+
+Opus 5.5, Gemini 4 Neon and Grok 4.7 all found four defects and passed
+the clean control. One Grok billing example did not reproduce, despite the
+correct diagnosis. The [pilot report](../evals/trio-review/2026-12-20/results.md)
+includes the offline replay, timings, first-process failure and limits.
+
+## Automatic-routing gate (9 November 2026)
+
 The public [automatic-routing gate and explicit-skill diagnostic](../evals/automatic-routing/2026-11-09/report.md)
 ran on 9 November 2026. The ordinary gate matched 1/3 expected routes; all
 three explicit diagnostics matched their routes. The 36-run comparison stopped
