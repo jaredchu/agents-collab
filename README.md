@@ -6,25 +6,27 @@ separate session. Claude Code can write or review. Gemini through Antigravity an
 Grok through Grok Build can review. The optional CLI backend also supports
 experimental FreeHand [writing](docs/guide.md#add-an-experimental-freehand-writer) and
 [review](docs/guide.md#add-an-experimental-freehand-reviewer).
-The source CLI also supports an opt-in
+The optional CLI also supports a supervised
 [Grok writer proposal](docs/cli.md#run-and-complete-an-authenticated-grok-writer-proposal)
 with approved ACP file tools, host checks and independent review.
+[Writer setup](docs/guide.md#add-an-experimental-grok-build-writer) supports
+Grok Build 1.0.106 and 1.0.116 on macOS arm64.
 
 [Quick start](#quick-start) · [Setup guide](docs/guide.md) ·
 [Experiments](docs/experiments.md) · [Project website](https://agents-collab.com)
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
-> **[Freehand preview · v0.2.0-preview.15](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.15)** ·
-> [Release notes and downloads](docs/releases/v0.2.0-preview.15.md) ·
+> **[Freehand preview · v0.2.0-preview.16](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.16)** ·
+> [Release notes and downloads](docs/releases/v0.2.0-preview.16.md) ·
 > [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## Quick start
 
 ### Freehand
 
-1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.15/agents-collab-skill.zip) and
-   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.15/SHA256SUMS). Follow the
+1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.16/agents-collab-skill.zip) and
+   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.16/SHA256SUMS). Follow the
    [Freehand setup](docs/guide.md#freehand-setup) to verify and copy the skill
    into `.agents/skills/agents-collab` in a trusted project. Check `freehand skills`.
 2. Keep your existing profile or create one with Python 3.9+ from the project root:
@@ -36,7 +38,7 @@ with approved ACP file tools, host checks and independent review.
 
    Keep the current lead as writer. For manual records, choose one `claude-cli`
    reviewer with existing authorized access. A separate Freehand reviewer needs
-   the [matching preview.15 CLI](docs/cli.md#optional-backend-installation).
+   the [matching preview.16 CLI](docs/cli.md#optional-backend-installation).
    Use CLI `0.1.11` and verify `finding_identity: 1` and the selected transport.
    Do not reuse the `0.1.10` archive from preview.13 or preview.14.
 3. Start a fresh Freehand session. Name the change and ask explicitly:

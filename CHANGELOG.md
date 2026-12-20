@@ -2,8 +2,21 @@
 
 ## Unreleased
 
-- Point the installation guides and website at the verified preview.15
-  archives. The source tag itself still contains preview.14 setup pins.
+- Update the public setup links and ZIP verification example to preview.16.
+  The source tag includes the previous release's setup links.
+
+## v0.2.0-preview.16
+
+- Add Grok Build 1.0.116 alongside 1.0.106 for supervised macOS writing.
+  Remove blanket edit preapproval so the client requests one-time permission.
+  Keep the preview.15 CLI `0.1.11` archive and existing record formats.
+- Publish the [three-reviewer pilot](evals/trio-review/2026-12-20/results.md)
+  and a reproducible offline checker in the source repository.
+
+- This tag includes the earlier update pointing installation guides and the
+  website at the preview.15 archives. The preview.15 tag still has preview.14 pins.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.16.md)
 
 ## v0.2.0-preview.15
 

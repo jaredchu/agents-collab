@@ -36,8 +36,8 @@ DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
 INSTALL_PAGES = ("index.html", "guide/index.html")
-PREVIEW = "v0.2.0-preview.15"
-PREVIEW_ZIP_SHA256 = "5680fe19b24fb3e7a7864863d54651a0763a8ab933ebe43a981c751b3715f156"
+PREVIEW = "v0.2.0-preview.16"
+PREVIEW_ZIP_SHA256 = "40b78d4e97be38db093baa7a5b4097629a505e5a5baf31f83cd75265269887fe"
 PREVIEW_CLI = "agents-collab-0.1.11-darwin-arm64.tar.gz"
 PREVIEW_CLI_SHA256 = "d8b9c688f2e212517871c114081defac3a3bdfd9150abc1d784bfa57e47a679a"
 INSTALL_WRAPPER = re.compile(
@@ -374,6 +374,9 @@ class Website(unittest.TestCase):
         self.assertIn('href="guide/#install"', self.read("index.html"))
         guide = self.read("guide/index.html")
         self.assertIn(downloads + PREVIEW_CLI, guide)
+        self.assertIn("/blob/main/docs/guide.md#add-an-experimental-grok-build-writer", guide)
+        self.assertIn("### Add an experimental Grok Build writer\n",
+                      (REPO / "docs/guide.md").read_text(encoding="utf-8"))
         self.assertIn("finding_identity: 1", guide)
         self.assertIn("freehand skills", guide)
         for name in ("README.md", "docs/guide.md"):
@@ -513,6 +516,7 @@ class Website(unittest.TestCase):
             REPO_URL + "/blob/main/docs/guide.md#freehand-setup",
             REPO_URL + f"/blob/{PREVIEW}/docs/guide.md#migrate-an-existing-cursor-profile",
             REPO_URL + "/blob/main/docs/guide.md#add-an-experimental-freehand-reviewer",
+            REPO_URL + "/blob/main/docs/guide.md#add-an-experimental-grok-build-writer",
             REPO_URL + f"/blob/{PREVIEW}/skills/agents-collab/references/scheduled-worker.md",
             REPO_URL + f"/releases/download/{PREVIEW}/SHA256SUMS",
             REPO_URL + "/blob/v0.1.1/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",

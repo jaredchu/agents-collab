@@ -11,10 +11,10 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[preview.15 downloads](releases/v0.2.0-preview.15.md#downloads)
+[preview.16 downloads](releases/v0.2.0-preview.16.md#downloads)
 include CLI `0.1.11` for macOS arm64. Verify the archive SHA-256 against that
-release's `SHA256SUMS`, not the website download list. Use the preview.15
-skill and CLI together. Do not reuse a `0.1.10` archive: preview.13 and
+release's `SHA256SUMS`, not the website download list. Use the preview.16
+skill with the same CLI archive as preview.15. Do not reuse a `0.1.10` archive: preview.13 and
 preview.14 used that same filename for different bytes.
 Check `agents-collab backend capabilities --json`
 for `finding_identity: 1` and the selected transport.
@@ -22,13 +22,13 @@ for `finding_identity: 1` and the selected transport.
 Earlier versions introduced Grok Build review (v0.1.3), Antigravity review
 (v0.1.2), automatic chunking and subscription status/watch (v0.1.7), and the
 [single-turn stream check](#check-a-single-turn-antigravity-stream) (v0.1.8).
-These are historical milestones, not upgrade targets. For preview.15, check
+These are historical milestones, not upgrade targets. For preview.16, check
 that each external transport is listed, and require `agy_auto_chunks` for
 automatic Antigravity chunking.
 
 For [FreeHand reviewing](#import-a-freehand-review-with-its-event-stream)
 or [FreeHand writing](#complete-a-freehand-writer-with-its-event-stream), use
-the preview.15 pair. Live delegated edits remain on hold. The experimental
+the preview.16 pair. Live delegated edits remain on hold. The experimental
 route expects a separately installed FreeHand CLI 0.1.5 and host-supervised
 execution.
 Older backends cannot open FreeHand writer records in format 9.
@@ -1107,7 +1107,7 @@ writer agent with `transport: grok-build-writer`, `model: grok-4.7` and
 `reasoning: medium`. Select it explicitly in a task with an independent
 reviewer, named host checks, and up to eight exact UTF-8 files of at most
 4 KiB each. The source adapter accepts Grok Build 1.0.106 and 1.0.116 on
-macOS arm64. The preview.15 package accepts only 1.0.106. The host must
+macOS arm64. The older preview.15 package accepts only 1.0.106. The host must
 keep the same version throughout an assignment, including recovery. The
 adapter checks the allowlist at each launch but does not bind a version to
 the record. Replay cannot establish version continuity.
@@ -1144,7 +1144,7 @@ $B grok-writer-acp --record "$RECORD" --assignment "$ASSIGNMENT" --approvals "$A
 ```
 
 The ACP writer uses a fresh home and a loopback relay that delivers
-only the preapproved file-tool sequence. The host serves reads, grants
+only the host-approved file-tool sequence. The host serves reads, grants
 one-time permissions, buffers exact writes, and verifies readback.
 The writer uses an ephemeral relay token and a sandbox with network
 access limited to that relay. Its working directory is empty. The host
