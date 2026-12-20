@@ -1,0 +1,7 @@
+task,effort_requested,budget_ms,first_response_ms,first_text_ms,last_text_ms,terminal_ms,exit_observed_ms,text_bytes,text_deltas,exit_code,status,checks_passed,checks_run
+ranges,Medium,360000,2223,4381,4831,4925,5015,358,102,0,completed,1024,1024
+ranges,Low,360000,2546,5458,5996,6137,6237,360,102,0,completed,1024,1024
+reservations,Medium,360000,2170,124096,125299,125610,125823,937,250,0,completed,2048,2048
+reservations,Low,360000,2020,22657,24149,24372,24492,1086,278,0,completed,2048,2048
+shipping,Medium,360000,2641,352627,359965,,360005,2078,1276,-9,timeout,,
+shipping,Low,360000,2278,67806,67918,,257531,114,21,-9,invalid,,

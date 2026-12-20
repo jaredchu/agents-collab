@@ -32,6 +32,7 @@ REPO = Path(__file__).resolve().parent.parent
 PACKAGE = REPO / "skills" / "agents-collab"
 WEBSITE = REPO / "website"
 TRIO = REPO / "evals" / "trio-review" / "2026-12-20"
+STREAM = REPO / "evals" / "grok-stream-timing" / "2026-12-20"
 DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
@@ -47,7 +48,7 @@ INSTALL_WRAPPER = re.compile(
 REPO_URL = "https://github.com/jaredchu/agents-collab"
 LICENSE_URL = REPO_URL + "/blob/main/LICENSE"
 PACKAGE_FILE_COUNT = 26
-TEXT_SUFFIXES = {".md", ".json", ".yaml", ".yml", ".py", ".html", ".css", ".js", ".txt"}
+TEXT_SUFFIXES = {".csv", ".md", ".json", ".yaml", ".yml", ".py", ".html", ".css", ".js", ".txt"}
 
 _previous_flag = sys.dont_write_bytecode
 sys.dont_write_bytecode = True
@@ -120,7 +121,7 @@ def public_files():
     """Files that are or will be public, excluding this tests/ directory."""
     roots = [REPO / name for name in ("README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE")]
     roots += [REPO / name for name in ("docs", "website", "skills", "scripts")]
-    roots.append(TRIO)
+    roots.extend((TRIO, STREAM))
     for root in roots:
         candidates = [root] if root.is_file() else sorted(root.rglob("*")) if root.is_dir() else []
         for path in candidates:
@@ -262,6 +263,7 @@ class Documentation(unittest.TestCase):
         docs = [REPO / "README.md", REPO / "CONTRIBUTING.md", REPO / "AGENTS.md"]
         docs += sorted((REPO / "docs").rglob("*.md"))
         docs += sorted(TRIO.rglob("*.md"))
+        docs += sorted(STREAM.rglob("*.md"))
         for path in docs:
             for target in link.findall(path.read_text(encoding="utf-8")):
                 if re.match(r"[a-z]+:", target) or target.startswith("#"):
@@ -513,6 +515,8 @@ class Website(unittest.TestCase):
             REPO_URL + f"/releases/tag/{PREVIEW}",
             REPO_URL + f"/releases/download/{PREVIEW}/agents-collab-skill.zip",
             REPO_URL + f"/releases/download/{PREVIEW}/{PREVIEW_CLI}",
+            REPO_URL + "/blob/main/evals/grok-stream-timing/2026-12-20/results.md",
+            REPO_URL + "/blob/main/evals/grok-stream-timing/2026-12-20/measurements.csv",
             REPO_URL + "/blob/main/docs/guide.md#freehand-setup",
             REPO_URL + f"/blob/{PREVIEW}/docs/guide.md#migrate-an-existing-cursor-profile",
             REPO_URL + "/blob/main/docs/guide.md#add-an-experimental-freehand-reviewer",
