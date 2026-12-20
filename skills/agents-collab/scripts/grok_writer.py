@@ -9,7 +9,7 @@ import sys
 
 import install_backend as safe
 
-VERSION = "1.0.106"
+QUALIFIED_VERSIONS = ("1.0.106", "1.0.116")
 CONFIG = b"""[features]
 telemetry = false
 [marketplace]
