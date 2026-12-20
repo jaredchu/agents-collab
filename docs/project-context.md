@@ -44,6 +44,15 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Grok writer source candidate
+
+The [December 20 two-file check](tickets/transport-06-grok-build-writer.md#december-20-grok-build-10116)
+adds Grok Build 1.0.116 alongside 1.0.106 on macOS arm64. The ACP launch
+no longer preapproves edits. The directed repair passed 986 checks and
+independent review. Interruption was exercised separately without provider
+access. No change to the released preview.15 pin or CLI record format.
+Repeat the writer checks for the next package.
+
 ### Preview.15 prerelease
 
 [Preview.15](releases/v0.2.0-preview.15.md) shipped on December 18 for explicit

@@ -24,6 +24,19 @@ from test_review_integration import make_repo
 
 
 class GrokWriterPromptTests(unittest.TestCase):
+    def test_writer_accepts_only_qualified_client_versions(self):
+        with mock.patch.object(backend.shutil, "which", return_value=sys.executable), \
+                mock.patch.object(backend, "version_output") as banner:
+            for version in ("1.0.106", "1.0.116"):
+                with self.subTest(version=version):
+                    banner.return_value = f"grok {version} (1234567)".encode()
+                    self.assertEqual(backend.qualified_grok_writer_client(), Path(sys.executable).resolve())
+            for version in ("1.0.105", "1.0.107", "1.0.115", "1.0.117", "1.0.1160", "unknown"):
+                with self.subTest(version=version):
+                    banner.return_value = f"grok {version} (1234567)".encode()
+                    with self.assertRaisesRegex(ValueError, "requires qualified CLI version"):
+                        backend.qualified_grok_writer_client()
+
     def test_prompt_includes_frozen_requirements_and_boundaries(self):
         sealed = {"packet": {"instructions": "Repair the assigned file."},
                   "requirements": [{"id": "C1", "text": "Keep case"}],
@@ -96,6 +109,10 @@ def synthetic_acp_turn(client, runtime, receipts, baseline, changes, *, excluded
             else:
                 for path, new in sorted(acp.changes.items()):
                     edit(path, acp.files[path], new)
+                    # Exercise a pre-write reread on the interrupted turn and
+                    # the shorter sequence on continuation.
+                    if interrupted:
+                        callback('fs/read_text_file', path=path)
                     if acp.written:
                         raise grok_acp.PeerClosed('synthetic interruption')
                     callback('fs/write_text_file', path=path, content=new)
@@ -120,6 +137,21 @@ def synthetic_acp_turn(client, runtime, receipts, baseline, changes, *, excluded
 
 
 class GrokAcpTests(unittest.TestCase):
+    def test_acp_does_not_preapprove_edits(self):
+        # Grok 1.0.116 can omit the one-time permission callback with --allow Edit.
+        with tempfile.TemporaryDirectory() as directory:
+            receipts = Path(directory).resolve()
+            runtime = receipts / "runtime"
+            runtime.mkdir()
+            with mock.patch.object(grok_acp.subprocess, "Popen", side_effect=OSError("stop before launch")) as start:
+                with self.assertRaisesRegex(OSError, "stop before launch"):
+                    grok_acp.run(Path("/synthetic/grok"), runtime, receipts,
+                                 {"test.txt": "old"}, {"test.txt": "new"})
+            argv = start.call_args.args[0]
+            self.assertEqual([argv[i + 1] for i, arg in enumerate(argv) if arg == "--allow"], ["Read"])
+            self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+            self.assertNotIn("--always-approve", argv)
+
     def test_relay_ignores_only_disconnected_peer_errors(self):
         relay = grok_acp.Relay.__new__(grok_acp.Relay)
         with mock.patch.object(grok_acp.ThreadingHTTPServer, "handle_error") as unexpected:
@@ -170,9 +202,14 @@ class GrokAcpTests(unittest.TestCase):
             acp.file_callback("session/request_permission", proposal)
         self.assertEqual(acp.file_callback("fs/read_text_file", read)["result"]["content"], "old")
         acp.file_callback("session/request_permission", proposal)
+        self.assertEqual(acp.file_callback("fs/read_text_file", read)["result"]["content"], "old")
+        self.assertEqual(acp.pending_approvals, {path: "new"})
+        self.assertFalse(acp.read_back)
         with self.assertRaisesRegex(ValueError, "one-time approval"):
             acp.file_callback("fs/write_text_file", {"path": path, "content": "different"})
         self.assertEqual(acp.file_callback("fs/write_text_file", {"path": path, "content": "new"}), {"result": {}})
+        self.assertFalse(acp.pending_approvals)
+        self.assertFalse(acp.read_back)
         with self.assertRaisesRegex(ValueError, "one-time approval"):
             acp.file_callback("fs/write_text_file", {"path": path, "content": "new"})
         with self.assertRaisesRegex(ValueError, "replayed approval"):

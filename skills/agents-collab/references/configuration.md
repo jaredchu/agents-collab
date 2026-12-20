@@ -128,8 +128,12 @@ Antigravity, Grok Build and `freehand-cli` workers require CLI records.
 The backend must advertise the corresponding transport and must advertise
 `freehand_writer` for FreeHand writing.
 The explicit `grok-build-writer` transport requires `grok_writer: 2`.
-Select it directly with the qualified `grok-4.7` model and `medium`
-effort. Reviewer slots and writer recipes refuse this transport.
+Select it directly with `grok-4.7` and `medium` effort. This adapter requires
+Grok Build 1.0.106 or 1.0.116 on macOS arm64. The host must keep the same
+client version through all stages, including resume. The record does not
+verify version continuity. The ACP file turn preapproves reads only. Never add
+`--allow Edit`: each exact replacement needs its own permission request.
+Reviewer slots and writer recipes refuse this transport.
 Select `antigravity-cli-writer` directly with `gemini-4-neon` and `medium`
 effort. Require `sandbox-boundary` and independent review. Verify the
 [writer capability](backend.md#supervised-antigravity-writer) for the selected

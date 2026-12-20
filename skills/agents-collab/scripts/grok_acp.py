@@ -419,7 +419,7 @@ def run(client, runtime, receipts, baseline, changes, *, excluded_sessions=()):
             env = {**grok_writer.environment(runtime), "ACP_RELAY_TOKEN": token, "GROK_MODELS_LIST_URL": endpoint + "/models"}
             argv = ["/usr/bin/sandbox-exec", "-f", str(policy), str(client), "--no-auto-update", "--sandbox", "off",
                     "--permission-mode", "dontAsk", "--tools", "read_file,read,search_replace,edit",
-                    "--allow", "Read", "--allow", "Edit", "--deny", "Bash", "--no-memory", "--no-subagents",
+                    "--allow", "Read", "--deny", "Bash", "--no-memory", "--no-subagents",
                     "--disable-web-search", "--no-plan", "--model", MODEL, "agent", "stdio"]
             server = Thread(target=relay.serve_forever, daemon=True)
             server.start()
