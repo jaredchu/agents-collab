@@ -44,6 +44,14 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Grok proposal recovery (source candidate)
+
+The [interrupted proposal check](tickets/transport-06-grok-build-writer.md#proposal-timeout-and-retry)
+led to a bounded proposal timer and one explicit, authority-approved retry
+before any file work. The CLI must advertise `grok_proposal_retry: 1`.
+Offline replay does not establish live retry reliability. This is not a
+preview.16 capability or general authorization to repeat a model request.
+
 ### Preview.16 prerelease
 
 The [December 20 two-file check](tickets/transport-06-grok-build-writer.md#december-20-grok-build-10116)

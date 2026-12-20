@@ -6,6 +6,7 @@ import platform
 import stat
 import subprocess
 import sys
+import time
 
 import install_backend as safe
 
@@ -105,7 +106,20 @@ def sandbox(client, runtime, credential=None, link=None, *, relay_port=None):
             + auth_policy)
 
 
-def run(client, runtime, receipt_dir, session, prompt, credential):
+class ProposalTimeout(ValueError):
+    """The host killed and waited for the timed-out proposal process."""
+
+
+def proposal_budget(seconds, deadline):
+    if type(seconds) is not int or not 1 <= seconds <= 600:
+        raise ValueError("Grok proposal timeout must be 1 to 600 seconds")
+    now = time.time()
+    if type(deadline) is not int or deadline - now < 1:
+        raise ValueError("No time left on the original Grok writer deadline")
+    return min(seconds, deadline - now)
+
+
+def run(client, runtime, receipt_dir, session, prompt, credential, *, timeout, deadline):
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise ValueError("Grok writer requires the qualified macOS arm64 host sandbox")
     for name in ("home", "grok-home", "project", "tmp"):
@@ -129,9 +143,9 @@ def run(client, runtime, receipt_dir, session, prompt, credential):
              open(receipt_dir / "stderr.txt", "xb", opener=private_open) as error:
             status = subprocess.run(argv, cwd=runtime / "project", env=environment(runtime),
                                     stdin=subprocess.DEVNULL, stdout=output, stderr=error,
-                                    check=False, timeout=120).returncode
+                                    check=False, timeout=proposal_budget(timeout, deadline)).returncode
     except subprocess.TimeoutExpired:
-        raise ValueError("Grok writer timed out; private attempt receipts were retained") from None
+        raise ProposalTimeout("Grok writer timed out; private attempt receipts were retained") from None
     finally:
         if not link.is_symlink() or link.readlink() != credential or identity(credential) != before:
             raise ValueError("Grok sign-in boundary changed; runtime retained for reconciliation")

@@ -285,9 +285,57 @@ fn check_evidence(
     Ok(())
 }
 
-// Validate both new observations and retained history against the same
-// prefix. A single recovery reserves the original assignment before work
-// starts. Normal interrupted receipts (including old records) cannot resume.
+pub(crate) fn check_retry_time(a: &Assignment, r: &Receipt, at: u64) -> Result<()> {
+    if r.grok_proposal_retry.is_some() {
+        ensure!(
+            at < a.deadline.context("missing Grok writer deadline")?,
+            "original Grok writer deadline expired"
+        );
+    }
+    Ok(())
+}
+
+// The record can prove the exact interruption and the authority's decision.
+// Absence and empty local output are host checks, not provider attestations.
+fn check_retry(
+    a: &Assignment,
+    history: &[Observation],
+    r: &Receipt,
+    reference: &str,
+) -> Result<()> {
+    let [launch, first, stop] = history else {
+        anyhow::bail!("Grok proposal retry requires one interrupted first attempt");
+    };
+    let failed = &stop.receipt;
+    ensure!(
+        launch.receipt.state == "launching"
+            && first.receipt.state == "running"
+            && first.receipt.invocation.is_some()
+            && failed.state == "interrupted"
+            && failed.invocation == first.receipt.invocation
+            && failed.grok_writer.is_none()
+            && failed.exit_code.is_none()
+            && failed.reconciled
+            && failed.absence_established
+            && reference == stop.raw
+            && r.reconciled
+            && r.absence_established
+            && r.invocation.is_some()
+            && r.invocation != failed.invocation
+            && r.exit_code.is_none()
+            && [&first.receipt, failed, r]
+                .iter()
+                .all(
+                    |receipt| receipt.interface_model.as_ref() == Some(&a.requested.model)
+                        && receipt.interface_effort.as_ref() == Some(&a.requested.reasoning)
+                ),
+        "Grok proposal retry requires the exact reconciled interruption and a fresh session"
+    );
+    Ok(())
+}
+
+// Live mutations and replay validate the same historical prefix. A proposal
+// retry changes the inference ID. An ACP resume must keep that ID.
 fn check_step(
     s: &State,
     root: &Path,
@@ -300,6 +348,21 @@ fn check_step(
     }
     let recovery = selected(a) && s.schema_version == RECORD_FORMAT;
     let interrupted = recovery && r.state == "interrupted" && r.grok_writer.is_some();
+    if let Some(reference) = &r.grok_proposal_retry {
+        ensure!(
+            recovery && r.state == "running" && r.grok_resume.is_none() && r.grok_writer.is_none(),
+            "unexpected Grok proposal retry"
+        );
+        return check_retry(a, history, r, reference);
+    }
+    if let Some(session) = acp_session(r) {
+        ensure!(
+            !history
+                .iter()
+                .any(|obs| obs.receipt.invocation.as_deref() == Some(session)),
+            "Grok ACP cannot reuse an inference session"
+        );
+    }
     ensure!(
         r.grok_resume.is_none() || recovery && r.state == "running",
         "unexpected Grok recovery reference"
@@ -386,11 +449,11 @@ pub(crate) fn check_next(s: &State, root: &Path, r: &Receipt) -> Result<()> {
         if r.state == "launching" {
             qualified_scope(s, a, root)?;
         }
-        if r.grok_resume.is_some() {
+        if r.grok_resume.is_some() || r.grok_proposal_retry.is_some() {
             ensure!(
                 a.state == "interrupted"
                     && s.current_artifact.as_ref() == Some(&baseline(s, a)?.id),
-                "ACP resume requires the current frozen baseline and interrupted writer"
+                "Grok recovery requires the current frozen baseline and interrupted writer"
             );
         }
     }
@@ -426,6 +489,20 @@ pub(crate) fn verify_history(s: &State, root: &Path) -> Result<()> {
     for a in &s.assignments {
         for (i, o) in a.observations.iter().enumerate() {
             check_step(s, root, a, &a.observations[..i], &o.receipt)?;
+            if o.receipt.grok_proposal_retry.is_some() {
+                let event = s
+                    .events
+                    .iter()
+                    .find(|event| {
+                        event.command == "assignment observe" && event.input_hash == o.raw
+                    })
+                    .context("missing Grok proposal retry event")?;
+                ensure!(
+                    s.spec.decision_authorities.contains(&event.actor),
+                    "unauthorized Grok proposal retry"
+                );
+                check_retry_time(a, &o.receipt, o.at)?;
+            }
         }
     }
     if s.state == "completed" {

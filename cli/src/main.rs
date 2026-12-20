@@ -296,6 +296,7 @@ fn main() {
                 "agy_single_turn_check":true,"freehand_import":true,"freehand_writer":true,
                 "grok_writer":2,
                 "grok_writer_recovery":1,
+                "grok_proposal_retry":1,
                 "agy_writer":4,
                 "agy_writer_recovery":1,
                 "freehand_artifact_reference":true,"freehand_packet_reference":true,

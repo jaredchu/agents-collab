@@ -2207,9 +2207,64 @@ def grok_scoped_baseline(backend, artifact, scope):
     return {path: backend.frozen(entries[path]["object"]).decode("utf-8") for path in scope}
 
 
+GROK_TIMEOUT_REASON = "Host reaped the timed-out Grok proposal process; inspect private attempt receipts"
+GROK_LEGACY_REASON = "Host launch ended without a publishable result; inspect private attempt receipts"
+
+
+def grok_retry_job(state, args, capabilities):
+    version = capabilities.get("grok_proposal_retry")
+    if type(version) is not int or version != 1:
+        raise ValueError("Configured CLI lacks Grok proposal retry support")
+    if (state["schema_version"] != 13 or state["state"] != "active"
+            or args.actor not in state["spec"]["decision_authorities"]):
+        raise ValueError("Grok proposal retry requires an active schema 13 task and a decision authority")
+    if state["spec"].get("review_required"):
+        raise ValueError("The routine review opt-in route requires a stable writer session; no proposal retry")
+    job = next((j for j in state["assignments"] if j["spec"]["id"] == args.assignment), None)
+    if not job or job["state"] != "interrupted" or len(job["observations"]) != 3:
+        raise ValueError("Grok proposal retry requires one interrupted first attempt")
+    stop = job["observations"][-1]
+    failed = stop["receipt"]
+    if (args.approve_retry != stop["raw"] or not failed.get("invocation")
+            or not failed["reconciled"] or not failed["absence_established"]
+            or failed.get("grok_writer") or failed["reason"] not in (GROK_TIMEOUT_REASON, GROK_LEGACY_REASON)):
+        raise ValueError("Retry requires the exact reconciled proposal interruption, not a file turn")
+    return job
+
+
+def check_empty_grok_attempt(root, expected):
+    # An older generic interruption cannot prove a timeout. Approval explicitly
+    # attests the host verified that timeout and the child's absence separately.
+    check_private_grok_directory(root)
+    if ({entry.name for entry in root.iterdir()} != {
+            "binding.json", "grok-writer.sb", "lock", "runtime", "stdout.json", "stderr.txt"}
+            or not safe.safe_path(root / "runtime/grok-home").is_dir()
+            or os.path.lexists(root / "runtime/grok-home/auth.json")
+            or not safe.read_regular(root / "grok-writer.sb", MAX_INPUT)
+            or safe.strict_json(safe.read_regular(root / "binding.json", MAX_INPUT)) != expected
+            or safe.read_regular(root / "stdout.json", grok_writer.MAX_RECEIPT)
+            or safe.read_regular(root / "stderr.txt", grok_writer.MAX_RECEIPT)):
+        raise ValueError("Grok proposal retry requires a matching empty attempt with no file work")
+
+
+def grok_writer_root(backend, assignment):
+    # Both inference sessions, file turns and completion share one assignment lock.
+    return safe.safe_path(backend.host / "grok-writer" / safe.digest(assignment["spec"]["id"].encode()))
+
+
+def grok_inference_directory(backend, assignment):
+    root = grok_writer_root(backend, assignment)
+    if any(o["receipt"].get("grok_proposal_retry") for o in assignment["observations"]):
+        root = root / "retry"
+    return safe.safe_path(root)
+
+
 def run_grok_writer(backend, args, state):
-    require_grok_writer(backend.binary, 1 if state["schema_version"] == 12 else 2)
-    job = launching_assignment(state, args.assignment, "Grok writer")
+    capabilities = require_grok_writer(backend.binary, 1 if state["schema_version"] == 12 else 2)
+    retry = args.approve_retry is not None
+    job = (grok_retry_job(state, args, capabilities) if retry else
+           launching_assignment(state, args.assignment, "Grok writer"))
+    grok_writer.proposal_budget(args.timeout_seconds, job["deadline"])
     if job["spec"]["role"] != "writer" or job["requested"]["transport"] != validator.GROK_WRITER:
         raise ValueError("Grok writer launch requires the explicit grok-build-writer transport")
     packet_id, packet = dispatch_packet(state, job)
@@ -2228,35 +2283,52 @@ def run_grok_writer(backend, args, state):
     client = qualified_grok_writer_client()
     credential = grok_writer.credential_store()
     session = str(uuid.uuid4())
-    attempt = safe.private_dir(backend.host / "grok-writer" / safe.digest(args.assignment.encode("utf-8")))
-    with open_attempt_lock(attempt):
+    root = grok_writer_root(backend, job)
+    if not retry:
+        safe.private_dir(root)
+    with open_attempt_lock(root):
         latest = backend.call("task", "show")["record"]
         if not same_record_snapshot(latest, state):
             raise ValueError("Grok writer assignment changed before launch")
-        runtime = attempt / "runtime"
-        runtime.mkdir(mode=0o700)
-        safe.atomic_write(attempt / "binding.json", encoded({
-            **binding, "session": session, "prompt_sha256": safe.digest(prompt.encode("utf-8")),
-        }))
+        prepared = {**binding, "prompt_sha256": safe.digest(prompt.encode())}
+        if retry:
+            check_empty_grok_attempt(root, {**prepared, "session": last_invocation(job)})
+        elif any(p.name != "lock" for p in root.iterdir()):
+            raise ValueError("Grok writer attempt already exists; reconcile before launch")
+        attempt = root / "retry" if retry else root
+        if os.path.lexists(output):
+            raise ValueError("Grok proposal output already exists")
         running = argparse.Namespace(
             assignment=args.assignment, state="running", invocation=session,
             interface_model=job["requested"]["model"], interface_effort=job["requested"]["reasoning"],
             boundary_observations="Host owns the timed launch and supplied only frozen scoped text.",
             exit_code=None, reason="Host reserves the provider session before launching",
         )
+        running.reason += f"; proposal timeout {args.timeout_seconds}s capped by original deadline"
+        observed = receipt(running, state)
+        if retry:
+            observed.update(grok_proposal_retry=args.approve_retry, reconciled=True, absence_established=True,
+                            reason="Authority confirms timeout and process absence; " + running.reason)
         backend.begin("grok-writer-run")
-        backend.mutation("assignment", "observe", receipt(running, state), expected_revision=state["revision"])
+        backend.mutation("assignment", "observe", observed, expected_revision=state["revision"])
         try:
-            raw = grok_writer.run(client, runtime, attempt, session, prompt, credential)
+            if retry:
+                attempt.mkdir(mode=0o700)
+            runtime = attempt / "runtime"
+            runtime.mkdir(mode=0o700)
+            safe.atomic_write(attempt / "binding.json", encoded({**prepared, "session": session}))
+            raw = grok_writer.run(client, runtime, attempt, session, prompt, credential,
+                                  timeout=args.timeout_seconds, deadline=job["deadline"])
             result = safe.strict_json(raw)
             if not isinstance(result, dict) or result.get("sessionId") != session:
                 raise ValueError("Grok output differs from reserved provider session")
             safe.atomic_write(output, raw)
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
             # run() waits for the child before returning or raising, including timeouts.
             running.state = "interrupted"
             running.reconciled = running.absence_established = True
-            running.reason = "Host launch ended without a publishable result; inspect private attempt receipts"
+            running.reason = (GROK_TIMEOUT_REASON if isinstance(exc, grok_writer.ProposalTimeout) else
+                              "No publishable Grok proposal; reconcile manually")
             backend.mutation("assignment", "observe", receipt(running, state))
             raise
     return {**binding, "session": session, "result": str(output),
@@ -2317,9 +2389,9 @@ def grok_writer_acp(backend, args, state):
             or approved["packet"] != packet or approved["artifact"] != spec["artifact"]):
         raise ValueError("ACP approvals differ from the running writer packet")
     verify_dispatch_snapshot(backend, state)
-    attempt = backend.host / "grok-writer" / safe.digest(args.assignment.encode("utf-8"))
+    attempt = grok_inference_directory(backend, assignment)
     client = qualified_grok_writer_client()
-    with open_attempt_lock(attempt):
+    with open_attempt_lock(grok_writer_root(backend, assignment)):
         latest = backend.call("task", "show")["record"]
         if not same_record_snapshot(latest, state):
             raise ValueError("Grok writer assignment changed before ACP launch")
@@ -2389,11 +2461,6 @@ def grok_writer_acp(backend, args, state):
 
 def grok_completion(backend, args, assignment, state):
     path = getattr(args, "grok_writer_evidence", None)
-    if (assignment is None or assignment["requested"]["transport"] != validator.GROK_WRITER
-            or assignment["spec"]["role"] != "writer" or args.state != "completed"):
-        if path is not None:
-            raise ValueError("Grok evidence applies only to a Grok writer completion")
-        return None
     require_grok_writer(backend.binary, 1 if state["schema_version"] == 12 else 2)
     if path is None:
         raise ValueError("Grok writer completion requires --grok-writer-evidence")
@@ -2407,7 +2474,7 @@ def grok_completion(backend, args, assignment, state):
     if backend.host not in result.parents:
         raise ValueError("Grok result must be inside task host/")
     raw = safe.read_regular(result, grok_writer.MAX_RECEIPT)
-    attempt = backend.host / "grok-writer" / safe.digest(args.assignment.encode("utf-8"))
+    attempt = grok_inference_directory(backend, assignment)
     prepared = safe.strict_json(safe.read_regular(safe.safe_path(attempt / "binding.json"), MAX_INPUT))
     original = safe.read_regular(safe.safe_path(attempt / "stdout.json"), grok_writer.MAX_RECEIPT)
     if (prepared.get("session") != args.invocation or prepared.get("assignment") != args.assignment
@@ -2508,10 +2575,13 @@ def run_bound(backend, args, state, plan=None):
         observed = receipt(args, state, effort=effort, agy_chunks=chunked)
         if args.state == "launching" and assignment["requested"]["transport"] == validator.AGY_WRITER:
             return reserve_agy_writer(backend, observed, state["spec"])
-        evidence = grok_completion(backend, args, assignment, state)
-        if evidence is not None:
-            observed["grok_writer"] = evidence
-            return backend.mutation("assignment", "observe", observed, expected_revision=state["revision"])
+        if (args.state == "completed" and assignment is not None and assignment["spec"]["role"] == "writer"
+                and assignment["requested"]["transport"] == validator.GROK_WRITER):
+            with open_attempt_lock(grok_writer_root(backend, assignment)):
+                observed["grok_writer"] = grok_completion(backend, args, assignment, state)
+                return backend.mutation("assignment", "observe", observed, expected_revision=state["revision"])
+        if getattr(args, "grok_writer_evidence", None) is not None:
+            raise ValueError("Grok evidence applies only to a Grok writer completion")
         return backend.mutation("assignment", "observe", observed)
     if args.command == "import-review":
         input_path = safe.safe_path(args.input)
@@ -2706,6 +2776,11 @@ def parser():
         elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "grok-dispatch",
                       "freehand-dispatch", "grok-writer-run", "check-replacement-output"):
             p.add_argument("--assignment", required=True, metavar="ID")
+            if name == "grok-writer-run":
+                p.add_argument("--timeout-seconds", type=int, default=120,
+                               help="proposal limit in seconds (1..600; default 120), capped at original deadline")
+                p.add_argument("--approve-retry", metavar="INTERRUPTION_SHA256",
+                               help="approve one retry of this exact timed-out proposal after confirming absence")
         elif name == "grok-writer-acp":
             p.add_argument("--resume", action="store_true", help="resume one verified interrupted ACP file turn")
             p.add_argument("--assignment", required=True, metavar="ID")
