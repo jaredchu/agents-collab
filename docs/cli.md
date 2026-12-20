@@ -1132,6 +1132,39 @@ subprocess uses the existing sign-in through a private, temporary
 read-only link and returns a JSON proposal from the frozen brief and
 scoped text. The helper removes the link when that subprocess exits.
 
+**Proposal timeout (source adapter).** `--timeout-seconds` accepts 1 to
+600 whole seconds and defaults to 120. The helper caps the provider wait
+at the time left on the original assignment. Respect any shorter limit in
+the frozen task. This is not supervision of the whole assignment.
+
+**One approved proposal retry (source CLI, `grok_proposal_retry: 1`).**
+The routine review opt-in route requires one stable writer session and
+cannot retry. Preview.16 has no proposal retry. Check capabilities, not the
+version string. Once a retry is recorded, keep using a compatible CLI:
+older binaries cannot replay its additional receipt field.
+
+If the first proposal timed out, inspect `show`, `check`, private launch
+receipts and the original process state. Require an active format 13
+writer, the same frozen brief and client, confirmed process absence,
+empty retained stdout and stderr, no published result and no file turn.
+A generic interruption from an older helper is not proof of a timeout.
+If you cannot independently confirm it or access was limited, stop.
+
+Only a declared decision authority with explicit owner approval may use
+this command. Set `STOP` to the **raw receipt hash** of the current
+interrupted observation, not the session ID. The flag confirms both
+the timeout and absence of the previous process. Never automate it.
+
+```sh
+$B grok-writer-run --record "$RECORD" --assignment "$ASSIGNMENT" --approve-retry "$STOP"
+```
+
+This reserves one fresh provider session before inference. It keeps the
+original assignment, packet, artifact, launch time and deadline. The host
+stores new receipts in `retry/` under the first attempt. Use the **new**
+session ID for completion. A second interruption is not retryable. A retry
+never approves edits, resumes an ACP turn or removes the review requirement.
+
 Before running the ACP writer, save authorized digests in a private
 host JSON object with `packet`, `artifact` and `approved_files`. The
 packet and artifact identify the frozen writer context. Map each

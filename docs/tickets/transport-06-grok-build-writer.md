@@ -700,6 +700,29 @@ updates. Do not relax single-use approval or treat a missing permission
 request as success. The [earlier sandbox limits and removal checks](#checks-before-removing-a-control)
 still apply. The released preview.15 skill remains pinned to 1.0.106.
 
+## Proposal timeout and retry
+
+On December 20, preview.16 with Grok Build 1.0.116 on macOS arm64 timed
+out at 120 seconds before returning a proposal on a one-file replay-checker
+repair. The host reaped the process. Both streams were empty and no file
+turn started. The existing partial-write recovery could not apply. This is
+an unfinished repair, not an assessment of the proposed code.
+
+The [source procedure](../cli.md#run-and-complete-an-authenticated-grok-writer-proposal)
+keeps the original default and caps the configured wait at the assignment
+deadline. A decision authority may reserve one fresh inference session
+against the exact interruption after owner approval and absence checks.
+The CLI verifies the session transition; the host verifies the original
+timeout, empty output and absence. Keep separate approvals for file edits.
+
+Offline controls cover the retry followed by interrupted ACP, resumed
+writes, checks and review. They reject a stale reference, session reuse,
+nonempty streams and repeat reservation. These controls use synthetic
+provider results, not a successful live retry. Revisit the extra host
+checks if the client supplies verifiable terminal evidence. Before removing
+them, repeat the timeout and refusal cases on each supported client and
+verify that no duplicate call or write can occur.
+
 ## Next action
 
 [Preview.16](../releases/v0.2.0-preview.16.md) ships the updated adapter.
