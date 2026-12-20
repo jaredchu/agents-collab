@@ -36,10 +36,10 @@ DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
 INSTALL_PAGES = ("index.html", "guide/index.html")
-PREVIEW = "v0.2.0-preview.16"
-PREVIEW_ZIP_SHA256 = "40b78d4e97be38db093baa7a5b4097629a505e5a5baf31f83cd75265269887fe"
-PREVIEW_CLI = "agents-collab-0.1.11-darwin-arm64.tar.gz"
-PREVIEW_CLI_SHA256 = "d8b9c688f2e212517871c114081defac3a3bdfd9150abc1d784bfa57e47a679a"
+PREVIEW = "v0.2.0-preview.17"
+PREVIEW_ZIP_SHA256 = "1176705a3adfcb75e518735f55391610894bd9010b718acf6374cc8d10f56a1a"
+PREVIEW_CLI = "agents-collab-0.1.12-darwin-arm64.tar.gz"
+PREVIEW_CLI_SHA256 = "c918963661cf89a235ddcc7540bbeab86e804610dcdc7f2c41dfbfed3d613652"
 INSTALL_WRAPPER = re.compile(
     rb'<code id="install-command"><!--email_off-->(npx skills add [^<\r\n]+)'
     rb'<!--/email_off--></code>'
@@ -522,6 +522,7 @@ class Website(unittest.TestCase):
             REPO_URL + "/blob/v0.1.1/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",
             REPO_URL + f"/blob/{PREVIEW}/skills/agents-collab/references/backend.md#explicit-opt-in-for-routine-tasks",
             REPO_URL + f"/blob/{PREVIEW}/docs/cli.md#subscription-status",
+            REPO_URL + f"/blob/{PREVIEW}/docs/cli.md#run-and-complete-an-authenticated-grok-writer-proposal",
             REPO_URL + "/blob/fcc9bbc472356149c1f2f74f0d450b7c5f224ae2"
             "/docs/experiments.md#5-matched-review-effort-pilot",
             REPO_URL + "/blob/28d458ef7f04296c532613543277289986c85777"

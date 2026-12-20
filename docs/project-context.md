@@ -44,7 +44,12 @@ invocation remains the supported fallback.
 
 ## Current status
 
-### Grok proposal recovery (source candidate)
+### Preview.17 prerelease
+
+[Preview.17](releases/v0.2.0-preview.17.md) pairs the skill with macOS
+arm64 CLI `0.1.12`. The installation links in that source tag still point
+to preview.16. Use the [current guide](guide.md#freehand-setup). Keep a
+compatible reader after recording a retry; older CLIs cannot replay it.
 
 The [interrupted proposal check](tickets/transport-06-grok-build-writer.md#proposal-timeout-and-retry)
 led to a bounded proposal timer and one explicit, authority-approved retry
