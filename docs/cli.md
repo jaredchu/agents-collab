@@ -11,24 +11,25 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[preview.16 downloads](releases/v0.2.0-preview.16.md#downloads)
-include CLI `0.1.11` for macOS arm64. Verify the archive SHA-256 against that
-release's `SHA256SUMS`, not the website download list. Use the preview.16
-skill with the same CLI archive as preview.15. Do not reuse a `0.1.10` archive: preview.13 and
-preview.14 used that same filename for different bytes.
+[preview.17 downloads](releases/v0.2.0-preview.17.md#downloads)
+include CLI `0.1.12` for macOS arm64. Verify the archive SHA-256 against that
+release's `SHA256SUMS`, not the website download list. Use the preview.17
+skill with CLI `0.1.12`, not the `0.1.11` archive shared by previews 15 and 16.
+Do not reuse a `0.1.10` archive: preview.13 and preview.14 used that same
+filename for different bytes.
 Check `agents-collab backend capabilities --json`
 for `finding_identity: 1` and the selected transport.
 
 Earlier versions introduced Grok Build review (v0.1.3), Antigravity review
 (v0.1.2), automatic chunking and subscription status/watch (v0.1.7), and the
 [single-turn stream check](#check-a-single-turn-antigravity-stream) (v0.1.8).
-These are historical milestones, not upgrade targets. For preview.16, check
+These are historical milestones, not upgrade targets. For preview.17, check
 that each external transport is listed, and require `agy_auto_chunks` for
 automatic Antigravity chunking.
 
 For [FreeHand reviewing](#import-a-freehand-review-with-its-event-stream)
 or [FreeHand writing](#complete-a-freehand-writer-with-its-event-stream), use
-the preview.16 pair. Live delegated edits remain on hold. The experimental
+the preview.17 pair. Live delegated edits remain on hold. The experimental
 route expects a separately installed FreeHand CLI 0.1.5 and host-supervised
 execution.
 Older backends cannot open FreeHand writer records in format 9.
@@ -1102,11 +1103,11 @@ Independent review and normal task completion remain required.
 
 ### Run and complete an authenticated Grok writer proposal
 
-The source-built CLI advertises `grok_writer: 2`. Configure a separate
+The preview.17 CLI advertises `grok_writer: 2`. Configure a separate
 writer agent with `transport: grok-build-writer`, `model: grok-4.7` and
 `reasoning: medium`. Select it explicitly in a task with an independent
 reviewer, named host checks, and up to eight exact UTF-8 files of at most
-4 KiB each. The source adapter accepts Grok Build 1.0.106 and 1.0.116 on
+4 KiB each. The preview.17 adapter accepts Grok Build 1.0.106 and 1.0.116 on
 macOS arm64. The older preview.15 package accepts only 1.0.106. The host must
 keep the same version throughout an assignment, including recovery. The
 adapter checks the allowlist at each launch but does not bind a version to
@@ -1132,12 +1133,12 @@ subprocess uses the existing sign-in through a private, temporary
 read-only link and returns a JSON proposal from the frozen brief and
 scoped text. The helper removes the link when that subprocess exits.
 
-**Proposal timeout (source adapter).** `--timeout-seconds` accepts 1 to
+**Proposal timeout (preview.17).** `--timeout-seconds` accepts 1 to
 600 whole seconds and defaults to 120. The helper caps the provider wait
 at the time left on the original assignment. Respect any shorter limit in
 the frozen task. This is not supervision of the whole assignment.
 
-**One approved proposal retry (source CLI, `grok_proposal_retry: 1`).**
+**One approved proposal retry (CLI 0.1.12, `grok_proposal_retry: 1`).**
 The routine review opt-in route requires one stable writer session and
 cannot retry. Preview.16 has no proposal retry. Check capabilities, not the
 version string. Once a retry is recorded, keep using a compatible CLI:
@@ -1639,12 +1640,13 @@ on its next successful mutation with this engine. Tasks with a FreeHand
 reviewer use format 8. Tasks with a chosen or eligible FreeHand writer use
 format 9. Accepting the first review under
 [finding identity](#finding-identity) moves a format 9 record to format 11 and
-any other record to format 10; each keeps the replay rules of the format it
+earlier formats to format 10; each keeps the replay rules of the format it
 came from. Engines without finding identity refuse both, so none can resolve
 a reused local ID to the wrong finding. This engine reads formats 1–4 and
-6–11. Other formats require an
-explicit supported migration. Preserve
-the original record. Upgrades preserve the saved profile and highest record
+6–18. Recording a Grok proposal retry keeps format 13 but adds a receipt
+field. Older engines that do not recognize that field refuse the record.
+Other formats require an explicit supported migration. Preserve the
+original record. Upgrades preserve the saved profile and highest record
 format. JSON response envelopes remain schema 1. SQLite stores
 the complete typed state in one row with revision and operation-key
 constraints. The application verifies the references.
