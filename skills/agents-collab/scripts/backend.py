@@ -2195,8 +2195,9 @@ def qualified_grok_writer_client():
         raise ValueError("Grok Build executable was not found")
     client = Path(candidate).resolve(strict=True)
     if grok_version_token(version_output([str(client), "--no-auto-update", "--version"],
-                                        cwd="/", env={"PATH": "/usr/bin:/bin"})) != grok_writer.VERSION:
-        raise ValueError(f"Grok writer requires qualified CLI version {grok_writer.VERSION}")
+                                        cwd="/", env={"PATH": "/usr/bin:/bin"})) not in grok_writer.QUALIFIED_VERSIONS:
+        versions = " or ".join(grok_writer.QUALIFIED_VERSIONS)
+        raise ValueError(f"Grok writer requires qualified CLI version {versions}")
     return client
 
 

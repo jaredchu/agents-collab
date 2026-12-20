@@ -1106,7 +1106,14 @@ The source-built CLI advertises `grok_writer: 2`. Configure a separate
 writer agent with `transport: grok-build-writer`, `model: grok-4.7` and
 `reasoning: medium`. Select it explicitly in a task with an independent
 reviewer, named host checks, and up to eight exact UTF-8 files of at most
-4 KiB each. The qualified client is Grok Build 1.0.106 on macOS arm64.
+4 KiB each. The source adapter accepts Grok Build 1.0.106 and 1.0.116 on
+macOS arm64. The preview.15 package accepts only 1.0.106. The host must
+keep the same version throughout an assignment, including recovery. The
+adapter checks the allowlist at each launch but does not bind a version to
+the record. Replay cannot establish version continuity.
+Do not preapprove edits on the ACP turn:
+1.0.116 can otherwise omit the required per-edit permission callback.
+[Version checks and limits](tickets/transport-06-grok-build-writer.md#december-20-grok-build-10116)
 The existing `grok-build-cli` transport takes reviewer assignments.
 See the [tested sandbox configuration and limits](tickets/transport-06-grok-build-writer.md#december-14-macos-sandbox-qualification)
 for the proposal process, ACP file tools and separately launched host checks.
