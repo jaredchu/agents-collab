@@ -44,20 +44,23 @@ invocation remains the supported fallback.
 
 ## Current status
 
-### Grok writer source candidate
+### Preview.16 prerelease
 
 The [December 20 two-file check](tickets/transport-06-grok-build-writer.md#december-20-grok-build-10116)
 adds Grok Build 1.0.116 alongside 1.0.106 on macOS arm64. The ACP launch
 no longer preapproves edits. The directed repair passed 986 checks and
 independent review. Interruption was exercised separately without provider
-access. No change to the released preview.15 pin or CLI record format.
-Repeat the writer checks for the next package.
+access. [Preview.16](releases/v0.2.0-preview.16.md) changed the skill ZIP but
+retained the exact preview.15 CLI archive. The tagged installation guide
+still pins the preview.15 skill. See the [current setup guide](guide.md#freehand-setup)
+and [Grok writer prerequisites](guide.md#add-an-experimental-grok-build-writer).
+Require the same client version throughout each supervised run.
 
 ### Preview.15 prerelease
 
 [Preview.15](releases/v0.2.0-preview.15.md) shipped on December 18 for explicit
 review from interactive Freehand. Use the [current setup guide](guide.md#freehand-setup)
-with the verified skill ZIP and optional macOS arm64 CLI `0.1.11`. The tagged
+for newer installations. Preview.15 shipped CLI `0.1.11`. Its tagged
 setup guide still points to preview.14. The new CLI archive name distinguishes
 it from both `0.1.10` downloads. [Verification and open limits](tickets/transport-08-release-regression.md#december-18-preview15-publication)
 
