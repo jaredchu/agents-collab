@@ -12,6 +12,14 @@ from report import summary
 from usage import bill
 
 HERE = Path(__file__).resolve().parent
+COURIER_FILES = {'quote.py', 'rating.py', 'tariffs.json'}
+CASE_FILES = {
+    '1': {'usage.py'},
+    '2': {'queueing.py'},
+    '3': {'feed.py', 'report.py'},
+    '4': COURIER_FILES,
+    '5': COURIER_FILES,
+}
 
 
 def tariffs():
@@ -34,8 +42,31 @@ def courier(version):
 
 
 class Replay(unittest.TestCase):
+    def assert_inventory(self, fixtures):
+        self.assertEqual(fixtures.keys(), CASE_FILES.keys())
+        for number, names in CASE_FILES.items():
+            self.assertEqual(fixtures[number]['files'].keys(), names, number)
+
+    def test_inventory(self):
+        cases = {n: {'files': dict.fromkeys(names)} for n, names in CASE_FILES.items()}
+        self.assert_inventory(cases)
+        for obj, key in [(cases, '5'), (cases['5']['files'], 'quote.py')]:
+            value = obj.pop(key)
+            self.assertRaises(AssertionError, self.assert_inventory, cases)
+            obj[key] = value
+            obj['extra'] = None
+            self.assertRaises(AssertionError, self.assert_inventory, cases)
+            del obj['extra']
+
     def test_source_identity(self):
-        fixtures = json.loads((HERE / 'fixtures.json').read_text(encoding='utf-8'))
+        def unique(pairs):
+            obj = dict(pairs)
+            self.assertEqual(len(obj), len(pairs), 'duplicate key')
+            return obj
+
+        text = (HERE / 'fixtures.json').read_text(encoding='utf-8')
+        fixtures = json.loads(text, object_pairs_hook=unique)
+        self.assert_inventory(fixtures)
         for number, fixture in fixtures.items():
             for name, expected in fixture['files'].items():
                 if name == 'quote.py':
