@@ -877,6 +877,11 @@ which passed 132 Rust and 309 Python tests.
 
 ### Completed milestones
 
+- [x] Compare [Grok Build streaming and timeout observations](../evals/grok-stream-timing/2026-12-20/results.md)
+  on December 20. Both requested effort levels delivered two of three answers.
+  Simulated progress checks could extend a repeated stream or miss a buffered
+  answer. Keep the single-result writer, time limits and approval requirements.
+  The original three proposal interruptions remain unexplained.
 - [x] Complete the [three-reviewer pilot](../evals/trio-review/2026-12-20/results.md)
   on December 20. All 15 answers imported unchanged after one pre-inference
   startup failure. Detection tied on four seeded defects, but one proposed
