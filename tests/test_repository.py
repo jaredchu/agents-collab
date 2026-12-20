@@ -31,6 +31,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 PACKAGE = REPO / "skills" / "agents-collab"
 WEBSITE = REPO / "website"
+TRIO = REPO / "evals" / "trio-review" / "2026-12-20"
 DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "experiments/index.html", "story/index.html")
@@ -119,6 +120,7 @@ def public_files():
     """Files that are or will be public, excluding this tests/ directory."""
     roots = [REPO / name for name in ("README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE")]
     roots += [REPO / name for name in ("docs", "website", "skills", "scripts")]
+    roots.append(TRIO)
     for root in roots:
         candidates = [root] if root.is_file() else sorted(root.rglob("*")) if root.is_dir() else []
         for path in candidates:
@@ -259,12 +261,18 @@ class Documentation(unittest.TestCase):
         link = re.compile(r"\]\(([^)\s]+)\)")
         docs = [REPO / "README.md", REPO / "CONTRIBUTING.md", REPO / "AGENTS.md"]
         docs += sorted((REPO / "docs").rglob("*.md"))
+        docs += sorted(TRIO.rglob("*.md"))
         for path in docs:
             for target in link.findall(path.read_text(encoding="utf-8")):
                 if re.match(r"[a-z]+:", target) or target.startswith("#"):
                     continue
                 with self.subTest(file=path.name, target=target):
                     self.assertTrue((path.parent / target.split("#")[0]).exists())
+
+    def test_trio_review_offline_replay(self):
+        run = subprocess.run([sys.executable, "-B", str(TRIO / "replay.py")],
+                             cwd=REPO, capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_doc_example_needs_real_model_ids(self):
         data = json.loads(DOC_EXAMPLE.read_text(encoding="utf-8"))
@@ -547,7 +555,10 @@ class Website(unittest.TestCase):
                         r"(?:astra-review-transport|opus-astra-review|astra-freehand-model-comparison)/"
                         r"[0-9]{4}-[0-9]{2}-[0-9]{2}/(?:protocol\.md|fixtures\.json|results\.md)", ref
                     )
-                    self.assertTrue(ref in allowed or study_ref or quality_ref or cli_ref or astra_ref, ref)
+                    trio_ref = re.fullmatch(
+                        re.escape(REPO_URL) + r"/blob/main/evals/trio-review/2026-12-20/(?:results\.md|fixtures\.json)", ref
+                    )
+                    self.assertTrue(ref in allowed or study_ref or quality_ref or cli_ref or astra_ref or trio_ref, ref)
                 self.assertNotRegex(text, r'href="[^"]*(?:OWNER|your-org|example-org)')
                 self.assertNotIn('href="#"', text)
                 self.assertIn("MIT License", text)
