@@ -5,6 +5,15 @@ retirement with the Freehand lead and supervised Antigravity writer work.
 The December 14 baseline below predates those changes. Full live release
 qualification is still pending.
 
+## December 20 preview.16 publication
+
+[Preview.16](../releases/v0.2.0-preview.16.md) changes four files in the skill
+and reuses the preview.15 CLI archive byte for byte. The [source PR](https://github.com/jaredchu/agents-collab/pull/22)
+contains the adapter, documentation and callback regression checks. The
+[directed Grok repair](transport-06-grok-build-writer.md#december-20-grok-build-10116)
+used 1.0.116. The interruption test was separate. Neither qualifies
+unattended writing or the pending live transport matrix.
+
 ## December 18 preview.15 publication
 
 [Preview.15](../releases/v0.2.0-preview.15.md) pairs the 26-file skill with
