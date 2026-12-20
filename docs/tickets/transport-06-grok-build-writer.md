@@ -1,7 +1,9 @@
 # 06. Add a Grok Build writer
 
-**Status** Source qualification complete for the bounded Grok Build 1.0.106
-workflow on the [tested macOS arm64 setup](#december-14-macos-sandbox-qualification).
+**Status** Bounded Grok Build writer on macOS arm64. The source adapter
+adds [1.0.116](#december-20-grok-build-10116) to the previously qualified
+[1.0.106 setup](#december-14-macos-sandbox-qualification). The following
+December 14 checks concern 1.0.106.
 It passed [authenticated continuation](#december-14-authenticated-production-continuation),
 [scoped repair and follow-up](#december-14-authenticated-scoped-repair),
 and the [required-check refusal](#december-14-required-check-blockage).
@@ -656,10 +658,52 @@ gated on other platforms, versions and sandbox configurations pending
 qualification. General-purpose shell execution and arbitrary races during
 target publication and recovery remain unqualified.
 
+## December 20 Grok Build 1.0.116
+
+The original ACP command preapproved both reads and edits. In a
+credential-free rehearsal on macOS arm64, 1.0.116 tried another read of
+the denied synthetic file and ended the edit without the expected permission
+request. In a separate in-scope probe it requested a write without a grant.
+The host refused the write. No files changed in either probe.
+
+Removing `--allow Edit` restored the per-edit request. Keep the read rule,
+`dontAsk`, the host sandbox, the loopback relay and all callback validation.
+The same command now works on both named versions. Each credential-free
+two-file rehearsal had 17 callbacks, including a cancelled out-of-scope
+edit, two single-use approvals and two verified writes. The host can reread
+the unchanged original between permission and write. The existing record
+verifier accepts these reads without consuming the approval. No record
+format, Rust validator or recovery rule changed.
+
+On 1.0.116 the separate proposal and ACP policy checks passed 12 and 11
+synthetic canaries respectively. The host test policy passed six more;
+withholding one source denied the required test. A credential-free
+interruption after the first confirmed readback left one outstanding edit.
+A fresh file session applied only that edit. A separate record CLI test
+with synthetic inference and review used the real file client for both
+turns. Resume, replay and rejection of altered evidence passed. This was
+not an interrupted authenticated proposal.
+
+One authenticated `grok-4.7` proposal at requested Medium returned
+`grok-4.7-build`. It repaired a two-file transfer fixture by copying the
+pending ID set and ignoring duplicate transfers before checking stock.
+The host approved only those three added lines, verified both readbacks,
+and ran the same checks on the approved files: 628 failures out of 986
+before, zero after. Unrelated tracked and untracked files matched their
+baseline. Independent review passed without findings. The record completed
+and verified at revision 17. This is a directed repair, not a blind coding
+benchmark or qualification for arbitrary tools or unattended writing.
+
+Keep the exact client list and test new versions before adding them. Repeat
+both denial probes and the approved two-file rehearsal after relevant
+updates. Do not relax single-use approval or treat a missing permission
+request as success. The [earlier sandbox limits and removal checks](#checks-before-removing-a-control)
+still apply. The released preview.15 skill remains pinned to 1.0.106.
+
 ## Next action
 
-Carry the qualified configuration and control removal checks into
-[Ticket 08](transport-08-release-regression.md) after host integration.
+Carry the updated adapter and both version checks into the next
+[release regression](transport-08-release-regression.md).
 
 ## Done when
 
