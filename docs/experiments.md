@@ -1,5 +1,14 @@
 # Experiments
 
+## When an AI coding agent times out, was it actually stuck? (20 December 2026)
+
+An empty output file was consistent with three different responses from a
+local test server. In six separate streaming runs, requesting Low instead of
+Medium brought the first text forward on the shipping task, but neither run
+finished. The [timing experiment](../evals/grok-stream-timing/2026-12-20/results.md)
+includes the [six measurements](../evals/grok-stream-timing/2026-12-20/measurements.csv)
+and an offline test of when to grant more time. No timeout or approval changes.
+
 ## Three reviewers, four seeded defects (20 December 2026)
 
 Opus 5.5, Gemini 4 Neon and Grok 4.7 all found four defects and passed
