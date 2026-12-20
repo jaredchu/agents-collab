@@ -1,6 +1,6 @@
 # Agents Collab
 
-> Agents Collab preview.15 uses interactive Freehand as the primary lead for explicit review of existing changes. Start with one independent Claude CLI reviewer and manual records. A separate Freehand reviewer needs the matching optional CLI for macOS arm64. Personal preferences and execution records stay outside shared project files.
+> Agents Collab preview.16 uses interactive Freehand as the primary lead for explicit review of existing changes. Start with one independent Claude CLI reviewer and manual records. A separate Freehand reviewer needs the matching optional CLI for macOS arm64. Personal preferences and execution records stay outside shared project files.
 
 Project by Jared Chu: https://cv.jaredchu.com/
 Source and MIT license: https://github.com/jaredchu/agents-collab
@@ -8,7 +8,7 @@ Source and MIT license: https://github.com/jaredchu/agents-collab
 ## Canonical pages
 - [Home](https://agents-collab.com/): purpose, boundaries and answers.
 - [Guide](https://agents-collab.com/guide/): Freehand installation, profile setup and explicit review.
-- [Preview.15](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.15): downloads, upgrade requirements and experimental limits.
+- [Preview.16](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.16): downloads, upgrade requirements and experimental limits.
 - [Research](https://agents-collab.com/research/): existing approaches and design rationale.
 - [Experiments](https://agents-collab.com/experiments/): methods, results, qualifications and original source artifacts.
 - [Story](https://agents-collab.com/story/): why personal workflow policy was separated from project knowledge.

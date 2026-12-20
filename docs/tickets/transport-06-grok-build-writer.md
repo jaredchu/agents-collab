@@ -702,8 +702,10 @@ still apply. The released preview.15 skill remains pinned to 1.0.106.
 
 ## Next action
 
-Carry the updated adapter and both version checks into the next
-[release regression](transport-08-release-regression.md).
+[Preview.16](../releases/v0.2.0-preview.16.md) ships the updated adapter.
+Repeat the denial probes, approved writes, readbacks and recovery before
+adding another client. Full [combined transport qualification](transport-08-release-regression.md)
+remains separate from this supervised path.
 
 ## Done when
 
