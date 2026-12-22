@@ -375,3 +375,63 @@ tbody tr:hover { background: rgba(255, 253, 248, 0.7); }
   pre { background: #fff; color: #000; border: 1px solid #999; white-space: pre-wrap; }
   a { color: #000; }
 }
+
+/* Radar: the same list of releases and model IDs at every width. */
+.radar h1::before {
+  content: "";
+  display: inline-block;
+  width: 0.77em;
+  height: 0.77em;
+  margin-right: 0.28em;
+  border-radius: 50%;
+  border: 2px solid var(--evergreen);
+  background: radial-gradient(circle at 70% 31%, var(--rust) 0 8%, transparent 9%),
+              radial-gradient(circle, var(--evergreen) 0 9%, transparent 10% 38%, var(--evergreen) 39% 44%, transparent 45%),
+              conic-gradient(from 45deg, var(--evergreen) 0 2%, var(--evergreen-soft) 2% 29%, transparent 30%);
+}
+.radar-stamp {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  background: var(--evergreen);
+  color: var(--paper);
+  font: 0.9rem/1.5 var(--mono);
+}
+.radar-stamp a { color: inherit; }
+.radar-stamp a:focus-visible { outline-color: var(--paper); }
+.radar-limit { font-size: 1rem; margin: 0.75rem 0 1.25rem; color: var(--ink-soft); }
+.radar-row {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr 1fr;
+  gap: 0.5rem 1rem;
+  padding: 1.15rem 0;
+  border-top: 1px solid var(--rule);
+  align-items: baseline;
+}
+.radar-row h2 { margin: 0; font-size: 1.35rem; }
+.radar-row code { display: block; font: 0.8rem/1.55 var(--mono); background: none; padding: 0; color: var(--ink-soft); }
+.radar-row .channels { font-size: 0.95rem; }
+.radar-row .channels span { display: block; }
+.radar-row b { font: bold 1rem var(--mono); margin-right: 0.25rem; }
+.radar-row ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; grid-column: span 2; list-style: none; padding: 0; margin: 0; }
+.radar-row li { margin: 0; line-height: 1.35; }
+.radar-row small { display: block; font: 0.75rem/1.65 var(--mono); color: var(--evergreen); }
+.radar-row details { grid-column: 1 / -1; font-size: 1rem; }
+.radar-row summary { color: var(--evergreen); cursor: pointer; width: fit-content; }
+.radar-row summary:hover { text-decoration: underline; }
+.radar-row details p { max-width: 46rem; margin: 0.55rem 0 0; }
+.radar-row details code { display: inline; }
+.radar-key { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; font-size: 1rem; }
+.radar-key dt { font-weight: bold; color: var(--evergreen); }
+.radar-key dd { margin: 0; }
+@media (max-width: 54rem) {
+  .radar-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .radar-row ul { margin-top: 0.5rem; }
+  .radar-key { grid-template-columns: 1fr; }
+}
+@media (max-width: 25rem) {
+  .radar-row { grid-template-columns: 1fr; }
+  .radar-row ul { grid-column: 1; }
+}

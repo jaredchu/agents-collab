@@ -9,6 +9,7 @@ Source and MIT license: https://github.com/jaredchu/agents-collab
 - [Home](https://agents-collab.com/): purpose, boundaries and answers.
 - [Guide](https://agents-collab.com/guide/): Freehand installation, profile setup and explicit review.
 - [Preview.17](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.17): downloads, upgrade requirements and experimental limits.
+- [Agents Radar](https://agents-collab.com/radar/): dated CLI versions and selected model IDs with evidence labels. [JSON snapshot](https://agents-collab.com/radar/latest.json).
 - [Research](https://agents-collab.com/research/): existing approaches and design rationale.
 - [Experiments](https://agents-collab.com/experiments/): methods, results, qualifications and original source artifacts.
 - [Story](https://agents-collab.com/story/): why personal workflow policy was separated from project knowledge.
