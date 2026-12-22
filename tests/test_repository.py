@@ -36,7 +36,7 @@ OPUS_REVIEW = REPO / "evals" / "opus-56-review" / "2026-12-22"
 STREAM = REPO / "evals" / "grok-stream-timing" / "2026-12-20"
 DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
-         "experiments/index.html", "story/index.html")
+         "radar/index.html", "experiments/index.html", "story/index.html")
 INSTALL_PAGES = ("index.html", "guide/index.html")
 PREVIEW = "v0.2.0-preview.17"
 PREVIEW_ZIP_SHA256 = "1176705a3adfcb75e518735f55391610894bd9010b718acf6374cc8d10f56a1a"
@@ -336,7 +336,7 @@ class Website(unittest.TestCase):
                 self.assertIn('aria-current="page"', text)
 
     def test_every_page_links_to_every_section(self):
-        targets = ("guide/", "research/", "experiments/", "story/")
+        targets = ("guide/", "radar/", "research/", "experiments/", "story/")
         for rel in PAGES:
             text = self.read(rel)
             for target in targets:

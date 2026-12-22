@@ -7,3 +7,6 @@
 
 /downloads/*
   Cache-Control: public, max-age=0, must-revalidate
+
+/radar/*
+  Cache-Control: public, max-age=0, must-revalidate
