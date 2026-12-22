@@ -21,6 +21,13 @@ class Radar(unittest.TestCase):
         self.data = radar.load()
         self.page = (radar.RADAR / 'index.html').read_text(encoding='utf-8')
 
+    def test_subscription_is_one_direct_public_link_without_referrer(self):
+        link = '<a rel="noreferrer" href="https://t.me/AgentsCollabRadar">Subscribe on Telegram ↗</a>'
+        for page in (self.page, radar.render(self.page.replace(link, ''), self.data)):
+            self.assertEqual(page.count(link), 1)
+            self.assertEqual(page.count('t.me/'), 1)
+            self.assertNotIn('telegram.org', page)
+
     def test_snapshot_matches_buildless_page(self):
         self.assertEqual(radar.render(self.page, self.data), self.page)
         self.assertEqual(self.page.count('class="radar-row"'), 5)

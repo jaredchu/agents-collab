@@ -137,6 +137,7 @@ def render(page, data):
     date = data['checkedOn']
     header = f'''      <div class="radar-stamp">
         <span>Checked <time datetime="{date}">{date}</time> UTC</span>
+        <a rel="noreferrer" href="https://t.me/AgentsCollabRadar">Subscribe on Telegram ↗</a>
         <a href="latest.json">View JSON ↗</a>
       </div>
       <p class="radar-limit">{escape(data['scope'])}</p>'''
