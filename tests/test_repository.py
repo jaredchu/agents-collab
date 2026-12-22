@@ -32,6 +32,7 @@ REPO = Path(__file__).resolve().parent.parent
 PACKAGE = REPO / "skills" / "agents-collab"
 WEBSITE = REPO / "website"
 TRIO = REPO / "evals" / "trio-review" / "2026-12-20"
+OPUS_REVIEW = REPO / "evals" / "opus-56-review" / "2026-12-22"
 STREAM = REPO / "evals" / "grok-stream-timing" / "2026-12-20"
 DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
@@ -121,7 +122,7 @@ def public_files():
     """Files that are or will be public, excluding this tests/ directory."""
     roots = [REPO / name for name in ("README.md", "AGENTS.md", "CONTRIBUTING.md", "LICENSE")]
     roots += [REPO / name for name in ("docs", "website", "skills", "scripts")]
-    roots.extend((TRIO, STREAM))
+    roots.extend((TRIO, STREAM, OPUS_REVIEW))
     for root in roots:
         candidates = [root] if root.is_file() else sorted(root.rglob("*")) if root.is_dir() else []
         for path in candidates:
@@ -264,6 +265,7 @@ class Documentation(unittest.TestCase):
         docs += sorted((REPO / "docs").rglob("*.md"))
         docs += sorted(TRIO.rglob("*.md"))
         docs += sorted(STREAM.rglob("*.md"))
+        docs += sorted(OPUS_REVIEW.rglob("*.md"))
         for path in docs:
             for target in link.findall(path.read_text(encoding="utf-8")):
                 if re.match(r"[a-z]+:", target) or target.startswith("#"):
@@ -515,6 +517,10 @@ class Website(unittest.TestCase):
             REPO_URL + f"/releases/tag/{PREVIEW}",
             REPO_URL + f"/releases/download/{PREVIEW}/agents-collab-skill.zip",
             REPO_URL + f"/releases/download/{PREVIEW}/{PREVIEW_CLI}",
+            REPO_URL + "/blob/main/evals/opus-56-review/2026-12-22/results.md",
+            REPO_URL + "/blob/main/evals/opus-56-review/2026-12-22/protocol.md",
+            REPO_URL + "/blob/main/evals/opus-56-review/2026-12-22/runs.csv",
+            REPO_URL + "/blob/main/evals/opus-56-review/2026-12-22/scoring.md",
             REPO_URL + "/blob/main/evals/grok-stream-timing/2026-12-20/results.md",
             REPO_URL + "/blob/main/evals/grok-stream-timing/2026-12-20/measurements.csv",
             REPO_URL + "/blob/main/docs/guide.md#freehand-setup",

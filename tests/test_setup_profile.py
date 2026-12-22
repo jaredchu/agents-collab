@@ -178,6 +178,27 @@ class Flows(WizardCase):
                                capture_output=True, text=True, timeout=30)
         self.assertEqual(check.returncode, 0, check.stderr)
 
+    def test_review_order_follows_entry_not_model_sort(self):
+        answers = list(TEAM_ANSWERS)
+        answers[6], answers[9] = "vendor-z", "vendor-a"
+        result = self.run_cli(["--output", str(self.out)], answers)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        profile = self.load(self.out)
+        review = profile["review"]
+        for names in (review["candidates"], review["recipes"]["all-reviewers"]):
+            self.assertEqual([profile["agents"][name]["model"] for name in names],
+                             ["vendor-z", "vendor-a"])
+
+    def test_explicit_opt_out_keeps_the_named_team(self):
+        answers = list(TEAM_ANSWERS)
+        answers[13] = "no"  # default review, after the custom reasoning level
+        result = self.run_cli(["--output", str(self.out)], answers)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        review = self.load(self.out)["review"]
+        self.assertEqual(review["on_consequential_work"], "none")
+        self.assertEqual(review["candidates"], ["reviewer1", "reviewer2"])
+        self.assertEqual(review["recipes"], {"all-reviewers": review["candidates"]})
+
     def test_solo_profile_at_the_default_location(self):
         config = self.home / ".config"
         config.mkdir(mode=0o755)
