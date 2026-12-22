@@ -1,5 +1,12 @@
 # Experiments
 
+## Finding the bug isn’t enough (22 December 2026)
+
+Two reviewers identified the same errors in a synthetic profile change. One
+response lacked a required empty array. The [Opus 5.6 and 5.5 comparison](../evals/opus-56-review/2026-12-22/results.md)
+separates diagnosis from import and tests what happens when reviewers use
+separate records. [Run table](../evals/opus-56-review/2026-12-22/runs.csv)
+
 ## When an AI coding agent times out, was it actually stuck? (20 December 2026)
 
 An empty output file was consistent with three different responses from a
