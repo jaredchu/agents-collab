@@ -297,6 +297,14 @@ class References(ValidatorCase):
         data["review"]["candidates"] = ["rev2", "rev2"]
         self.assertOnlyIssuesAt(data, "review.candidates[1]")
 
+    def test_nonadjacent_duplicate_reviewers_rejected(self):
+        data = base_profile()
+        data["review"]["candidates"] = ["rev1", "rev2", "rev1"]
+        self.assertOnlyIssuesAt(data, "review.candidates[2]")
+        data = base_profile()
+        data["review"]["recipes"]["pair"] = ["rev2", "rev1", "rev2"]
+        self.assertOnlyIssuesAt(data, "review.recipes.pair[2]")
+
     def test_empty_recipe_and_bad_recipe_name(self):
         data = base_profile()
         data["review"]["recipes"] = {"pair": []}
