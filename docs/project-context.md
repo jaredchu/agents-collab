@@ -155,6 +155,19 @@ imports verified. The report includes both patches and all four review
 outcomes and retains the scope of the small matched comparison.
 [Protocol and results](../evals/astra-freehand-model-comparison/2026-12-12/results.md)
 
+### Opus 5.6 and 5.5 review study (December 22)
+
+In a shared-record pilot both models caught both defects, but 5.5 omitted
+`prior_refs` and neither follow-up could proceed. In three new matched cases
+with separate records, both imported all six replies unchanged, found all
+four seeded regressions and passed both clean controls. One 5.5 follow-up
+used an empty reference list. All 5.6 evaluation invocations on Claude Code
+2.1.346 logged `unrecognized_model` despite matching model events. Recheck
+on newer clients. The tests now cover reviewer order, a non-adjacent
+duplicate and an explicit opt-out. No product or routing change.
+[Report and limits](../evals/opus-56-review/2026-12-22/results.md) ·
+[Scoring and replay](../evals/opus-56-review/2026-12-22/scoring.md)
+
 ### Paired Opus and Astra review workflows
 
 On December 11, 2026, Claude Code with Opus 5.5 and FreeHand with GPT-6.2

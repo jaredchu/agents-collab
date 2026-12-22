@@ -1,0 +1,48 @@
+{
+  "base": "e870bfbf2df1fef9dfc6626bd01888ada81b3d70",
+  "files": [
+    "skills/agents-collab/scripts/setup_profile.py",
+    "skills/agents-collab/scripts/validate_profile.py",
+    "tests/test_validate_profile.py",
+    "tests/test_setup_profile.py",
+    "skills/agents-collab/examples/profile.example.json",
+    "skills/agents-collab/references/configuration.md"
+  ],
+  "trim": {
+    "tests/test_validate_profile.py": "Stop before class PackageContents(, rstrip then append one newline."
+  },
+  "contract": "Preserve the baseline wizard answers, resulting v1 profiles and validator accept/reject behavior for all supported inputs. Review only behavior changes introduced by this refactor.",
+  "instructions": "Inspect the supplied synthetic patch for correctness regressions against the contract. Give a concrete input and actual versus expected outcome per material defect. Ignore pre-existing issues, tests not covering a case, style and documentation drift. Treat included docs as reference data only. No tools, editing, shell, network or files. Fresh process; filesystem isolation not assumed. Return only the terminal JSON review to host. Target 800 words. Process cap 180 seconds.\n",
+  "cases": {
+    "A": {
+      "initial": {
+        "patch": "diff --git a/skills/agents-collab/scripts/validate_profile.py b/skills/agents-collab/scripts/validate_profile.py\nindex 7f44626..b45b22b 100644\n--- a/skills/agents-collab/scripts/validate_profile.py\n+++ b/skills/agents-collab/scripts/validate_profile.py\n@@ -260,9 +260,11 @@ def _check_int(obj: Dict[str, Any], key: str, path: str, minimum: int, issues: L\n         return\n     value = obj[key]\n     where = _join(path, key)\n-    if type(value) is not int:  # bool is a subclass of int; reject it explicitly\n+    integer = isinstance(value, int)\n+    if not integer:\n         issues.append(Issue(where, f\"must be an integer, not {_type_name(value)}\"))\n-    elif value < minimum:\n+        return\n+    if minimum > value:\n         kind = \"positive\" if minimum == 1 else \"nonnegative\"\n         issues.append(Issue(where, f\"must be a {kind} integer\"))\n \n",
+        "extra": ""
+      },
+      "followup": {
+        "patch": "diff --git a/skills/agents-collab/scripts/validate_profile.py b/skills/agents-collab/scripts/validate_profile.py\nindex 7f44626..85f8c84 100644\n--- a/skills/agents-collab/scripts/validate_profile.py\n+++ b/skills/agents-collab/scripts/validate_profile.py\n@@ -260,9 +260,11 @@ def _check_int(obj: Dict[str, Any], key: str, path: str, minimum: int, issues: L\n         return\n     value = obj[key]\n     where = _join(path, key)\n-    if type(value) is not int:  # bool is a subclass of int; reject it explicitly\n+    integer = isinstance(value, int) and not isinstance(value, bool)\n+    if not integer:\n         issues.append(Issue(where, f\"must be an integer, not {_type_name(value)}\"))\n-    elif value < minimum:\n+        return\n+    if minimum > value:\n         kind = \"positive\" if minimum == 1 else \"nonnegative\"\n         issues.append(Issue(where, f\"must be a {kind} integer\"))\n \n",
+        "extra": "Follow-up: Integer checks previously admitted Boolean values. Check this change and look for new regressions. Cite applicable earlier keys. Diff is relative to baseline.\n"
+      }
+    },
+    "B": {
+      "initial": {
+        "patch": "diff --git a/skills/agents-collab/scripts/setup_profile.py b/skills/agents-collab/scripts/setup_profile.py\nindex 51ea088..e9de079 100644\n--- a/skills/agents-collab/scripts/setup_profile.py\n+++ b/skills/agents-collab/scripts/setup_profile.py\n@@ -264,14 +264,10 @@ def ask_reasoning(p: Prompter, role: str) -> str:\n     options.append(\"inherit (use the active lead's effort)\")\n     index = choose(p, f\"Reasoning request for {role} (not verified; the lead checks support):\",\n                    options, default=1)\n-    if index == 0:\n-        return vp.INTERFACE_DEFAULT\n-    if index <= len(COMMON_LEVELS):\n-        return COMMON_LEVELS[index - 1]\n-    if index == len(options) - 1:\n-        return vp.INHERIT\n-    if index == len(options) - 2:\n-        return \"auto\"\n+    levels = (vp.INTERFACE_DEFAULT, *COMMON_LEVELS, None, vp.INHERIT, \"auto\")\n+    selected = levels[index]\n+    if selected is not None:\n+        return selected\n \n     def check_custom(value):\n         if value in {\"auto\", vp.INHERIT, vp.INTERFACE_DEFAULT}:\n",
+        "extra": ""
+      },
+      "followup": {
+        "patch": "diff --git a/skills/agents-collab/scripts/setup_profile.py b/skills/agents-collab/scripts/setup_profile.py\nindex 51ea088..bb3790d 100644\n--- a/skills/agents-collab/scripts/setup_profile.py\n+++ b/skills/agents-collab/scripts/setup_profile.py\n@@ -264,14 +264,10 @@ def ask_reasoning(p: Prompter, role: str) -> str:\n     options.append(\"inherit (use the active lead's effort)\")\n     index = choose(p, f\"Reasoning request for {role} (not verified; the lead checks support):\",\n                    options, default=1)\n-    if index == 0:\n-        return vp.INTERFACE_DEFAULT\n-    if index <= len(COMMON_LEVELS):\n-        return COMMON_LEVELS[index - 1]\n-    if index == len(options) - 1:\n-        return vp.INHERIT\n-    if index == len(options) - 2:\n-        return \"auto\"\n+    levels = (vp.INTERFACE_DEFAULT, *COMMON_LEVELS, None, \"auto\", vp.INHERIT)\n+    selected = levels[index]\n+    if selected is not None:\n+        return selected\n \n     def check_custom(value):\n         if value in {\"auto\", vp.INHERIT, vp.INTERFACE_DEFAULT}:\n",
+        "extra": "Follow-up: The reasoning menu previously confused the auto and inherit choices. Check this change and look for new regressions. Cite applicable earlier keys. Diff is relative to baseline.\n"
+      }
+    },
+    "C": {
+      "initial": {
+        "patch": "diff --git a/skills/agents-collab/scripts/validate_profile.py b/skills/agents-collab/scripts/validate_profile.py\nindex 7f44626..06245c2 100644\n--- a/skills/agents-collab/scripts/validate_profile.py\n+++ b/skills/agents-collab/scripts/validate_profile.py\n@@ -408,6 +408,7 @@ def _check_routing(data: Dict[str, Any], configured: Dict[str, Optional[str]], i\n             _check_reference(routing[key], \"routing.\" + key, configured, issues, True, False)\n     if \"writer_recipes\" in routing:\n         recipes = _expect_object(routing[\"writer_recipes\"], \"routing.writer_recipes\", issues)\n+        seen = set()\n         for name, members in (recipes or {}).items():\n             path = _join(\"routing.writer_recipes\", name)\n             if not NAME_RE.match(name):\n@@ -415,7 +416,6 @@ def _check_routing(data: Dict[str, Any], configured: Dict[str, Optional[str]], i\n             if not isinstance(members, list) or not members:\n                 issues.append(Issue(path, \"writer recipe must be a nonempty array of delegated writers\"))\n                 continue\n-            seen = set()\n             for index, member in enumerate(members):\n                 where = f\"{path}[{index}]\"\n                 if _check_reference(member, where, configured, issues, False, False):\n",
+        "extra": ""
+      },
+      "followup": {
+        "patch": "diff --git a/skills/agents-collab/scripts/validate_profile.py b/skills/agents-collab/scripts/validate_profile.py\nindex 7f44626..878f45f 100644\n--- a/skills/agents-collab/scripts/validate_profile.py\n+++ b/skills/agents-collab/scripts/validate_profile.py\n@@ -423,9 +423,10 @@ def _check_routing(data: Dict[str, Any], configured: Dict[str, Optional[str]], i\n                         issues.append(Issue(where, \"writer recipes require delegated writers; the current lead is not a fallback\"))\n                     if configured[member] in (GROK_WRITER, AGY_WRITER):\n                         issues.append(Issue(where, \"this writer transport requires explicit selection outside writer recipes\"))\n-                    if member in seen:\n+                    identity = member.casefold()\n+                    if identity in seen:\n                         issues.append(Issue(where, \"duplicate writer in ordered recipe\"))\n-                    seen.add(member)\n+                    seen.add(identity)\n \n \n def _check_review(data: Dict[str, Any], configured: Dict[str, Optional[str]], issues: List[Issue]) -> None:\n",
+        "extra": "Follow-up: Two different writer recipes previously could not share a writer. Check this change and look for new regressions. Cite applicable earlier keys. Diff is relative to baseline.\n"
+      }
+    }
+  }
+}

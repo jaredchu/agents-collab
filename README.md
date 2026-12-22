@@ -64,6 +64,9 @@ on macOS arm64 with manual records and one configured Claude CLI reviewer.
 
 ## Evaluation and limits
 
+[Finding the bug isn’t enough: Opus 5.6 in code review](evals/opus-56-review/2026-12-22/results.md)
+compares what two reviewers caught with what the CLI could import unchanged.
+
 The goal is dependable implicit activation for appropriate teamwork. The
 [public routing gate](evals/automatic-routing/2026-11-09/report.md) missed both
 required collaboration routes on ordinary prompts. Explicit invocation matched
