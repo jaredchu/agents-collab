@@ -44,6 +44,15 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Agents Radar (December 22)
+
+The [source audit](radar.md) and [static snapshot](../website/radar/latest.json)
+cover five coding clients. Claude Code latest and stable are distinct channels.
+Model listings, provider documentation and short probes are separate evidence.
+The comparison script reports differences only. Next: privately observe checks
+before considering scheduled publication or Telegram delivery. No automation
+or subscription is enabled by these sources.
+
 ### Preview.17 prerelease
 
 [Preview.17](releases/v0.2.0-preview.17.md) pairs the skill with macOS
@@ -163,7 +172,8 @@ with separate records, both imported all six replies unchanged, found all
 four seeded regressions and passed both clean controls. One 5.5 follow-up
 used an empty reference list. All 5.6 evaluation invocations on Claude Code
 2.1.346 logged `unrecognized_model` despite matching model events. Recheck
-on newer clients. The tests now cover reviewer order, a non-adjacent
+on newer clients. Two subsequent tool-free probes on 2.1.354 showed no warning;
+see the [Radar audit](radar.md). The tests now cover reviewer order, a non-adjacent
 duplicate and an explicit opt-out. No product or routing change.
 [Report and limits](../evals/opus-56-review/2026-12-22/results.md) ·
 [Scoring and replay](../evals/opus-56-review/2026-12-22/scoring.md)

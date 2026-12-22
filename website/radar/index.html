@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="../favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="../assets/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" sizes="180x180">
+  <title>Agents Radar — Coding CLI versions and frontier models</title>
+  <meta name="description" content="Compare Freehand, Codex, Claude Code, Antigravity and Grok Build versions, release channels and frontier model IDs in a dated snapshot with sources.">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="alternate" type="application/json" href="latest.json" title="Agents Radar snapshot">
+  <link rel="canonical" href="https://agents-collab.com/radar/">
+  <meta name="author" content="Jared Chu">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Agents Collab">
+  <meta property="og:title" content="Agents Radar — Coding CLI versions and frontier models">
+  <meta property="og:description" content="Compare Freehand, Codex, Claude Code, Antigravity and Grok Build versions, release channels and frontier model IDs in a dated snapshot with sources.">
+  <meta property="og:url" content="https://agents-collab.com/radar/">
+  <meta property="og:image" content="https://agents-collab.com/assets/mark.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="Agents Collab abstract evergreen and rust mark">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Agents Radar — Coding CLI versions and frontier models">
+  <meta name="twitter:description" content="Compare Freehand, Codex, Claude Code, Antigravity and Grok Build versions, release channels and frontier model IDs in a dated snapshot with sources.">
+  <meta name="twitter:image" content="https://agents-collab.com/assets/mark.png">
+  <link rel="alternate" type="application/json" href="https://agents-collab.com/manifest.json" title="Agents Collab content map">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://agents-collab.com/#creator","name":"Jared Chu","url":"https://cv.jaredchu.com/"},{"@type":"SoftwareSourceCode","@id":"https://agents-collab.com/#project","name":"Agents Collab","url":"https://agents-collab.com/","description":"A skill for delegating coding work and getting independent reviews across providers.","codeRepository":"https://github.com/jaredchu/agents-collab","license":"https://github.com/jaredchu/agents-collab/blob/main/LICENSE","creator":{"@id":"https://agents-collab.com/#creator"}},{"@type":"WebSite","@id":"https://agents-collab.com/#website","name":"Agents Collab","url":"https://agents-collab.com/","inLanguage":"en","creator":{"@id":"https://agents-collab.com/#creator"},"about":{"@id":"https://agents-collab.com/#project"}},{"@type":"CollectionPage","@id":"https://agents-collab.com/radar/#page","url":"https://agents-collab.com/radar/","name":"Agents Radar — Coding CLI versions and frontier models","description":"Compare Freehand, Codex, Claude Code, Antigravity and Grok Build versions, release channels and frontier model IDs in a dated snapshot with sources.","inLanguage":"en","dateModified":"2026-12-22","isPartOf":{"@id":"https://agents-collab.com/#website"},"about":{"@id":"https://agents-collab.com/#project"},"breadcrumb":{"@id":"https://agents-collab.com/radar/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://agents-collab.com/radar/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://agents-collab.com/"},{"@type":"ListItem","position":2,"name":"Radar","item":"https://agents-collab.com/radar/"}]}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="inner">
+      <a class="wordmark" href="../">Agents Collab<span>Lab notebook</span></a>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="../">Home</a></li>
+          <li><a href="../guide/">Guide</a></li>
+          <li><a href="../radar/" aria-current="page">Radar</a></li>
+          <li><a href="../research/">Research</a></li>
+          <li><a href="../experiments/">Experiments</a></li>
+          <li><a href="../story/">Story</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="wide radar">
+      <p class="breadcrumb"><a href="../">Home</a> / Radar</p>
+      <h1>Agents Radar</h1>
+      <p class="lede">Five coding CLIs, their latest releases and the frontier models you can look up by ID.</p>
+      <!-- radar:start -->
+      <div class="radar-stamp">
+        <span>Checked <time datetime="2026-12-22">2026-12-22</time> UTC</span>
+        <a href="latest.json">View JSON ↗</a>
+      </div>
+      <p class="radar-limit">Manual snapshot. Selected frontier models, not a complete catalog or a guarantee of access. Earlier experiments do not certify these releases.</p>
+      <section class="radar-row" aria-labelledby="freehand">
+        <h2 id="freehand">Freehand <code>freehand</code></h2>
+        <div class="channels"><span><b>0.1.6</b> <a href="https://pypi.org/project/freehand-ai/">PyPI</a></span></div>
+        <ul><li>GPT-6.3 Astra <small>Listed</small><code>gpt-6.3-astra</code></li><li>GPT-6.2 Sol <small>Listed</small><code>gpt-6.2-sol</code></li></ul>
+        <details>
+          <summary>Notes &amp; sources for Freehand</summary>
+          <p>The list depends on the provider selected for new sessions. The earlier Astra comparison used Freehand 0.1.5.</p>
+          <p>Model source: <code>freehand models</code> on 0.1.6 · <a href="../experiments/#astra-freehand-model-comparison">Earlier experiment</a></p>
+        </details>
+      </section>
+      <section class="radar-row" aria-labelledby="codex">
+        <h2 id="codex">Codex <code>codex</code></h2>
+        <div class="channels"><span><b>0.179.0</b> <a href="https://registry.npmjs.org/@openai%2fcodex/latest">npm latest</a></span></div>
+        <ul><li>GPT-6.3 Astra <small>Listed</small><code>gpt-6.3-astra</code></li><li>GPT-6.2 Sol <small>Listed</small><code>gpt-6.2-sol</code></li></ul>
+        <details>
+          <summary>Notes &amp; sources for Codex</summary>
+          <p>Only entries marked for display were considered. The earlier Codex comparison used GPT-6.2 Astra, not 6.3.</p>
+          <p>Model source: <code>codex debug models</code> on 0.179.0 · <a href="../experiments/#astra-review-transport">Earlier experiment</a></p>
+        </details>
+      </section>
+      <section class="radar-row" aria-labelledby="claude">
+        <h2 id="claude">Claude Code <code>claude</code></h2>
+        <div class="channels"><span><b>2.1.354</b> <a href="https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest">Latest</a></span><span><b>2.1.352</b> <a href="https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/stable">Stable</a></span></div>
+        <ul><li>Opus 5.6 <small>Probed on 2.1.354</small><code>claude-opus-5-6</code></li><li>Sonnet 5.6 <small>Documented</small><code>claude-sonnet-5-6</code></li></ul>
+        <details>
+          <summary>Notes &amp; sources for Claude Code</summary>
+          <p>Anthropic says to use 2.1.354 or later for these models. On December 22, two tool-free Opus probes on 2.1.354 reported the requested model without the unrecognized_model warning seen on 2.1.346. Neither probe tested review imports.</p>
+          <p>Model source: <a href="https://code.claude.com/docs/en/model-config">Claude Code model configuration</a> · <a href="../experiments/#opus-56-review">Earlier experiment</a></p>
+        </details>
+      </section>
+      <section class="radar-row" aria-labelledby="agy">
+        <h2 id="agy">Antigravity <code>agy</code></h2>
+        <div class="channels"><span><b>1.6.1</b> <a href="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json">macOS arm64</a></span></div>
+        <ul><li>Gemini 4 Neon <small>Listed</small><code>gemini-4-neon-high</code></li><li>Gemini 4 Carbon <small>Listed</small><code>gemini-4-carbon-high</code></li></ul>
+        <details>
+          <summary>Notes &amp; sources for Antigravity</summary>
+          <p>The CLI lists effort variants separately. These IDs select High. Other platforms may receive different builds.</p>
+          <p>Model source: <code>agy models</code> on 1.6.1 · <a href="../experiments/#neon-import">Earlier experiment</a></p>
+        </details>
+      </section>
+      <section class="radar-row" aria-labelledby="grok">
+        <h2 id="grok">Grok Build <code>grok</code></h2>
+        <div class="channels"><span><b>1.0.116</b> Stable</span></div>
+        <ul><li>Grok 4.7 <small>Listed</small><code>grok-4.7</code></li><li>Grok 4.7 Build Fast <small>Listed</small><code>grok-4.7-build-fast</code></li></ul>
+        <details>
+          <summary>Notes &amp; sources for Grok Build</summary>
+          <p>The stable updater reports a target version separately from the installed version. The earlier timing study did not test Build Fast.</p>
+          <p>Model source: <code>grok models</code> on 1.0.116 · Release source: <code>grok update --check --json</code> · <a href="../experiments/#grok-stream-timing">Earlier experiment</a></p>
+        </details>
+      </section>
+      <!-- radar:end -->
+
+      <aside class="note green" aria-labelledby="channel-note">
+        <strong class="label" id="channel-note">Before choosing a Claude Code channel</strong>
+        <p>On 22 December 2026, Stable (2.1.352) was below <a href="https://code.claude.com/docs/en/model-config">Anthropic’s guidance</a> to use 2.1.354 or later for Opus and Sonnet 5.6. Latest (2.1.354) met that guidance.</p>
+      </aside>
+      <h2 id="evidence">How to read the snapshot</h2>
+      <dl class="radar-key">
+        <div><dt>Listed</dt><dd>One CLI catalog showed this ID. Check the notes for the installed version. Access can vary by account, provider and region.</dd></div>
+        <div><dt>Documented</dt><dd>The provider names this model for the client. We didn’t run it for this check.</dd></div>
+        <div><dt>Probed</dt><dd>A short request returned the expected model ID. This isn’t a compatibility test.</dd></div>
+      </dl>
+      <p>Each row highlights two models, not a ranking. Follow the channel links or open the notes for the source commands. Release sources can change after the check date. The <a href="latest.json">JSON snapshot</a> and this page update together, not on a live schedule.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="inner">
+      <p>Agents Collab · Freehand preview · <a href="https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.17">v0.2.0-preview.17</a>. Licensed under the <a href="https://github.com/jaredchu/agents-collab/blob/main/LICENSE">MIT License</a>. Source repository: <a href="https://github.com/jaredchu/agents-collab">github.com/jaredchu/agents-collab</a>.</p>
+      <p>A project by <a href="https://cv.jaredchu.com/">Jared Chu</a>.</p>
+      <p>The site code adds no analytics or forms. Experiment summaries are sanitized; raw evidence is private.</p>
+    </div>
+  </footer>
+</body>
+</html>

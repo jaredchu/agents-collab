@@ -20,6 +20,11 @@
       "description": "Install the preview.17 skill in a trusted project, configure a reviewer and request an independent review in Freehand."
     },
     {
+      "title": "Agents Radar — Coding CLI versions and frontier models",
+      "url": "https://agents-collab.com/radar/",
+      "description": "Compare Freehand, Codex, Claude Code, Antigravity and Grok Build versions, release channels and frontier model IDs in a dated snapshot with sources."
+    },
+    {
       "title": "AI agent collaboration research — Agents Collab",
       "url": "https://agents-collab.com/research/",
       "description": "Research behind Agents Collab: existing agent-team approaches, independent review, personal workflow configuration and the limits of the evidence."
