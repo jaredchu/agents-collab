@@ -10,7 +10,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "website"
 ORIGIN = "https://agents-collab.com"
-ROUTES = ("", "guide/", "research/", "experiments/", "story/")
+ROUTES = ("", "guide/", "radar/", "research/", "experiments/", "story/")
 
 
 class Page(html.parser.HTMLParser):
