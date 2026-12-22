@@ -99,7 +99,145 @@ def source(text, title):
     return f'<code>{escape(text)}</code>'
 
 
-def entry(key, row):
+# Evidence follows the tested route, not a display name or a similar client.
+STUDIES = {
+    ('freehand', 'gpt-6.3-astra'): ('direct', 'astra-freehand-model-comparison'),
+    ('claude', 'claude-opus-5-6'): ('review', 'opus-56-review'),
+    ('agy', 'gemini-4-neon-high'): ('review', 'trio-review'),
+    ('grok', 'grok-4.7'): ('review', 'trio-review'),
+}
+COST_CHECKS = {('claude', 'claude-fable-5-2'): CATALOGS['claude'] + '#fable-and-usage-credits'}
+LABELS = {'direct': 'Good fit · direct', 'review': 'Good fit · reviewer',
+          'trial': 'Try in Freehand', 'unknown': 'Review unverified', 'cost': 'Check cost first'}
+
+
+def guidance(data):
+    guide = json.loads((RADAR / 'freehand.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
+    validate_guidance(data, guide)
+    return guide['agents']
+
+
+def validate_guidance(data, guide):
+    fields(guide, ['schemaVersion', 'checkedOn', 'agents'])
+    if (type(guide['schemaVersion']) is not int or guide['schemaVersion'] != 1
+            or guide['checkedOn'] != data['checkedOn']):
+        raise ValueError('Freehand guidance needs a matching review date and supported schema')
+    rows = guide['agents']
+    fields(rows, CHANNELS)
+    for key, row in data['agents'].items():
+        fields(rows[key], [m['id'] for m in row['models']])
+        for mid, advice in rows[key].items():
+            # Codex lists the same IDs, but the advice concerns direct Freehand use only.
+            if key == 'codex':
+                if advice != rows['freehand'].get(mid):
+                    raise ValueError('Codex advice needs the same ID and advice in Freehand')
+                continue
+            study = STUDIES.get((key, mid))
+            fields(advice, ['status', 'reason', 'study'] if study else ['status', 'reason'])
+            if not isinstance(advice['reason'], str) or not advice['reason'].strip():
+                raise ValueError('missing Freehand rationale')
+            if study:
+                if (advice['status'], advice['study']) != study:
+                    raise ValueError('wrong role or evidence for this model')
+            elif key == 'freehand':
+                if advice['status'] != 'trial':
+                    raise ValueError('untested direct model')
+            elif advice['status'] != ('cost' if (key, mid) in COST_CHECKS else 'unknown'):
+                raise ValueError('unverified external review')
+
+
+# The same ID can appear in several catalogs. Different variants never inherit facts.
+PUBLISHERS = ('developers.openai.com', 'platform.claude.com', 'www.anthropic.com',
+              'docs.cloud.google.com', 'cloud.google.com', 'deepmind.google',
+              'docs.grok.com', 'x.ai')
+
+
+def check_link(url):
+    if not isinstance(url, str) or not url.startswith(tuple(f'https://{host}/' for host in PUBLISHERS)):
+        raise ValueError('expected a public model source')
+
+
+def check_text(value):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError('missing model detail')
+
+
+def validate_models(data, facts):
+    fields(facts, ['schemaVersion', 'checkedOn', 'models'])
+    if (type(facts['schemaVersion']) is not int or facts['schemaVersion'] != 1
+            or facts['checkedOn'] != data['checkedOn']):
+        raise ValueError('model facts need a matching date and supported schema')
+    ids = {model['id'] for row in data['agents'].values() for model in row['models']}
+    fields(facts['models'], sorted(ids))
+    for row in facts['models'].values():
+        scores = row['benchmarks']
+        if not isinstance(scores, list):
+            raise ValueError('expected benchmark list')
+        keys = ['api', 'benchmarks']
+        if scores:
+            keys.extend(['conditions', 'report'])
+            check_text(row['conditions'])
+            check_link(row['report'])
+            if 'method' in row:
+                keys.append('method')
+                check_link(row['method'])
+        fields(row, keys)
+        tests = set()
+        for score in scores:
+            fields(score, ['test', 'percent'])
+            check_text(score['test'])
+            percent = score['percent']
+            if (score['test'] in tests or type(percent) not in (int, float)
+                    or not 0 <= percent <= 100):
+                raise ValueError('invalid or duplicated benchmark')
+            tests.add(score['test'])
+        api = row['api']
+        if api is not None:
+            keys = ['source', 'context', 'output', 'inputs', 'price']
+            if 'priceSource' in api:
+                keys.append('priceSource')
+                check_link(api['priceSource'])
+            fields(api, keys)
+            check_link(api['source'])
+            for key in ('context', 'output', 'inputs', 'price'):
+                if api[key] is not None:
+                    check_text(api[key])
+
+
+def model_facts(data):
+    facts = json.loads((RADAR / 'models.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
+    validate_models(data, facts)
+    return facts['models']
+
+
+def reference(name, facts):
+    api = facts['api']
+    notes = []
+    limits = 'API specifications not verified for this ID.'
+    if api:
+        context, output, inputs, price = (escape(api[k] or 'not verified')
+                                          for k in ('context', 'output', 'inputs', 'price'))
+        limits = (f'Context: {context}<br>Output: {output}<br>'
+                  f'Input: {inputs}<br>USD per 1M in / out: {price}')
+        notes.append(source(api['source'], 'API specifications'))
+        if 'priceSource' in api:
+            notes.append(source(api['priceSource'], 'Pricing'))
+    results = 'No verified score for this variant.'
+    if facts['benchmarks']:
+        results = '<br>'.join(f'{escape(score["test"])} <strong>{score["percent"]}%</strong>'
+                              for score in facts['benchmarks'])
+        notes.extend([escape(facts['conditions']), source(facts['report'], 'Benchmark report')])
+        if 'method' in facts:
+            notes.append(source(facts['method'], 'Method (PDF)'))
+    details = ''
+    if notes:
+        details = (f'<details class="fact-notes"><summary>Sources for {escape(name)}</summary>'
+                   f'<p>{" · ".join(notes)}</p></details>')
+    return (f'<div class="api-spec">{limits}</div>'
+            f'<div class="benchmarks">{results}{details}</div>')
+
+
+def entry(key, row, advice, facts):
     name = escape(row['name'])
     releases = []
     for channel, release in row['releases'].items():
@@ -111,8 +249,18 @@ def entry(key, row):
         evidence = model['evidence']
         if evidence == 'Probed':
             evidence += ' on ' + model['probe']['version']
-        models.append(f'<li>{escape(model["name"])} <small>{evidence}</small>'
-                      f'<code>{model["id"]}</code></li>')
+        item = advice[model['id']]
+        status = item['status']
+        label = LABELS[status]
+        if 'study' in item:
+            label = f'<a href="../experiments/#{item["study"]}">{label}</a>'
+        elif status == 'cost':
+            label = f'<a href="{COST_CHECKS[key, model["id"]]}">{label}</a>'
+        models.append(f'<li><div>{escape(model["name"])} <small>{evidence}</small>'
+                      f'<code>{model["id"]}</code></div>'
+                      f'<div class="fit {status}"><strong>{label}</strong> '
+                      f'{escape(item["reason"])}</div>'
+                      f'{reference(model["name"], facts[model["id"]])}</li>')
     checks = f'Model source: {source(row["modelSource"], "Claude Code model configuration")}'
     if 'catalogVersion' in row:
         checks += f' on {row["catalogVersion"]}'
@@ -141,7 +289,9 @@ def render(page, data):
         <a href="latest.json">View JSON ↗</a>
       </div>
       <p class="radar-limit">{escape(data['scope'])}</p>'''
-    body = '\n'.join(entry(key, data['agents'][key]) for key in CHANNELS)
+    advice = guidance(data)
+    facts = model_facts(data)
+    body = '\n'.join(entry(key, data['agents'][key], advice[key], facts) for key in CHANNELS)
     return page.split(start)[0] + start + '\n' + header + '\n' + body + '\n      ' + end + page.split(end)[1]
 
 
@@ -155,4 +305,4 @@ if __name__ == '__main__':
     if args.write:
         path.write_text(rendered, encoding='utf-8')
     elif rendered != original:
-        raise SystemExit('Radar is out of sync. Review latest.json, then run scripts/radar.py --write.')
+        raise SystemExit('Radar is out of sync. Review latest.json, freehand.json and models.json, then run scripts/radar.py --write.')

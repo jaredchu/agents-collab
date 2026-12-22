@@ -47,7 +47,11 @@ invocation remains the supported fallback.
 ### Agents Radar (December 22)
 
 The [source audit](radar.md) and [static snapshot](../website/radar/latest.json)
-cover five coding clients. Claude Code latest and stable are distinct channels.
+cover five clients and 20 entries, including Fable 5.2. [Freehand guidance](../website/radar/freehand.json)
+separates direct use from external review. [Model facts](../website/radar/models.json)
+add source-linked API limits, prices and coding scores for 15 of 16 distinct
+IDs. Grok Build Fast has no separate verified figures in this snapshot. The two-model editorial limit is
+retired. Claude Code latest and stable are distinct channels.
 Model listings, provider documentation and short probes are separate evidence.
 The comparison script reports differences only. The [Radar page](../website/radar/index.html)
 links directly to the public Telegram channel. Joining is optional and happens

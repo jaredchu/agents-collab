@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-22",
+  "agents": {
+    "freehand": {
+      "gpt-6.3-astra": {
+        "status": "direct",
+        "reason": "Freehand 0.1.5 passed one repair and both review cases.",
+        "study": "astra-freehand-model-comparison"
+      },
+      "gpt-6.2-sol": {
+        "status": "trial",
+        "reason": "Try an everyday edit with tests. Listed in Freehand, not graded here."
+      },
+      "gpt-6.1-terra": {
+        "status": "trial",
+        "reason": "Try a small, reversible change before a larger task."
+      },
+      "gpt-6-luna": {
+        "status": "trial",
+        "reason": "Start with a read-only task and check the result."
+      }
+    },
+    "codex": {
+      "gpt-6.3-astra": {
+        "status": "direct",
+        "reason": "Freehand 0.1.5 passed one repair and both review cases.",
+        "study": "astra-freehand-model-comparison"
+      },
+      "gpt-6.2-sol": {
+        "status": "trial",
+        "reason": "Try an everyday edit with tests. Listed in Freehand, not graded here."
+      },
+      "gpt-6.1-terra": {
+        "status": "trial",
+        "reason": "Try a small, reversible change before a larger task."
+      },
+      "gpt-6-luna": {
+        "status": "trial",
+        "reason": "Start with a read-only task and check the result."
+      }
+    },
+    "claude": {
+      "claude-opus-5-6": {
+        "status": "review",
+        "reason": "We imported all six matched reviews from Claude Code 2.1.346 unchanged.",
+        "study": "opus-56-review"
+      },
+      "claude-sonnet-5-6": {
+        "status": "unknown",
+        "reason": "Try a focused diff first. Opus results do not cover Sonnet."
+      },
+      "claude-fable-5-2": {
+        "status": "cost",
+        "reason": "Review unverified. Headless Claude Code can spend usage credits without prompting."
+      },
+      "claude-haiku-5-5": {
+        "status": "unknown",
+        "reason": "Check a known regression before relying on a verdict."
+      }
+    },
+    "agy": {
+      "gemini-4-neon-high": {
+        "status": "review",
+        "reason": "Antigravity 1.6.1, High requested: all five reviews imported and all four bugs reproduced.",
+        "study": "trio-review"
+      },
+      "gemini-4-carbon-high": {
+        "status": "unknown",
+        "reason": "Neon’s results do not establish Carbon’s review quality."
+      },
+      "gemini-helium-high": {
+        "status": "unknown",
+        "reason": "Listed in Antigravity. No review evidence here."
+      },
+      "gemini-4-hydrogen-high": {
+        "status": "unknown",
+        "reason": "Listed in Antigravity. No review evidence here."
+      },
+      "claude-opus-5-5-high": {
+        "status": "unknown",
+        "reason": "The Opus 5.5 pilot used Claude Code, not Antigravity."
+      },
+      "claude-sonnet-5-5-high": {
+        "status": "unknown",
+        "reason": "Check this client and version separately from Sonnet 5.6."
+      }
+    },
+    "grok": {
+      "grok-4.7": {
+        "status": "review",
+        "reason": "Grok Build 1.0.116: all five reviews imported. Recheck examples: one did not reproduce the bug.",
+        "study": "trio-review"
+      },
+      "grok-4.7-build-fast": {
+        "status": "unknown",
+        "reason": "Build Fast was not part of the Grok 4.7 pilot."
+      }
+    }
+  }
+}
