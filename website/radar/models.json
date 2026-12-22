@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-22",
+  "models": {
+    "gpt-6.3-astra": {
+      "api": {
+        "source": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+        "context": "1,050,000",
+        "output": "128,000",
+        "inputs": "Text, Image, Audio",
+        "price": "$8.00 / $40.00"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 67.3
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 44.1
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/opus",
+      "conditions": "Anthropic comparison. Highest effort where reported."
+    },
+    "gpt-6.2-sol": {
+      "api": {
+        "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+        "context": "1,050,000",
+        "output": "128,000",
+        "inputs": "Text, Image",
+        "price": "$2.00 / $10.00"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 61.5
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 43.8
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/sonnet",
+      "conditions": "Anthropic comparison. Highest effort where reported."
+    },
+    "gpt-6.1-terra": {
+      "api": {
+        "source": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+        "context": "1,050,000",
+        "output": "128,000",
+        "inputs": "Text, Image",
+        "price": "$1.00 / $5.00"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 53.3
+        },
+        {
+          "test": "SWE-sweep · mini-SWE",
+          "percent": 6.2
+        }
+      ],
+      "report": "https://deepmind.google/models/model-cards/gemini-helium/",
+      "conditions": "Google comparison. Terminal: adjusted accuracy via Codex. SWE: maximum effort, subtask-weighted reward.",
+      "method": "https://deepmind.google/models/evals-methodology/gemini-helium/"
+    },
+    "gpt-6-luna": {
+      "api": {
+        "source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+        "context": "1,050,000",
+        "output": "128,000",
+        "inputs": "Text, Image",
+        "price": "$0.10 / $0.50"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.0",
+          "percent": 16.4
+        },
+        {
+          "test": "FrontierCode 1.1 Main",
+          "percent": 42.4
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/haiku",
+      "conditions": "Anthropic’s Haiku 5.5 comparison. Earlier test versions. Effort not specified for this column in the table."
+    },
+    "claude-opus-5-6": {
+      "api": {
+        "source": "https://platform.claude.com/docs/en/models/overview",
+        "context": "1M",
+        "output": "128K",
+        "inputs": "Text, Image",
+        "price": "$4 / $20"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 73.0
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 57.6
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/opus",
+      "conditions": "Anthropic comparison. FrontierCode: XHigh. Terminal-Bench: highest effort where reported."
+    },
+    "claude-sonnet-5-6": {
+      "api": {
+        "source": "https://platform.claude.com/docs/en/models/overview",
+        "context": "1M",
+        "output": "128K",
+        "inputs": "Text, Image",
+        "price": "$2 / $10"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 67.9
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 52.1
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/sonnet",
+      "conditions": "Anthropic comparison. FrontierCode: XHigh. Terminal-Bench: highest effort where reported."
+    },
+    "claude-haiku-5-5": {
+      "api": {
+        "source": "https://platform.claude.com/docs/en/models/overview",
+        "context": "1M",
+        "output": "128K",
+        "inputs": "Text, Image",
+        "price": "up to 100K prompt tokens: $0.10 / $0.50. Above 100K: $0.50 / $2.50",
+        "priceSource": "https://www.anthropic.com/claude/haiku"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.0",
+          "percent": 39.2
+        },
+        {
+          "test": "FrontierCode 1.1 Main",
+          "percent": 46.4
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/haiku",
+      "conditions": "Anthropic’s Haiku 5.5 comparison. Earlier test versions. Effort not specified for this column in the table."
+    },
+    "claude-fable-5-2": {
+      "api": {
+        "source": "https://platform.claude.com/docs/en/models/overview",
+        "context": "1M",
+        "output": "128K",
+        "inputs": "Text, Image",
+        "price": "$8 / $40"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 68.0
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 50.2
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/opus",
+      "conditions": "Anthropic comparison. FrontierCode: XHigh. Terminal-Bench: highest effort where reported."
+    },
+    "claude-opus-5-5-high": {
+      "api": {
+        "source": "https://platform.claude.com/docs/en/models/overview",
+        "context": "1M",
+        "output": "128K",
+        "inputs": "Text, Image",
+        "price": "$4 / $20"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 69.2
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 47.3
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/opus",
+      "conditions": "Anthropic comparison. Highest effort where reported."
+    },
+    "claude-sonnet-5-5-high": {
+      "api": {
+        "source": "https://platform.claude.com/docs/en/models/overview",
+        "context": "1M",
+        "output": "128K",
+        "inputs": "Text, Image",
+        "price": "$2 / $10"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 68.8
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 42.2
+        }
+      ],
+      "report": "https://www.anthropic.com/claude/sonnet",
+      "conditions": "Anthropic comparison. Highest effort where reported."
+    },
+    "gemini-4-neon-high": {
+      "api": {
+        "source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon",
+        "context": "1,048,576 shared",
+        "output": "65,536 per segment",
+        "inputs": "Text, Image, Audio, Video",
+        "price": "$3.00 / $15.00",
+        "priceSource": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 65.2
+        },
+        {
+          "test": "FrontierCode 2.0 Main",
+          "percent": 46.2
+        }
+      ],
+      "report": "https://deepmind.google/models/model-cards/gemini-4-neon/",
+      "conditions": "Terminal: adjusted accuracy, Artificial Analysis with Antigravity 1.5.9. FrontierCode: High.",
+      "method": "https://deepmind.google/models/evals-methodology/gemini-4-neon/"
+    },
+    "gemini-4-carbon-high": {
+      "api": {
+        "source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon",
+        "context": "1,048,576 shared",
+        "output": "65,536 streaming or 32,768 non-streaming per segment",
+        "inputs": "Text, Image, Audio, Video",
+        "price": "$4.00 / $20.00",
+        "priceSource": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.0",
+          "percent": 65.2
+        },
+        {
+          "test": "FrontierSWE 2",
+          "percent": 61.2
+        }
+      ],
+      "report": "https://deepmind.google/models/model-cards/gemini-4-carbon/",
+      "conditions": "Google cites Artificial Analysis for Terminal-Bench and Proximal for FrontierSWE. No per-score effort given in the table.",
+      "method": "https://deepmind.google/models/evals-methodology/gemini-4-carbon/"
+    },
+    "gemini-helium-high": {
+      "api": {
+        "source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/helium",
+        "context": "1,048,576 shared",
+        "output": "65,536 per segment",
+        "inputs": "Text, Image, Audio, Video",
+        "price": "$1.50 / $7.50",
+        "priceSource": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 60.0
+        },
+        {
+          "test": "SWE-sweep · Antigravity",
+          "percent": 18.9
+        }
+      ],
+      "report": "https://deepmind.google/models/model-cards/gemini-helium/",
+      "conditions": "Antigravity CLI. Terminal: adjusted accuracy, five attempts per task. SWE: subtask-weighted reward. Google generally reports the best-scoring thinking level, not necessarily High.",
+      "method": "https://deepmind.google/models/evals-methodology/gemini-helium/"
+    },
+    "gemini-4-hydrogen-high": {
+      "api": {
+        "source": "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen",
+        "context": "1,048,576 shared",
+        "output": "65,536 per segment",
+        "inputs": "Text, Image, Audio, Video",
+        "price": "$1.50 / $7.50",
+        "priceSource": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.1",
+          "percent": 57.0
+        },
+        {
+          "test": "SWE-sweep · Antigravity",
+          "percent": 13.5
+        }
+      ],
+      "report": "https://deepmind.google/models/model-cards/gemini-4-hydrogen/",
+      "conditions": "Terminal: adjusted accuracy, mini-swe-agent vision, High, five attempts per task. SWE: Antigravity 1.4.8, subtask-weighted reward.",
+      "method": "https://deepmind.google/models/evals-methodology/gemini-4-hydrogen/"
+    },
+    "grok-4.7": {
+      "api": {
+        "source": "https://docs.grok.com/developers/models/grok-4.7",
+        "context": "500,000",
+        "output": null,
+        "inputs": "Text, Image",
+        "price": "$2.00 / $6.00"
+      },
+      "benchmarks": [
+        {
+          "test": "Terminal-Bench 4.0",
+          "percent": 37.6
+        },
+        {
+          "test": "CursorBench 4.0",
+          "percent": 46.3
+        }
+      ],
+      "report": "https://x.ai/news/grok-4-7#model-improvements",
+      "conditions": "Grok 4.7 release report, XHigh. Not the Build Fast variant."
+    },
+    "grok-4.7-build-fast": {
+      "api": null,
+      "benchmarks": []
+    }
+  }
+}

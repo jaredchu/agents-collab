@@ -69,6 +69,106 @@ class Radar(unittest.TestCase):
             with self.assertRaises(ValueError):
                 radar.validate(data)
 
+    def guide(self):
+        return json.loads((radar.RADAR / 'freehand.json').read_text(encoding='utf-8'))
+
+    def test_family_coverage_and_advice_for_every_client_model(self):
+        rows = radar.guidance(self.data)
+        self.assertEqual([len(rows[k]) for k in radar.CHANNELS], [4, 4, 4, 6, 2])
+        self.assertEqual(rows['claude']['claude-fable-5-2']['status'], 'cost')
+        self.assertIn('#fable-and-usage-credits', self.page)
+        self.assertIn('Review unverified.', rows['claude']['claude-fable-5-2']['reason'])
+        self.assertIn('../guide/#backend', self.page)
+        self.assertIn('Antigravity 1.6.1', rows['agy']['gemini-4-neon-high']['reason'])
+        self.assertIn('Grok Build 1.0.116', rows['grok']['grok-4.7']['reason'])
+        self.assertEqual(rows['freehand']['gpt-6.3-astra']['status'], 'direct')
+        self.assertEqual(rows['codex'], rows['freehand'])
+        self.assertEqual({(k, mid) for k in rows for mid, entry in rows[k].items()
+                          if entry['status'] == 'review'},
+                         {('claude', 'claude-opus-5-6'), ('agy', 'gemini-4-neon-high'),
+                          ('grok', 'grok-4.7')})
+        self.assertEqual(self.page.count('class="fit '), 20)
+        self.assertNotIn('highlights two models', self.page)
+
+    def test_stale_missing_or_borrowed_guidance_is_rejected(self):
+        for change in [lambda g: g.update(checkedOn='2020-01-01'),
+                       lambda g: g['agents']['claude'].pop('claude-fable-5-2'),
+                       lambda g: g['agents']['codex']['gpt-6.3-astra'].update(reason='Codex native'),
+                       lambda g: g['agents']['claude']['claude-opus-5-6'].update(study='trio-review'),
+                       lambda g: g['agents']['grok']['grok-4.7-build-fast'].update(status='review'),
+                       lambda g: g['agents']['agy'].update(extra={}),
+                       lambda g: g['agents']['claude']['claude-fable-5-2'].update(status='unknown')]:
+            guide = self.guide()
+            change(guide)
+            with self.assertRaises(ValueError):
+                radar.validate_guidance(self.data, guide)
+
+    def test_reason_is_plain_text(self):
+        guide = self.guide()
+        guide['agents']['claude']['claude-haiku-5-5']['reason'] = '<img src=x>'
+        with patch.object(radar, 'guidance', return_value=guide['agents']):
+            page = radar.render(self.page, self.data)
+        self.assertIn('&lt;img src=x&gt;', page)
+        self.assertNotIn('<img src=x>', page)
+
+    def facts(self):
+        return json.loads((radar.RADAR / 'models.json').read_text(encoding='utf-8'))
+
+    def test_model_facts_match_every_row_and_keep_variants_separate(self):
+        models = radar.model_facts(self.data)
+        self.assertEqual(len(models), 16)
+        self.assertEqual(sum(len(f['benchmarks']) for f in models.values()), 30)
+        self.assertEqual(self.page.count('class="api-spec"'), 20)
+        self.assertEqual(self.page.count('class="benchmarks"'), 20)
+        self.assertEqual(self.page.count('Sources for GPT-6.3 Astra'), 2)
+        self.assertIn('href="models.json"', self.page)
+        self.assertEqual(models['grok-4.7-build-fast'], dict(api=None, benchmarks=[]))
+        self.assertIsNone(models['grok-4.7']['api']['output'])
+        self.assertIn('Output: not verified', self.page)
+        self.assertIn('up to 100K prompt tokens: $0.10 / $0.50. Above 100K: $0.50 / $2.50', self.page)
+        self.assertIn('No verified score for this variant', self.page)
+        self.assertIn('per segment', models['gemini-4-neon-high']['api']['output'])
+        self.assertEqual(models['claude-fable-5-2']['benchmarks'][0],
+                         dict(test='Terminal-Bench 4.1', percent=68.0))
+        for name, facts in models.items():
+            start = self.page.index('<code>' + name + '</code>')
+            item = self.page[start:self.page.index('</li>', start)]
+            if facts['api']:
+                self.assertIn(facts['api']['source'], item)
+                self.assertIn(facts['api']['price'], item)
+            for score in facts['benchmarks']:
+                self.assertIn(facts['report'], item)
+                self.assertIn(f'{score["test"]} <strong>{score["percent"]}%</strong>', item)
+
+    def test_stale_facts_invalid_scores_and_untrusted_sources_fail(self):
+        for change in [lambda f: f.update(checkedOn='2020-01-01'),
+                       lambda f: f['models'].pop('gpt-6.2-sol'),
+                       lambda f: f['models'].update(unlisted={}),
+                       lambda f: f['models']['claude-opus-5-6'].update(report='javascript:bad'),
+                       lambda f: f['models']['gpt-6.3-astra']['api'].update(source='https://developers.openai.com.bad/'),
+                       lambda f: f['models']['grok-4.7'].update(conditions=''),
+                       lambda f: f['models']['grok-4.7']['benchmarks'].extend(
+                           f['models']['grok-4.7']['benchmarks'][:1])]:
+            facts = self.facts()
+            change(facts)
+            with self.assertRaises(ValueError):
+                radar.validate_models(self.data, facts)
+        for invalid in (True, -1, 101, '0', float('nan')):
+            facts = self.facts()
+            facts['models']['claude-opus-5-6']['benchmarks'][0]['percent'] = invalid
+            with self.assertRaises(ValueError):
+                radar.validate_models(self.data, facts)
+
+    def test_zero_score_and_html_are_rendered_safely(self):
+        entry = self.facts()['models']['claude-opus-5-6']
+        entry['benchmarks'][0].update(test='<bad>', percent=0)
+        entry['api']['inputs'] = '<bad>'
+        entry['conditions'] = '<bad>'
+        result = radar.reference('<bad>', entry)
+        self.assertNotIn('<bad>', result)
+        self.assertEqual(result.count('&lt;bad&gt;'), 4)
+        self.assertIn('0%', result)
+
     def test_stable_is_not_latest_and_local_is_not_remote(self):
         with patch.object(check, 'fetch', return_value='1.2.3') as fetch:
             self.assertEqual(check.target('claude', 'Stable', None), '1.2.3')
