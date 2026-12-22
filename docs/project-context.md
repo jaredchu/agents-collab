@@ -49,9 +49,10 @@ invocation remains the supported fallback.
 The [source audit](radar.md) and [static snapshot](../website/radar/latest.json)
 cover five coding clients. Claude Code latest and stable are distinct channels.
 Model listings, provider documentation and short probes are separate evidence.
-The comparison script reports differences only. Next: privately observe checks
-before considering scheduled publication or Telegram delivery. No automation
-or subscription is enabled by these sources.
+The comparison script reports differences only. The [Radar page](../website/radar/index.html)
+links directly to the public Telegram channel. Joining is optional and happens
+on Telegram. Next: privately observe checks before considering scheduled
+publication or automatic notifications.
 
 ### Preview.17 prerelease
 

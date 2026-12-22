@@ -8,6 +8,14 @@ by channel. `study` is a fragment on the [experiments page](../website/experimen
 The two models per client are editorial selections from current families, not
 an exhaustive inventory or a quality ranking.
 
+## Optional Telegram updates
+
+The [public channel](https://t.me/AgentsCollabRadar) is readable without
+joining. The page uses a direct link with `rel="noreferrer"`, not an embed.
+Following the link takes you to Telegram, which handles membership. The site
+has no sign-up form or subscriber database. Posts are public, not private
+messages. Verify the channel identity before publishing a change to the link.
+
 ## Sources checked on 2026-12-22
 
 | Client | Release target | Evidence for model IDs |
@@ -56,5 +64,5 @@ and date intact. No partial refresh. The checker never certifies model access.
    Neither the normal build nor offline tests run the network check.
 
 A private scheduled dry run, publication approval, change history and deduplicated
-Telegram delivery after verified deployment are separate steps. No credentials,
+automatic Telegram delivery after verified deployment are separate steps. No credentials,
 notification endpoints or automatic updater belong in the public snapshot.
