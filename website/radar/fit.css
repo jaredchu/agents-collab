@@ -1,0 +1,36 @@
+/* Keep the model and its Freehand recommendation together in narrow views. */
+.fit-guide { font-size: 1rem; max-width: 50rem; }
+.radar-row { grid-template-columns: minmax(10rem, 1fr) minmax(0, 3.5fr); grid-template-rows: auto 1fr auto; align-items: start; }
+.radar-row .channels { grid-column: 1; }
+.radar-row ul { grid-column: 2; grid-row: 1 / span 2; grid-template-columns: 1fr; gap: 0; }
+.radar-row li { display: grid; grid-template-columns: minmax(12rem, 2fr) minmax(0, 3fr); gap: 0.35rem 1rem; }
+.radar-row li + li { border-top: 1px dotted var(--rule); padding-top: 0.65rem; margin-top: 0.65rem; }
+.radar-row code { overflow-wrap: anywhere; }
+.radar-row .fit { font-size: 1rem; line-height: 1.4; }
+.fit strong { display: block; color: var(--ink-soft); }
+.fit.cost a { color: var(--rust); }
+@media (max-width: 48rem) {
+  .radar-row { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+  .radar-row .channels { grid-column: 2; }
+  .radar-row ul { grid-column: 1 / -1; grid-row: auto; }
+}
+@media (max-width: 32rem) {
+  .radar-row, .radar-row li { grid-template-columns: minmax(0, 1fr); }
+  .radar-row .channels { grid-column: 1; }
+  .radar-row small { display: inline; }
+  .fit strong { display: inline; margin-right: 0.25rem; }
+}
+
+.radar-row .api-spec, .radar-row .benchmarks {
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.benchmarks strong { color: var(--ink); white-space: nowrap; }
+.radar-row .fact-notes { font-size: inherit; margin-top: 0.3rem; }
+.radar-row .fact-notes p { margin-top: 0.25rem; }
+@media (max-width: 32rem) {
+  .radar-row .api-spec { border-left: 2px solid var(--rule); padding-left: 0.65rem; }
+}

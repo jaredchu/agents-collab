@@ -1,73 +1,186 @@
 {
   "schemaVersion": 1,
   "checkedOn": "2026-12-22",
-  "scope": "Manual snapshot. Selected frontier models, not a complete catalog or a guarantee of access. Earlier experiments do not certify these releases.",
+  "scope": "Manual snapshot. One current model per family, with Build Fast listed separately. Listings vary by account and provider. Earlier experiments do not certify new releases.",
   "agents": {
     "freehand": {
       "name": "Freehand",
       "releases": {
-        "PyPI": {"version": "0.1.6", "source": "https://pypi.org/project/freehand-ai/"}
+        "PyPI": {
+          "version": "0.1.6",
+          "source": "https://pypi.org/project/freehand-ai/"
+        }
       },
       "models": [
-        {"name": "GPT-6.3 Astra", "id": "gpt-6.3-astra", "evidence": "Listed"},
-        {"name": "GPT-6.2 Sol", "id": "gpt-6.2-sol", "evidence": "Listed"}
+        {
+          "name": "GPT-6.3 Astra",
+          "id": "gpt-6.3-astra",
+          "evidence": "Listed"
+        },
+        {
+          "name": "GPT-6.2 Sol",
+          "id": "gpt-6.2-sol",
+          "evidence": "Listed"
+        },
+        {
+          "name": "GPT-6.1 Terra",
+          "id": "gpt-6.1-terra",
+          "evidence": "Listed"
+        },
+        {
+          "name": "GPT-6 Luna",
+          "id": "gpt-6-luna",
+          "evidence": "Listed"
+        }
       ],
       "catalogVersion": "0.1.6",
       "modelSource": "freehand models",
-      "note": "The list depends on the provider selected for new sessions. The earlier Astra comparison used Freehand 0.1.5.",
+      "note": "This row covers the OpenAI Responses catalog. Other providers have their own access requirements. The Astra experiment used Freehand 0.1.5, not 0.1.6.",
       "study": "astra-freehand-model-comparison"
     },
     "codex": {
       "name": "Codex",
       "releases": {
-        "npm latest": {"version": "0.179.0", "source": "https://registry.npmjs.org/@openai%2fcodex/latest"}
+        "npm latest": {
+          "version": "0.179.0",
+          "source": "https://registry.npmjs.org/@openai%2fcodex/latest"
+        }
       },
       "models": [
-        {"name": "GPT-6.3 Astra", "id": "gpt-6.3-astra", "evidence": "Listed"},
-        {"name": "GPT-6.2 Sol", "id": "gpt-6.2-sol", "evidence": "Listed"}
+        {
+          "name": "GPT-6.3 Astra",
+          "id": "gpt-6.3-astra",
+          "evidence": "Listed"
+        },
+        {
+          "name": "GPT-6.2 Sol",
+          "id": "gpt-6.2-sol",
+          "evidence": "Listed"
+        },
+        {
+          "name": "GPT-6.1 Terra",
+          "id": "gpt-6.1-terra",
+          "evidence": "Listed"
+        },
+        {
+          "name": "GPT-6 Luna",
+          "id": "gpt-6-luna",
+          "evidence": "Listed"
+        }
       ],
       "catalogVersion": "0.179.0",
       "modelSource": "codex debug models",
-      "note": "Only entries marked for display were considered. The earlier Codex comparison used GPT-6.2 Astra, not 6.3.",
+      "note": "These four visible IDs also appeared in Freehand. Select them there directly. A Freehand lead cannot delegate through Codex native tools. The earlier Codex comparison used GPT-6.2 Astra, not 6.3.",
       "study": "astra-review-transport"
     },
     "claude": {
       "name": "Claude Code",
       "releases": {
-        "Latest": {"version": "2.1.354", "source": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest"},
-        "Stable": {"version": "2.1.352", "source": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/stable"}
+        "Latest": {
+          "version": "2.1.354",
+          "source": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest"
+        },
+        "Stable": {
+          "version": "2.1.352",
+          "source": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/stable"
+        }
       },
       "models": [
-        {"name": "Opus 5.6", "id": "claude-opus-5-6", "evidence": "Probed",
-         "probe": {"model": "claude-opus-5-6", "channel": "Latest", "version": "2.1.354", "date": "2026-12-22"}},
-        {"name": "Sonnet 5.6", "id": "claude-sonnet-5-6", "evidence": "Documented"}
+        {
+          "name": "Opus 5.6",
+          "id": "claude-opus-5-6",
+          "evidence": "Probed",
+          "probe": {
+            "model": "claude-opus-5-6",
+            "channel": "Latest",
+            "version": "2.1.354",
+            "date": "2026-12-22"
+          }
+        },
+        {
+          "name": "Sonnet 5.6",
+          "id": "claude-sonnet-5-6",
+          "evidence": "Documented"
+        },
+        {
+          "name": "Fable 5.2",
+          "id": "claude-fable-5-2",
+          "evidence": "Documented"
+        },
+        {
+          "name": "Haiku 5.5",
+          "id": "claude-haiku-5-5",
+          "evidence": "Documented"
+        }
       ],
       "modelSource": "https://code.claude.com/docs/en/model-config",
-      "note": "Anthropic says to use 2.1.354 or later for these models. On December 22, two tool-free Opus probes on 2.1.354 reported the requested model without the unrecognized_model warning seen on 2.1.346. Neither probe tested review imports.",
+      "note": "For direct use with Freehand’s Anthropic provider, check API access separately. A Claude subscription does not supply that API key. For external reviews, check Claude Code access and billing. Two short Opus 5.6 probes on 2.1.354 returned the requested model without the unrecognized_model warning seen on 2.1.346. Neither probe tested review imports.",
       "study": "opus-56-review"
     },
     "agy": {
       "name": "Antigravity",
       "releases": {
-        "macOS arm64": {"version": "1.6.1", "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json"}
+        "macOS arm64": {
+          "version": "1.6.1",
+          "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json"
+        }
       },
       "models": [
-        {"name": "Gemini 4 Neon", "id": "gemini-4-neon-high", "evidence": "Listed"},
-        {"name": "Gemini 4 Carbon", "id": "gemini-4-carbon-high", "evidence": "Listed"}
+        {
+          "name": "Gemini 4 Neon",
+          "id": "gemini-4-neon-high",
+          "evidence": "Listed"
+        },
+        {
+          "name": "Gemini 4 Carbon",
+          "id": "gemini-4-carbon-high",
+          "evidence": "Listed"
+        },
+        {
+          "name": "Gemini Helium",
+          "id": "gemini-helium-high",
+          "evidence": "Listed"
+        },
+        {
+          "name": "Gemini 4 Hydrogen",
+          "id": "gemini-4-hydrogen-high",
+          "evidence": "Listed"
+        },
+        {
+          "name": "Opus 5.5",
+          "id": "claude-opus-5-5-high",
+          "evidence": "Listed"
+        },
+        {
+          "name": "Sonnet 5.5",
+          "id": "claude-sonnet-5-5-high",
+          "evidence": "Listed"
+        }
       ],
       "catalogVersion": "1.6.1",
       "modelSource": "agy models",
-      "note": "The CLI lists effort variants separately. These IDs select High. Other platforms may receive different builds.",
+      "note": "These Antigravity IDs select High. The Claude versions differ from Claude Code’s. Orchestrator modes are not separate model families. Other platforms may receive different builds.",
       "study": "neon-import"
     },
     "grok": {
       "name": "Grok Build",
       "releases": {
-        "Stable": {"version": "1.0.116", "source": "grok update --check --json"}
+        "Stable": {
+          "version": "1.0.116",
+          "source": "grok update --check --json"
+        }
       },
       "models": [
-        {"name": "Grok 4.7", "id": "grok-4.7", "evidence": "Listed"},
-        {"name": "Grok 4.7 Build Fast", "id": "grok-4.7-build-fast", "evidence": "Listed"}
+        {
+          "name": "Grok 4.7",
+          "id": "grok-4.7",
+          "evidence": "Listed"
+        },
+        {
+          "name": "Grok 4.7 Build Fast",
+          "id": "grok-4.7-build-fast",
+          "evidence": "Listed"
+        }
       ],
       "catalogVersion": "1.0.116",
       "modelSource": "grok models",
