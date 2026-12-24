@@ -33,7 +33,14 @@ def summary(data, catalog, facts):
         if item['api']:
             api[mid] = {k: hashlib.sha256(str(item['api'][k]).encode()).hexdigest()
                         for k in ('price', 'context', 'output', 'inputs')}
-    return dict(versions=versions, ids=ids, api=api)
+    scores = {mid: item['benchmarks'] for mid, item in facts.items()}
+    digest = hashlib.sha256(json.dumps(scores, sort_keys=True).encode()).hexdigest()
+    return dict(versions=versions, ids=ids, api=api, scores=digest)
+
+
+# Legacy receipts predate external score notices. Anchor them to the unchanged
+# public launch scores, not to the first future observation (which could differ).
+INITIAL_SCORES = '23c376bd3b7aabac052ea768ecc35fc925d83f8e0ed5030aad3c674e545727bd'
 
 
 def message(old, new):
@@ -51,6 +58,8 @@ def message(old, new):
         if diff:
             require(re.fullmatch(r'[a-z0-9.-]{1,55}', mid))
             lines.append(f'{mid} · API: ' + ', '.join(diff))
+    if new.get('scores', INITIAL_SCORES) != old.get('scores', INITIAL_SCORES):
+        lines.append('External coding benchmarks updated · see sources and test conditions')
     if not lines:
         return None
     text = 'Agents Radar · Changes since the last update\n\n' + '\n'.join(lines) + '\n\n' + LINK
