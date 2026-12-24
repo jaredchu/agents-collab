@@ -257,7 +257,8 @@ def observations(doc, data):
 
 
 def validate_models(data, facts):
-    fields(facts, ['schemaVersion', 'checkedOn', 'apiCheckedOn', 'models'])
+    fields(facts, ['schemaVersion', 'checkedOn', 'apiCheckedOn', 'benchmarksCheckedOn', 'models'])
+    snapshot_date(facts['benchmarksCheckedOn'], data)
     snapshot_date(facts['apiCheckedOn'], data)
     if (type(facts['schemaVersion']) is not int or facts['schemaVersion'] != 1
             or facts['checkedOn'] != data['checkedOn']):
@@ -305,6 +306,20 @@ def model_facts(data):
     return facts['models']
 
 
+def trial_hint(facts):
+    """Triage a first exercise, never label an exact client/role as tested."""
+    terminal = [s for s in facts['benchmarks'] if s['test'] in ('Terminal-Bench 4.0', 'Terminal-Bench 4.1')]
+    if len(terminal) != 1:
+        return 'Unknown', 'No matching terminal score. No estimate.'
+    value = terminal[0]['percent']
+    # Coarse, deliberately conservative task suggestions, not calibrated probabilities.
+    if value >= 60:
+        return 'Multi-step trial', 'Consider a small multi-file exercise with tests.'
+    if value >= 40:
+        return 'Bounded trial', 'Consider a single bug with a reproducible test.'
+    return 'Narrow trial', 'Consider a single diff for inspection.'
+
+
 def reference(name, facts):
     api = facts['api']
     notes = []
@@ -328,8 +343,12 @@ def reference(name, facts):
     if notes:
         details = (f'<details class="fact-notes"><summary>Sources for {escape(name)}</summary>'
                    f'<p>{" · ".join(notes)}</p></details>')
+    title, advice = trial_hint(facts)
+    hint = (f'<details class="fact-notes"><summary>Estimate · {title}</summary>'
+            f'<p>Low confidence. Reviewed role, read-only and cost limits come first. {advice} <a href="#trial-rule">Why this suggestion?</a></p></details>'
+            if title != 'Unknown' else '<br>Estimate unavailable')
     return (f'<div class="api-spec">{limits}</div>'
-            f'<div class="benchmarks">{results}{details}</div>')
+            f'<div class="benchmarks">{results}{details}{hint}</div>')
 
 
 def entry(key, row, advice, facts):
@@ -378,8 +397,10 @@ def render(page, data):
     date = data['checkedOn']
     releases = data['releasesCheckedOn']
     observed = catalog(data)
-    api_date = json.loads((RADAR / 'models.json').read_text(encoding='utf-8'))['apiCheckedOn']
-    modified = max(releases, observed['observedOn'], api_date)
+    dates = json.loads((RADAR / 'models.json').read_text(encoding='utf-8'))
+    api_date = dates['apiCheckedOn']
+    scores_date = dates['benchmarksCheckedOn']
+    modified = max(releases, observed['observedOn'], api_date, scores_date)
     head, rest = page.split(start)
     head, count = re.subn(r'"dateModified":"[0-9]{4}-[0-9]{2}-[0-9]{2}"',
                           f'"dateModified":"{modified}"', head)
@@ -388,6 +409,7 @@ def render(page, data):
     header = f'''      <div class="radar-stamp">
         <span>CLI releases · <time datetime="{releases}">{releases}</time> UTC</span>
         <span>API terms · <time datetime="{api_date}">{api_date}</time> UTC</span>
+        <span>External scores · <time datetime="{scores_date}">{scores_date}</time> UTC</span>
         <span>Models &amp; guidance · <time datetime="{date}">{date}</time> UTC</span>
         <a rel="noreferrer" href="https://t.me/AgentsCollabRadar">Subscribe on Telegram ↗</a>
         <a href="latest.json">View JSON ↗</a>
