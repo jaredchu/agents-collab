@@ -6,6 +6,7 @@ import re
 import subprocess
 
 import radar
+from radar_render import render
 
 GPT = ('gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna')
 CLAUDE = ('claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2',
@@ -176,6 +177,6 @@ def run(*args):
 
 def collect():
     def get(key):
-        return run('browser-act', 'stealth-extract', URLS[key], '--content-type', 'markdown')
+        return render(URLS[key])
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         return dict(zip(URLS, pool.map(get, URLS)))

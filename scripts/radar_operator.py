@@ -82,7 +82,8 @@ def snapshot(sha):
         require(item['mode'] == '100644' and item['size'] < 500000)
         return base64.b64decode(repo('git/blobs/' + item['sha'])['content'])
 
-    for name in ('radar.py', 'radar_delivery.py', 'radar_sources.py', 'radar_benchmarks.py', 'radar_operator.py'):
+    for name in ('radar.py', 'radar_delivery.py', 'radar_sources.py', 'radar_benchmarks.py', 'radar_operator.py',
+                 'radar_render.py', 'radar-requirements.txt'):
         require((ROOT / name).read_bytes() == read('scripts/' + name))
     return {name: read('website/radar/' + name) for name in FILES}
 

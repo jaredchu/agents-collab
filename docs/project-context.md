@@ -64,6 +64,8 @@ changed benchmark methods and billing changes outside supported formats need rev
 [External scores](radar.md#external-score-refresh) refresh 30 mapped observations
 across eight provider reports. Provisional first-task suggestions are low-confidence
 estimates, separate from measured performance and reviewed Freehand roles.
+The operator source uses [isolated Playwright extraction](radar.md#catalog-and-api-operator)
+for public pages. This source change does not establish local timer cutover.
 Check deployment, observation and delivery independently.
 
 ### Preview.17 prerelease
