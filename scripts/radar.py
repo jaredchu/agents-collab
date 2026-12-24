@@ -13,7 +13,7 @@ CHANNELS = {
     'codex': {'npm latest': 'https://registry.npmjs.org/@openai%2fcodex/latest'},
     'claude': {'Latest': CLAUDE + 'latest', 'Stable': CLAUDE + 'stable'},
     'agy': {'macOS arm64': 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json'},
-    'grok': {'Stable': 'grok update --check --json'},
+    'grok': {'Stable': 'https://x.ai/cli/stable'},
 }
 CATALOGS = {
     'freehand': 'freehand models', 'codex': 'codex debug models',
@@ -40,12 +40,16 @@ def unique(pairs):
 
 
 def validate(data):
-    fields(data, ['schemaVersion', 'checkedOn', 'scope', 'agents'])
+    fields(data, ['schemaVersion', 'checkedOn', 'releasesCheckedOn', 'scope', 'agents'])
     if type(data['schemaVersion']) is not int or data['schemaVersion'] != 1:
         raise ValueError('unsupported Radar schema')
     date = dt.date.fromisoformat(data['checkedOn'])
     if date.isoformat() != data['checkedOn'] or date > dt.datetime.now(dt.timezone.utc).date():
         raise ValueError('expected a completed UTC check date')
+    releases = dt.date.fromisoformat(data['releasesCheckedOn'])
+    if (releases.isoformat() != data['releasesCheckedOn'] or
+            not date <= releases <= dt.datetime.now(dt.timezone.utc).date()):
+        raise ValueError('invalid release snapshot date')
     fields(data['agents'], CHANNELS)
     for key, row in data['agents'].items():
         keys = ['name', 'releases', 'models', 'modelSource', 'note', 'study']
@@ -242,7 +246,7 @@ def entry(key, row, advice, facts):
     releases = []
     for channel, release in row['releases'].items():
         label = escape(channel)
-        link = source(release['source'], label) if key != 'grok' else label
+        link = source(release['source'], label)
         releases.append(f'<span><b>{release["version"]}</b> {link}</span>')
     models = []
     for model in row['models']:
@@ -264,8 +268,6 @@ def entry(key, row, advice, facts):
     checks = f'Model source: {source(row["modelSource"], "Claude Code model configuration")}'
     if 'catalogVersion' in row:
         checks += f' on {row["catalogVersion"]}'
-    if key == 'grok':
-        checks += f' · Release source: {source(row["releases"]["Stable"]["source"], "")}'
     return f'''      <section class="radar-row" aria-labelledby="{key}">
         <h2 id="{key}">{name} <code>{key}</code></h2>
         <div class="channels">{''.join(releases)}</div>
@@ -283,8 +285,15 @@ def render(page, data):
     if page.count(start) != 1 or page.count(end) != 1 or page.index(end) < page.index(start):
         raise ValueError('missing or ambiguous Radar markers')
     date = data['checkedOn']
+    releases = data['releasesCheckedOn']
+    head, rest = page.split(start)
+    head, count = re.subn(r'"dateModified":"[0-9]{4}-[0-9]{2}-[0-9]{2}"',
+                          f'"dateModified":"{releases}"', head)
+    if count != 1:
+        raise ValueError('missing or ambiguous Radar modification date')
     header = f'''      <div class="radar-stamp">
-        <span>Checked <time datetime="{date}">{date}</time> UTC</span>
+        <span>CLI releases · <time datetime="{releases}">{releases}</time> UTC</span>
+        <span>Models &amp; guidance · <time datetime="{date}">{date}</time> UTC</span>
         <a rel="noreferrer" href="https://t.me/AgentsCollabRadar">Subscribe on Telegram ↗</a>
         <a href="latest.json">View JSON ↗</a>
       </div>
@@ -292,7 +301,7 @@ def render(page, data):
     advice = guidance(data)
     facts = model_facts(data)
     body = '\n'.join(entry(key, data['agents'][key], advice[key], facts) for key in CHANNELS)
-    return page.split(start)[0] + start + '\n' + header + '\n' + body + '\n      ' + end + page.split(end)[1]
+    return head + start + '\n' + header + '\n' + body + '\n      ' + end + rest.split(end)[1]
 
 
 if __name__ == '__main__':

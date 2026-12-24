@@ -1,5 +1,9 @@
 """Offline Radar contract and release-source failures; never runs a client."""
 import contextlib
+import copy
+import datetime as dt
+import tempfile
+import shutil
 from http.client import BadStatusLine, IncompleteRead
 import io
 import json
@@ -11,6 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 try:
     import radar
+    import refresh_radar as refresh
     import check_radar_versions as check
 finally:
     sys.path.pop(0)
@@ -207,6 +212,83 @@ class Radar(unittest.TestCase):
             self.assertNotIn('private diagnostic', out.getvalue())
             self.assertIn('grok / Stable: review', out.getvalue())
             self.assertEqual(json.dumps(self.data), before)
+
+
+class ReleaseRefresh(unittest.TestCase):
+    def setUp(self):
+        self.data = radar.load()
+        self.targets = {key: {channel: release['version'] for channel, release in row['releases'].items()}
+                        for key, row in self.data['agents'].items()}
+        self.today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+
+    def test_structured_page_date_tracks_release_not_model_review(self):
+        page = (radar.RADAR / 'index.html').read_text(encoding='utf-8')
+        old = '"dateModified":"' + self.data['releasesCheckedOn'] + '"'
+        self.assertEqual(page.count(old), 1)
+        self.assertEqual(radar.render(page.replace(old, '"dateModified":"2000-01-01"'), self.data), page)
+        for invalid in [page.replace(old, ''), page.replace(old, old + ',' + old)]:
+            with self.assertRaises(ValueError):
+                radar.render(invalid, self.data)
+
+    def test_exact_release_change_only_and_quiet_rerun(self):
+        expected = copy.deepcopy(self.data)
+        for key, versions in self.targets.items():
+            for name, old in versions.items():
+                major, minor, patch_no = refresh.parts(old)
+                value = f'{major}.{minor}.{patch_no + 1}'
+                versions[name] = value
+                expected['agents'][key]['releases'][name]['version'] = value
+        expected['releasesCheckedOn'] = self.today
+        result = refresh.updated(self.data, self.targets, self.today)
+        self.assertEqual(result, expected)
+        self.assertEqual(refresh.updated(result, self.targets, self.today), result)
+        self.assertEqual(self.data, radar.load())
+
+    def test_reject_rollback_jump_unknown_or_missing_channels(self):
+        for value in ['0.0.0', '99.0.0', '01.2.3', '1.2.3-rc', '1.2.3\n', '1.2.3; echo']:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                refresh.updated(self.data, dict(self.targets, grok={'Stable': value}), self.today)
+        for targets in [dict(self.targets, codex={}), dict(self.targets, extra={}),
+                        dict(self.targets, claude=dict(self.targets['claude'], Stable='2.999999.0'))]:
+            with self.assertRaises(ValueError):
+                refresh.updated(self.data, targets, self.today)
+        for date in ['2000-01-01', '9999-01-01']:
+            with self.assertRaises(ValueError):
+                radar.validate(dict(self.data, releasesCheckedOn=date))
+
+    def test_grok_stable_mirrors_and_other_five_channels_required(self):
+        with patch.object(check, 'fetch', side_effect=['1.0.116', '1.0.117']), self.assertRaises(ValueError):
+            refresh.releases()
+        with patch.object(check, 'fetch', return_value=self.targets['grok']['Stable']) as fetch, \
+                patch.object(check, 'target', side_effect=lambda a, c, _: self.targets[a][c]) as target:
+            self.assertEqual(refresh.releases(), self.targets)
+            self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+                'https://x.ai/cli/stable', 'https://storage.googleapis.com/grok-build-public-artifacts/cli/stable'])
+            self.assertEqual(target.call_count, 5)
+
+    def test_staged_tree_no_writes_on_hold_or_quiet_day(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = shutil.copytree(radar.RADAR, Path(tmp) / 'radar')
+            with patch.object(radar, 'RADAR', root):
+                def files():
+                    return {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+                before = files()
+                with patch.object(refresh, 'releases', side_effect=OSError), self.assertRaises(OSError):
+                    refresh.main()
+                with patch.object(refresh, 'releases', return_value=self.targets):
+                    refresh.main()
+                    self.assertEqual(before, files())
+                    old = refresh.parts(self.targets['codex']['npm latest'])
+                    self.targets['codex']['npm latest'] = f'{old[0]}.{old[1]}.{old[2] + 1}'
+                    refresh.main()
+                    after = files()
+                    self.assertEqual({k for k in before if before[k] != after[k]}, {'index.html', 'latest.json'})
+                    self.assertIn('Models &amp; guidance', after['index.html'].decode())
+                    refresh.main()
+                    self.assertEqual(after, files())
+                    (root / 'index.html').write_text(after['index.html'].decode().replace('CLI releases', 'drift'))
+                    with self.assertRaises(ValueError):
+                        refresh.main()
 
 
 if __name__ == '__main__':

@@ -1,0 +1,82 @@
+name: Publish Radar releases
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # 07:00 Asia/Ho_Chi_Minh
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: radar-releases
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'jaredchu/agents-collab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write # Dispatch the existing site workflow after a bot push.
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check all six channels and render the release snapshot
+        id: snapshot
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          python3 scripts/refresh_radar.py
+          if git diff --quiet; then exit 0; fi
+          python3 scripts/radar.py
+          git diff --check
+          sha256sum website/radar/{index.html,latest.json} > "$RUNNER_TEMP/radar.sha256"
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+      - name: Detect a missed deployment on quiet days
+        if: steps.snapshot.outputs.changed != 'true'
+        run: |
+          set -euo pipefail
+          for name in latest.json index.html; do
+            path=$name
+            if [ "$name" = index.html ]; then path=''; fi
+            curl --fail --silent --show-error --max-time 20 --header 'Cache-Control: no-cache' \
+              "https://agents-collab.com/radar/$path" --output "$RUNNER_TEMP/live-radar"
+            cmp "website/radar/$name" "$RUNNER_TEMP/live-radar" || {
+              echo "::error::Live Radar differs from main. Inspect Site checks and deploy."
+              exit 1
+            }
+          done
+      - name: Test and build before publishing
+        if: steps.snapshot.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          python3 scripts/build_website.py
+          python3 scripts/radar.py
+      - name: Publish only the checked Radar files and request site verification
+        if: steps.snapshot.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha256sum --check "$RUNNER_TEMP/radar.sha256"
+          git add -- website/radar/index.html website/radar/latest.json
+          git diff --exit-code
+          test "$(git diff --cached --name-only)" = "$(printf '%s\n' website/radar/index.html website/radar/latest.json)"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Refresh verified Radar CLI releases'
+          # A normal push rejects concurrent main updates. Never force or rebase.
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push https://github.com/jaredchu/agents-collab.git HEAD:refs/heads/main
+          # GITHUB_TOKEN pushes do not start push workflows. This deployment
+          # rechecks current main and verifies the live site against its build.
+          gh workflow run deploy-site.yml --repo jaredchu/agents-collab --ref main
