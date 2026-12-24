@@ -58,11 +58,13 @@
       <!-- radar:start -->
       <div class="radar-stamp">
         <span>CLI releases · <time datetime="2026-12-24">2026-12-24</time> UTC</span>
+        <span>API terms · <time datetime="2026-12-24">2026-12-24</time> UTC</span>
         <span>Models &amp; guidance · <time datetime="2026-12-22">2026-12-22</time> UTC</span>
         <a rel="noreferrer" href="https://t.me/AgentsCollabRadar">Subscribe on Telegram ↗</a>
         <a href="latest.json">View JSON ↗</a>
       </div>
-      <p class="radar-limit">CLI versions update when all six release checks pass and a version changes. Model listings, prices, benchmarks and guidance are reviewed separately. Earlier tests do not certify new releases.</p>
+      <p class="radar-limit">Release checks and catalog observations are separate. A listing is not a compatibility test. Recommendations and scores refer to the exact models reviewed.</p>
+      <details class="catalog"><summary>Observed models · 2026-12-24</summary><p>Newest observed version per tracked family. A single account or provider document, not a guarantee of access. New IDs have no recommendation until reviewed. <a href="catalog.json">Catalog JSON</a></p><ul><li><strong>Freehand</strong> · catalog on 0.1.6: <code>gpt-6-luna</code>, <code>gpt-6.1-terra</code>, <code>gpt-6.2-sol</code>, <code>gpt-6.3-astra</code></li><li><strong>Codex</strong> · catalog on 0.179.0: <code>gpt-6-luna</code>, <code>gpt-6.1-terra</code>, <code>gpt-6.2-sol</code>, <code>gpt-6.3-astra</code></li><li><strong>Claude Code</strong> · provider documentation: <code>claude-fable-5-2</code>, <code>claude-haiku-5-5</code>, <code>claude-opus-5-6</code>, <code>claude-sonnet-5-6</code></li><li><strong>Antigravity</strong> · catalog on 1.6.4: <code>claude-opus-5-5-high</code>, <code>claude-sonnet-5-5-high</code>, <code>gemini-4-carbon-high</code>, <code>gemini-4-hydrogen-high</code>, <code>gemini-4-neon-high</code>, <code>gemini-helium-high</code></li><li><strong>Grok Build</strong> · catalog on 1.0.116: <code>grok-4.7</code>, <code>grok-4.7-build-fast</code></li></ul></details>
       <section class="radar-row" aria-labelledby="freehand">
         <h2 id="freehand">Freehand <code>freehand</code></h2>
         <div class="channels"><span><b>0.1.6</b> <a href="https://pypi.org/project/freehand-ai/">PyPI</a></span></div>
@@ -129,7 +131,7 @@
         <div><dt>Documented</dt><dd>The provider names this model for the client. We didn’t run it for this check.</dd></div>
         <div><dt>Probed</dt><dd>A short request returned the expected model ID. This isn’t a compatibility test.</dd></div>
       </dl>
-      <p>We group versions by family, not by rank. The Codex row describes using the same IDs in Freehand, not delegating to Codex. The Antigravity IDs include effort levels, not necessarily the names to put in an Agents Collab profile. Follow the channel links or open the notes for the source commands. Release sources can change after the check date. The <a href="latest.json">model snapshot</a>, <a href="freehand.json">Freehand guidance</a> and <a href="models.json">specs and benchmarks</a> are separate JSON files. Match the model review date (<code>checkedOn</code>), client and exact model ID. Only CLI releases update automatically. <code>releasesCheckedOn</code> dates the published versions, not the last scheduled poll.</p>
+      <p>We group versions by family, not by rank. The Codex row describes using the same IDs in Freehand, not delegating to Codex. The Antigravity IDs include effort levels, not necessarily the names to put in an Agents Collab profile. Follow the channel links or open the notes for the source commands. Release sources can change after the check date. The <a href="latest.json">model snapshot</a>, <a href="freehand.json">Freehand guidance</a> and <a href="models.json">specs and benchmarks</a> are separate JSON files. Match the model review date (<code>checkedOn</code>), client and exact model ID. See <a href="catalog.json">catalog observations</a> for current selections. <code>apiCheckedOn</code> dates the published API figures, not the scores. <code>releasesCheckedOn</code> dates the published versions, not the last scheduled poll.</p>
     </article>
   </main>
 

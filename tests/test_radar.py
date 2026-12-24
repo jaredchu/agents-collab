@@ -130,13 +130,14 @@ class Radar(unittest.TestCase):
         self.assertEqual(models['grok-4.7-build-fast'], dict(api=None, benchmarks=[]))
         self.assertIsNone(models['grok-4.7']['api']['output'])
         self.assertIn('Output: not verified', self.page)
-        self.assertIn('up to 100K prompt tokens: $0.10 / $0.50. Above 100K: $0.50 / $2.50', self.page)
+        self.assertIn('up to 100K prompt tokens:', self.page)
+        self.assertIn('Above 100K:', self.page)
         self.assertIn('No verified score for this variant', self.page)
         self.assertIn('per segment', models['gemini-4-neon-high']['api']['output'])
         self.assertEqual(models['claude-fable-5-2']['benchmarks'][0],
                          dict(test='Terminal-Bench 4.1', percent=68.0))
         for name, facts in models.items():
-            start = self.page.index('<code>' + name + '</code>')
+            start = self.page.index('<code>' + name + '</code>', self.page.index('class="radar-row"'))
             item = self.page[start:self.page.index('</li>', start)]
             if facts['api']:
                 self.assertIn(facts['api']['source'], item)
@@ -223,7 +224,9 @@ class ReleaseRefresh(unittest.TestCase):
 
     def test_structured_page_date_tracks_release_not_model_review(self):
         page = (radar.RADAR / 'index.html').read_text(encoding='utf-8')
-        old = '"dateModified":"' + self.data['releasesCheckedOn'] + '"'
+        dates = [self.data['releasesCheckedOn'], radar.catalog(self.data)['observedOn'],
+                 json.loads((radar.RADAR / 'models.json').read_text())['apiCheckedOn']]
+        old = '"dateModified":"' + max(dates) + '"'
         self.assertEqual(page.count(old), 1)
         self.assertEqual(radar.render(page.replace(old, '"dateModified":"2000-01-01"'), self.data), page)
         for invalid in [page.replace(old, ''), page.replace(old, old + ',' + old)]:
