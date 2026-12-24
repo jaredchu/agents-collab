@@ -6,7 +6,8 @@ import re
 import subprocess
 from decimal import Decimal
 
-from radar_sources import require, run
+from radar_sources import require
+from radar_render import render
 
 ANTHROPIC = ('opus', 'sonnet', 'haiku')
 CARDS = ('gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium')
@@ -138,7 +139,7 @@ def fetch(key):
         pdf = subprocess.run(['/usr/bin/curl', '-qfsSL', '--proto', '=https', '--max-time', '30',
                               '--max-filesize', '4000000', METHODS[key]], check=True, capture_output=True).stdout
         require(hashlib.sha256(pdf).hexdigest() == METHOD_SHA[key])
-    return run('browser-act', 'stealth-extract', REPORTS[key], '--content-type', 'markdown')
+    return render(REPORTS[key])
 
 
 def collect():

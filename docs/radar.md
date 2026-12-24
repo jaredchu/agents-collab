@@ -146,6 +146,39 @@ require review. The operator lists candidate families from Claude documentation
 links and unfamiliar model IDs from GPT documentation links in its private log.
 These are pointers for inspection only, never client access claims.
 
+Provider pages use a [local Playwright renderer](../scripts/radar_render.py),
+not BrowserAct. Each request starts headless Chrome in a fresh context with
+a temporary home, no saved browser profile and no inherited account environment.
+The renderer accepts only the expected final document, selects the Standard
+pricing tab by its labels and panel links, and checks duplicate responsive
+benchmark labels before removing them. Unexpected formats hold the affected
+batch; never switch to a signed-in profile or relax a fingerprint to unblock it.
+
+Provision in a **private operator directory outside the source checkout**.
+Install Chrome stable and use Python 3.12. Place all seven pinned operator
+files together and run the following from that directory before activation:
+
+```sh
+python3.12 -m venv .local/renderer
+.local/renderer/bin/python -m pip install --only-binary=:all: --no-deps -r radar-requirements.txt
+.local/renderer/bin/python -m pip check
+.local/renderer/bin/python -IB -c 'import playwright.sync_api, bs4, markdownify'
+```
+
+Use the complete [pinned package list](../scripts/radar-requirements.txt).
+Playwright 1.66.1 declares greenlet as its runtime dependency; check wheel
+metadata again before upgrading. Pin the renderer and list in the launcher.
+The renderer checks installed versions, not package integrity. Never resolve or
+install dependencies during a slot. Run the offline Radar tests from a clean
+checkout with this interpreter as well as the normal suite; Markdown fixtures
+skip without the optional dependencies.
+
+Before switching, compare API facts, candidate hints, exact benchmark sections,
+method PDFs and a no-change replay against reviewed sources. Hints are not
+exhaustive: navigation and footer links are excluded. A new layout needs review.
+Neither the site build nor release checks require a browser. Keep existing
+delivery state and the independent release timer.
+
 The operator extracts limits and standard USD prices from fixed provider pages
 for the 15 supported API IDs. Unclear tiers, conflicting rows, a missing source,
 a catalog rollback or an individual numeric change greater than twofold holds
