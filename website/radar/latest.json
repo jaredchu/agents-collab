@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "checkedOn": "2026-12-22",
-  "releasesCheckedOn": "2026-12-22",
+  "releasesCheckedOn": "2026-12-24",
   "scope": "CLI versions update when all six release checks pass and a version changes. Model listings, prices, benchmarks and guidance are reviewed separately. Earlier tests do not certify new releases.",
   "agents": {
     "freehand": {
@@ -43,7 +43,7 @@
       "name": "Codex",
       "releases": {
         "npm latest": {
-          "version": "0.179.0",
+          "version": "0.180.0",
           "source": "https://registry.npmjs.org/@openai%2fcodex/latest"
         }
       },
@@ -78,7 +78,7 @@
       "name": "Claude Code",
       "releases": {
         "Latest": {
-          "version": "2.1.354",
+          "version": "2.1.358",
           "source": "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/latest"
         },
         "Stable": {
@@ -116,7 +116,7 @@
       "name": "Antigravity",
       "releases": {
         "macOS arm64": {
-          "version": "1.6.1",
+          "version": "1.6.4",
           "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json"
         }
       },
