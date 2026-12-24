@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import radar
+import radar_benchmarks as benchmarks
 import radar_delivery as delivery
 import radar_sources as sources
 from radar_sources import require
@@ -81,7 +82,7 @@ def snapshot(sha):
         require(item['mode'] == '100644' and item['size'] < 500000)
         return base64.b64decode(repo('git/blobs/' + item['sha'])['content'])
 
-    for name in ('radar.py', 'radar_delivery.py', 'radar_sources.py', 'radar_operator.py'):
+    for name in ('radar.py', 'radar_delivery.py', 'radar_sources.py', 'radar_benchmarks.py', 'radar_operator.py'):
         require((ROOT / name).read_bytes() == read('scripts/' + name))
     return {name: read('website/radar/' + name) for name in FILES}
 
@@ -92,7 +93,7 @@ def publish(sha, before, after):
     require(changes <= EDITABLE and 'index.html' in changes and len(changes) > 1)
     # Server-side expected head: concurrent changes must be reverified, never rebased.
     payload = {'branch': {'repositoryNameWithOwner': REPO, 'branchName': 'main'},
-               'message': {'headline': 'Refresh verified Radar observations and API terms'},
+               'message': {'headline': 'Refresh verified Radar observations, API terms and external scores'},
                'expectedHeadOid': sha,
                'fileChanges': {'additions': [{'path': 'website/radar/' + k,
                                                'contents': base64.b64encode(after[k]).decode()}
@@ -104,7 +105,7 @@ def publish(sha, before, after):
     return new
 
 
-def prepare(files, pages, rows, today):
+def prepare(files, pages, rows, today, reports=None):
     for name, content in files.items():
         (radar.RADAR / name).write_bytes(content)
     data = radar.load()
@@ -126,6 +127,8 @@ def prepare(files, pages, rows, today):
                 item['api'] = new
     if changed:
         facts['apiCheckedOn'] = today
+    if reports is not None:
+        benchmarks.refresh(facts, reports, today)
     out = dict(files)
     for name, obj in [('catalog.json', cat), ('models.json', facts)]:
         if obj != json.loads(files[name]):
@@ -157,14 +160,27 @@ def operate(state, credentials, apply):
         published = delivery.summary(data, radar.catalog(data), radar.model_facts(data))
         try:
             pages = sources.collect()
+            hints = sources.candidates(pages)
+            print('Public documentation candidates for review only:', hints[:30],
+                  'total:', len(hints), 'omitted:', max(0, len(hints) - 30), flush=True)
             rows = sources.discover(pages, sources.run)
-            out, summary = prepare(files, pages, rows, dt.datetime.now(dt.timezone.utc).date().isoformat())
+            today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+            out, summary = prepare(files, pages, rows, today)
         except Exception:
             # The prior deployed data, never a partial collection. Still fail the slot.
             if apply:
                 notify(sha, files, published)
             raise
+        # A benchmark hold must not block a separately verified release or price update.
+        try:
+            reports = benchmarks.collect()
+            out, summary = prepare(files, pages, rows, today, reports)
+            held = False
+        except Exception:
+            held = True
+            print('Benchmark refresh held; inspect report bindings and methods.', flush=True)
     if not apply:
+        require(not held)
         print('Verified snapshot; changed files:', sorted(k for k in out if out[k] != files[k]))
         return
     if out != files:
@@ -179,6 +195,7 @@ def operate(state, credentials, apply):
         require(snapshot(sha) == out)
     live(sha, out)
     notify(sha, out, summary)
+    require(not held)
 
 
 if __name__ == '__main__':

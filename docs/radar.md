@@ -141,7 +141,10 @@ Claude Code documentation. The [observation feed](../website/radar/catalog.json)
 shows the newest supported version per tracked family. It does not infer
 retirement. Private aliases, orchestrators and unknown families are excluded.
 The two GPT lists must agree. New versions can appear without a review;
-new families, modalities, API IDs, evidence and recommendations require review.
+new families, modalities, API IDs, new benchmark mappings and tested recommendations
+require review. The operator lists candidate families from Claude documentation
+links and unfamiliar model IDs from GPT documentation links in its private log.
+These are pointers for inspection only, never client access claims.
 
 The operator extracts limits and standard USD prices from fixed provider pages
 for the 15 supported API IDs. Unclear tiers, conflicting rows, a missing source,
@@ -154,7 +157,8 @@ an expected-head commit. Refresh pinned scripts after review when their bytes
 change on `main`. Source collection and local state are outside the public site.
 
 [Channel delivery](../scripts/radar_delivery.py) compares versions, model IDs
-and API terms to the last confirmed notice. No notice for date or client build
+and API terms plus a digest of published score rows to the last confirmed notice.
+Pre-score receipts use the unchanged December 24 scores as their reference. No notice for date or client build
 metadata alone. Setup requires an explicit baseline, a private channel pin and
 an owner-only delivery ledger. A changed digest requires the current `main`
 site job to have deployed and verified, the live files to match, and channel
@@ -165,6 +169,40 @@ Pause the local timer to stop this operator; the release workflow is separate.
 If collection fails, only changes already deployed and verified can be announced.
 The failed check still needs inspection via scheduler status. Subsequent
 successful polls compare net changes, not every intervening version.
+
+## External score refresh
+
+The [benchmark adapter](../scripts/radar_benchmarks.py) maps 30 results for 15
+model IDs to eight public provider reports, not to independent Freehand runs.
+Each is the linked publisher’s result or comparison, not necessarily its own
+measurement. The selected Grok variant is XHigh, never Build Fast. The xAI news URL redirects to `https://spacexsi.com/news/grok-4-7` (verified
+December 24); require that exact heading link in the Grok section. Only score
+cells may vary. Reviewed section fingerprints cover headers, other cells,
+method notes and effort suffixes. Google also requires exact method PDFs.
+`benchmarksCheckedOn` dates the published score snapshot, not a daily heartbeat.
+
+At most three scores may change by at most five percentage points each per
+batch. These are conservative review limits, not confidence intervals. Missing
+rows, moved columns, larger revisions and test or method changes hold the whole
+score batch. The slot reports failure; separately verified catalog/API changes
+and verified notices may still proceed. A catalog/API failure holds collection.
+An unchanged day produces neither a date-only commit nor a digest.
+
+To onboard a report or clear a hold, compare the cited original row, header,
+version, effort and methods with the previous sources. Review source access and
+reuse terms. Never auto-accept a new fingerprint. Update the fixed selection,
+conditions, schema and relevant pins together under review; test a quiet replay,
+a changed cell and a method mismatch. Repin the operator after deployment,
+including the benchmark module. Never replace delivery history on upgrade.
+
+**First-task suggestion, rule 1.** A single Terminal-Bench 4.0 or 4.1 result
+suggests a supervised first exercise: below 40% a single edit, 40% to below
+60% one reproducible bug, 60% or more a multi-step trial. These uncalibrated
+thresholds are deliberately low-confidence, not a cross-version ranking, success
+probability, review-quality prediction or proof of compatibility. No matching
+result means no estimate. Never fill missing scores or copy one to a successor.
+Reviewed role, read-only and cost constraints take precedence. Only the separate
+reviewed studies can change Freehand guidance or routing.
 
 ## Operator check
 
