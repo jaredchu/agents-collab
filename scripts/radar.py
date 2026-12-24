@@ -166,8 +166,99 @@ def check_text(value):
         raise ValueError('missing model detail')
 
 
+def snapshot_date(value, data):
+    day = dt.date.fromisoformat(value)
+    if (day.isoformat() != value or value < data['checkedOn'] or
+            day > dt.datetime.now(dt.timezone.utc).date()):
+        raise ValueError('invalid observation date')
+
+
+def check_observed(ok):
+    if not ok:
+        raise ValueError('unexpected catalog selection')
+
+
+def newest(ids, key):
+    # Match public families only. Unexpected version shapes on a tracked route
+    # must stop discovery even when the old, parseable version is still listed.
+    filtered = {}
+    for mid in ids:
+        if key in ('codex', 'freehand') and (m := re.fullmatch(r'gpt-(.+)-(astra|terra|sol|luna)', mid)):
+            raw, family = m.groups()
+        elif key == 'grok' and mid.startswith('grok-'):
+            raw = mid[5:]
+            family = 'base'
+            if raw.endswith('-build-fast'):
+                raw, family = raw[:-11], 'build-fast'
+            elif not re.fullmatch(r'[0-9.]+', raw) and '-' in raw and not re.fullmatch(r'[0-9.-]+', raw):
+                continue  # Other Grok product variants are not the base model.
+        elif key == 'agy' and (m := re.fullmatch(r'gemini-(?:(.+)-)?(neon|carbon|hydrogen|helium)-high', mid)):
+            raw, family = m.groups()
+            if not raw:
+                check_observed(family == 'helium')
+        elif key in ('agy', 'claude') and (m := re.fullmatch(
+                r'claude-(opus|sonnet|haiku|fable)-(.+)' + ('-high' if key == 'agy' else ''), mid)):
+            family, raw = m.groups()
+            raw = raw.replace('-', '.')
+        else:
+            continue
+        if raw is None:
+            version_tuple = (0, 0)
+        else:
+            check_observed(re.fullmatch(r'[1-9][0-9]?(?:\.(?:0|[1-9][0-9]?))?', raw))
+            major, _, minor = raw.partition('.')
+            version_tuple = (int(major), int(minor or 0))
+        if family in filtered:
+            best, chosen = filtered[family]
+            check_observed(version_tuple != best or chosen == mid)
+            if version_tuple <= best:
+                continue
+        filtered[family] = (version_tuple, mid)
+    return filtered
+
+
+def validate_rows(rows, prior):
+    fields(rows, CHANNELS)
+    for k, row in rows.items():
+        fields(row, ['ids'] if k == 'claude' else ['ids', 'version'])
+        if k != 'claude':
+            version(row['version'])
+        selected = newest(row['ids'], k)
+        old = newest(prior[k]['ids'], k)
+        check_observed(old and set(old) == set(selected) and row['ids'] == sorted(x[1] for x in selected.values()))
+        check_observed(all(selected[f][0] >= old[f][0] for f in old))
+    check_observed(rows['freehand']['ids'] == rows['codex']['ids'])
+
+
+def catalog(data):
+    doc = json.loads((RADAR / 'catalog.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
+    fields(doc, ['schemaVersion', 'observedOn', 'agents'])
+    if type(doc['schemaVersion']) is not int or doc['schemaVersion'] != 1:
+        raise ValueError('invalid catalog')
+    snapshot_date(doc['observedOn'], data)
+    prior = {k: {'ids': [m['id'] for m in a['models']]} for k, a in data['agents'].items()}
+    validate_rows(doc['agents'], prior)
+    return doc
+
+
+def observations(doc, data):
+    rows = []
+    for key, agent in data['agents'].items():
+        checked = {model['id'] for model in agent['models']}
+        row = doc['agents'][key]
+        label = 'provider documentation' if key == 'claude' else 'catalog on ' + row['version']
+        entries = ', '.join(f'<code>{escape(mid)}</code>' + (' (not reviewed)' if mid not in checked else '')
+                            for mid in row['ids'])
+        rows.append(f'<li><strong>{escape(agent["name"])}</strong> · {escape(label)}: {entries}</li>')
+    return ('<details class="catalog"><summary>Observed models · ' + doc['observedOn'] +
+            '</summary><p>Newest observed version per tracked family. A single account or provider document, '
+            'not a guarantee of access. New IDs have no recommendation until reviewed. '
+            '<a href="catalog.json">Catalog JSON</a></p><ul>' + ''.join(rows) + '</ul></details>')
+
+
 def validate_models(data, facts):
-    fields(facts, ['schemaVersion', 'checkedOn', 'models'])
+    fields(facts, ['schemaVersion', 'checkedOn', 'apiCheckedOn', 'models'])
+    snapshot_date(facts['apiCheckedOn'], data)
     if (type(facts['schemaVersion']) is not int or facts['schemaVersion'] != 1
             or facts['checkedOn'] != data['checkedOn']):
         raise ValueError('model facts need a matching date and supported schema')
@@ -286,18 +377,23 @@ def render(page, data):
         raise ValueError('missing or ambiguous Radar markers')
     date = data['checkedOn']
     releases = data['releasesCheckedOn']
+    observed = catalog(data)
+    api_date = json.loads((RADAR / 'models.json').read_text(encoding='utf-8'))['apiCheckedOn']
+    modified = max(releases, observed['observedOn'], api_date)
     head, rest = page.split(start)
     head, count = re.subn(r'"dateModified":"[0-9]{4}-[0-9]{2}-[0-9]{2}"',
-                          f'"dateModified":"{releases}"', head)
+                          f'"dateModified":"{modified}"', head)
     if count != 1:
         raise ValueError('missing or ambiguous Radar modification date')
     header = f'''      <div class="radar-stamp">
         <span>CLI releases · <time datetime="{releases}">{releases}</time> UTC</span>
+        <span>API terms · <time datetime="{api_date}">{api_date}</time> UTC</span>
         <span>Models &amp; guidance · <time datetime="{date}">{date}</time> UTC</span>
         <a rel="noreferrer" href="https://t.me/AgentsCollabRadar">Subscribe on Telegram ↗</a>
         <a href="latest.json">View JSON ↗</a>
       </div>
-      <p class="radar-limit">{escape(data['scope'])}</p>'''
+      <p class="radar-limit">{escape(data['scope'])}</p>
+      {observations(observed, data)}'''
     advice = guidance(data)
     facts = model_facts(data)
     body = '\n'.join(entry(key, data['agents'][key], advice[key], facts) for key in CHANNELS)
