@@ -201,8 +201,9 @@ Write only) and `CLOUDFLARE_ACCOUNT_ID`; no DNS credential belongs in CI.
 
 [Agents Radar](https://agents-collab.com/radar/) checks six CLI release channels
 daily. The [release workflow](.github/workflows/radar.yml) publishes changed
-versions through the same site deployment. Model listings, pricing, guidance
-and benchmark scores remain manual. [Sources and recovery](docs/radar.md#automatic-release-publication)
+versions through the same site deployment. A separate operator checks supported
+catalogs and API terms and can announce verified changes on Telegram. Recommendations
+and scores require review. [Sources and recovery](docs/radar.md#automatic-release-publication)
 
 The site exposes canonical metadata, structured project/page data, a sitemap,
 robots file and compact `llms.txt`/JSON navigation maps. These improve discovery

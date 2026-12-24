@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "checkedOn": "2026-12-22",
   "releasesCheckedOn": "2026-12-24",
-  "scope": "CLI versions update when all six release checks pass and a version changes. Model listings, prices, benchmarks and guidance are reviewed separately. Earlier tests do not certify new releases.",
+  "scope": "Release checks and catalog observations are separate. A listing is not a compatibility test. Recommendations and scores refer to the exact models reviewed.",
   "agents": {
     "freehand": {
       "name": "Freehand",

@@ -54,11 +54,14 @@ IDs. Grok Build Fast has no separate verified figures in this snapshot. The two-
 retired. Claude Code latest and stable are distinct channels.
 Model listings, provider documentation and short probes are separate evidence.
 The [release workflow](../.github/workflows/radar.yml) targets 00:00 UTC daily.
-Only verified CLI version changes are published automatically. The six-channel
-release date is separate from manual model review. See [deployment checks and
-recovery](radar.md#automatic-release-publication). The [Radar page](../website/radar/index.html)
-links to Telegram; automatic posts are off. Verify each changed snapshot against
-the separate site deployment, not just the refresh result.
+The six-channel release date is separate from manual model review. See
+[deployment checks and recovery](radar.md#automatic-release-publication).
+A [separate operator](radar.md#catalog-and-api-operator) checks five catalog
+sources and API terms for 15 supported IDs, with an at-most-once Telegram
+digest after verified deployment. [Observed IDs](../website/radar/catalog.json)
+are distinct from tested recommendations. Unknown families, account access,
+benchmarks and billing changes outside the supported formats need review.
+Check deployment, observation and delivery independently.
 
 ### Preview.17 prerelease
 
