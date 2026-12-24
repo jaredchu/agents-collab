@@ -1,9 +1,10 @@
 # Agents Radar: source audit and refresh
 
 The [dated snapshot](../website/radar/latest.json) is the reviewed data for the
-[static page](../website/radar/index.html). It is a manual reference, not an
-update service. `checkedOn` is the UTC date of the last complete check, not the
-release date or build time. In schema 1, `agents` is keyed by command, releases
+[static page](../website/radar/index.html). `checkedOn` dates the manual model
+review across all three JSON files. The additive `releasesCheckedOn` field in
+`latest.json` dates the published six-channel check, not the latest poll, release
+or build time. Both dates are UTC. In schema 1, `agents` is keyed by command, releases
 by channel. `study` is a fragment on the [experiments page](../website/experiments/index.html).
 We select the newest visible version of each model family in the checked
 catalog, not the two newest releases across families. The five clients have
@@ -87,13 +88,46 @@ messages. Verify the channel identity before publishing a change to the link.
 `catalogVersion` records the installed CLI behind each Listed entry, separate
 from the release target. On this date, all four matched their displayed releases.
 Claude Code Latest was 2.1.354 and Stable was 2.1.352. The provider said to use
-2.1.354 or later for Opus 5.6 and Sonnet 5.6. Recheck the dated channel note
-on the page when updating the snapshot.
+2.1.354 or later for Opus 5.6 and Sonnet 5.6. Recheck current provider guidance
+when updating model evidence. Historical probes in the notes are not probes of
+later releases.
 
 These links are moving sources. Lists can be cached and depend on account,
 provider and region. A listed ID is not proof of access, and disappearing from
 one list does not mean retirement. A probe is not an independent review or a
 compatibility guarantee. Earlier experiments keep their own version limits.
+
+## Automatic release publication
+
+[Publish Radar releases](../.github/workflows/radar.yml) runs daily at 00:00 UTC
+(07:00 in Vietnam, subject to Actions delays) or manually on canonical `main`.
+The [refresh script](../scripts/refresh_radar.py) reads the release sources
+above, except Grok Build: the [installer](https://x.ai/cli/install.sh) names a
+[stable pointer](https://x.ai/cli/stable) and a [storage mirror](https://storage.googleapis.com/grok-build-public-artifacts/cli/stable).
+Both must agree. This is the Build channel, not the unified CLI. No installers,
+model calls, credentials from a local account or Telegram delivery are involved.
+
+All six targets must verify. Disagreement, malformed data, a rollback, a major
+version change, Stable ahead of Latest or an invalidated probe stops publication
+for manual review. A quiet day leaves Git and the date alone and checks the live
+HTML and release feed against the checkout. A mismatch fails the run without
+redeploying. Otherwise, when targets change, only
+release versions and their date change in the data. The updater renders HTML,
+runs portable tests and builds the site. A non-force bot push is restricted by
+the workflow to `latest.json` and `index.html` under `website/radar/`.
+The job uses the repository token with contents and Actions write permissions.
+Token pushes do not trigger push workflows, so it explicitly dispatches
+[Site checks and deploy](../.github/workflows/deploy-site.yml) on `main`.
+That separate run rebuilds, checks freshness, deploys and verifies live files.
+A successful refresh alone is **not** proof of deployment.
+
+Inspect both workflows in Actions. If a push raced another update, start a
+fresh refresh on current `main`. If the commit landed but dispatch or deployment
+failed, check current `main` and manually run **Site checks and deploy** there;
+rerunning an unchanged refresh will not deploy. Disable **Publish Radar releases**
+to pause, cancel any in-flight refresh and inspect `main` and deployment status
+before reverting a bad snapshot. Correct both files together. Never advance
+model dates, catalog versions, prices or study claims from a release poll.
 
 ## Operator check
 
@@ -109,7 +143,9 @@ rollback), 2 means an unverified check or invalid local snapshot. Without `--gro
 Grok is unverified. A failure or disagreement leaves the last complete snapshot
 and date intact. No partial refresh. The checker never certifies model access.
 
-1. Verify every channel and catalog manually before advancing the date. Do not
+For a manual model review:
+
+1. Verify every channel and catalog before advancing both dates. Do not
    copy raw catalogs, account data or traces. Review new IDs, field meanings,
    version-specific notes and source changes. Remove probe claims unless the
    exact model and release were independently rechecked that day. A new paid
@@ -121,12 +157,11 @@ and date intact. No partial refresh. The checker never certifies model access.
    route. Recheck `COST_CHECKS` against provider billing guidance whenever
    a model ID or fee changes, including the non-interactive path. Keep guidance ungraded
    where evidence is missing. Run `python3 scripts/radar.py --write`.
-   The renderer changes only the marked HTML block. Review the page metadata
+   The renderer updates the marked HTML block and JSON-LD modification date. Review the page metadata
    separately when editing the page. Never use the renderer for unreviewed text.
 3. Run `python3 scripts/radar.py`, `python3 -m unittest discover -s tests -p 'test_radar.py'`
    and `python3 scripts/build_website.py`. Review the diff, links and evidence.
    Neither the normal build nor offline tests run the network check.
 
-A private scheduled dry run, publication approval, change history and deduplicated
-automatic Telegram delivery after verified deployment are separate steps. No credentials,
-notification endpoints or automatic updater belong in the public snapshot.
+Release history is in Git. Automated Telegram delivery is not enabled.
+Keep credentials and private receipts out of the public snapshot.

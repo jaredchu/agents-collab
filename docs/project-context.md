@@ -44,7 +44,7 @@ invocation remains the supported fallback.
 
 ## Current status
 
-### Agents Radar (December 22)
+### Agents Radar (December 24)
 
 The [source audit](radar.md) and [static snapshot](../website/radar/latest.json)
 cover five clients and 20 entries, including Fable 5.2. [Freehand guidance](../website/radar/freehand.json)
@@ -53,10 +53,12 @@ add source-linked API limits, prices and coding scores for 15 of 16 distinct
 IDs. Grok Build Fast has no separate verified figures in this snapshot. The two-model editorial limit is
 retired. Claude Code latest and stable are distinct channels.
 Model listings, provider documentation and short probes are separate evidence.
-The comparison script reports differences only. The [Radar page](../website/radar/index.html)
-links directly to the public Telegram channel. Joining is optional and happens
-on Telegram. Next: privately observe checks before considering scheduled
-publication or automatic notifications.
+The [release workflow](../.github/workflows/radar.yml) targets 00:00 UTC daily.
+Only verified CLI version changes are published automatically. The six-channel
+release date is separate from manual model review. See [deployment checks and
+recovery](radar.md#automatic-release-publication). The [Radar page](../website/radar/index.html)
+links to Telegram; automatic posts are off. Verify each changed snapshot against
+the separate site deployment, not just the refresh result.
 
 ### Preview.17 prerelease
 
