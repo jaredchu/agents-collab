@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "checkedOn": "2026-12-22",
-  "scope": "Manual snapshot. One current model per family, with Build Fast listed separately. Listings vary by account and provider. Earlier experiments do not certify new releases.",
+  "releasesCheckedOn": "2026-12-22",
+  "scope": "CLI versions update when all six release checks pass and a version changes. Model listings, prices, benchmarks and guidance are reviewed separately. Earlier tests do not certify new releases.",
   "agents": {
     "freehand": {
       "name": "Freehand",
@@ -89,13 +90,7 @@
         {
           "name": "Opus 5.6",
           "id": "claude-opus-5-6",
-          "evidence": "Probed",
-          "probe": {
-            "model": "claude-opus-5-6",
-            "channel": "Latest",
-            "version": "2.1.354",
-            "date": "2026-12-22"
-          }
+          "evidence": "Documented"
         },
         {
           "name": "Sonnet 5.6",
@@ -114,7 +109,7 @@
         }
       ],
       "modelSource": "https://code.claude.com/docs/en/model-config",
-      "note": "For direct use with Freehand’s Anthropic provider, check API access separately. A Claude subscription does not supply that API key. For external reviews, check Claude Code access and billing. Two short Opus 5.6 probes on 2.1.354 returned the requested model without the unrecognized_model warning seen on 2.1.346. Neither probe tested review imports.",
+      "note": "For direct use with Freehand’s Anthropic provider, check API access separately. A Claude subscription does not supply that API key. For external reviews, check Claude Code access and billing. On 22 December 2026, two short Opus 5.6 probes on 2.1.354 returned the requested model without the unrecognized_model warning seen on 2.1.346. Neither probe tested review imports.",
       "study": "opus-56-review"
     },
     "agy": {
@@ -167,7 +162,7 @@
       "releases": {
         "Stable": {
           "version": "1.0.116",
-          "source": "grok update --check --json"
+          "source": "https://x.ai/cli/stable"
         }
       },
       "models": [
