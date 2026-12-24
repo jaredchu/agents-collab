@@ -129,6 +129,43 @@ to pause, cancel any in-flight refresh and inspect `main` and deployment status
 before reverting a bad snapshot. Correct both files together. Never advance
 model dates, catalog versions, prices or study claims from a release poll.
 
+## Catalog and API operator
+
+A separate pinned [operator](../scripts/radar_operator.py) runs on a trusted
+machine with existing CLI sessions, independently of the release workflow.
+Its daily target is 00:45 UTC, subject to host availability. It makes no
+inference calls. Never install credentials in Actions or the site. The
+[collector](../scripts/radar_sources.py) uses Freehand's OpenAI Responses
+catalog, the Codex visible list, Antigravity High entries, Grok Build and
+Claude Code documentation. The [observation feed](../website/radar/catalog.json)
+shows the newest supported version per tracked family. It does not infer
+retirement. Private aliases, orchestrators and unknown families are excluded.
+The two GPT lists must agree. New versions can appear without a review;
+new families, modalities, API IDs, evidence and recommendations require review.
+
+The operator extracts limits and standard USD prices from fixed provider pages
+for the 15 supported API IDs. Unclear tiers, conflicting rows, a missing source,
+a catalog rollback or an individual numeric change greater than twofold holds
+the batch. A source format change requires inspection, not guessed values.
+`observedOn` (catalog) and `apiCheckedOn` (model facts) date the published
+observations, not quiet polls. Neither field changes the manual `checkedOn`.
+Only `catalog.json`, `models.json` and rendered Radar HTML are eligible for
+an expected-head commit. Refresh pinned scripts after review when their bytes
+change on `main`. Source collection and local state are outside the public site.
+
+[Channel delivery](../scripts/radar_delivery.py) compares versions, model IDs
+and API terms to the last confirmed notice. No notice for date or client build
+metadata alone. Setup requires an explicit baseline, a private channel pin and
+an owner-only delivery ledger. A changed digest requires the current `main`
+site job to have deployed and verified, the live files to match, and channel
+identity and administration checks to pass. One fixed channel, no automatic
+retry of a possibly sent message. A pending receipt blocks delivery until the
+operator checks the channel and reconciles the ledger. Never reset it as a retry.
+Pause the local timer to stop this operator; the release workflow is separate.
+If collection fails, only changes already deployed and verified can be announced.
+The failed check still needs inspection via scheduler status. Subsequent
+successful polls compare net changes, not every intervening version.
+
 ## Operator check
 
 With an already trusted Grok CLI, run this optional network check from the
@@ -145,13 +182,13 @@ and date intact. No partial refresh. The checker never certifies model access.
 
 For a manual model review:
 
-1. Verify every channel and catalog before advancing both dates. Do not
+1. Verify every channel and catalog before advancing their respective dates. Do not
    copy raw catalogs, account data or traces. Review new IDs, field meanings,
    version-specific notes and source changes. Remove probe claims unless the
    exact model and release were independently rechecked that day. A new paid
    call requires its own authorization.
 2. Edit `website/radar/latest.json`, `website/radar/freehand.json` and
-   `website/radar/models.json` together. Recheck each ID, model version,
+   `website/radar/models.json` together. Recheck `catalog.json` as well. Recheck each ID, model version,
    pricing tier, units, test version, table column, effort and source link.
    Never carry a score across a model rename or variant without fresh evidence. Update `STUDIES` only with model-specific evidence for the stated
    route. Recheck `COST_CHECKS` against provider billing guidance whenever
@@ -163,5 +200,5 @@ For a manual model review:
    and `python3 scripts/build_website.py`. Review the diff, links and evidence.
    Neither the normal build nor offline tests run the network check.
 
-Release history is in Git. Automated Telegram delivery is not enabled.
+Release history is in Git. Delivery is independent of the GitHub release job.
 Keep credentials and private receipts out of the public snapshot.
