@@ -119,6 +119,25 @@ class Radar(unittest.TestCase):
     def facts(self):
         return json.loads((radar.RADAR / 'models.json').read_text(encoding='utf-8'))
 
+    def test_corrected_scores_still_pass_the_publication_contract(self):
+        files = {p.name: p.read_bytes() for p in radar.RADAR.iterdir() if p.is_file()}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, 'RADAR', Path(tmp)):
+            for name, content in files.items():
+                (radar.RADAR / name).write_bytes(content)
+            baseline = self.facts()
+            for mid, item in baseline['models'].items():
+                for index, row in enumerate(item['benchmarks']):
+                    with self.subTest(mid=mid, score=index):
+                        corrected = copy.deepcopy(baseline)
+                        value = row['percent']
+                        corrected['models'][mid]['benchmarks'][index]['percent'] = (
+                            value - 0.5 if value > 1 else value + 0.5)
+                        (radar.RADAR / 'models.json').write_text(json.dumps(corrected))
+                        self.page = radar.render(files['index.html'].decode(), self.data)
+                        self.assertNotEqual(self.page, files['index.html'].decode())
+                        self.assertEqual(self.page, radar.render(self.page, self.data))
+                        self.test_model_facts_match_every_row_and_keep_variants_separate()
+
     def test_model_facts_match_every_row_and_keep_variants_separate(self):
         models = radar.model_facts(self.data)
         self.assertEqual(len(models), 16)
@@ -134,8 +153,7 @@ class Radar(unittest.TestCase):
         self.assertIn('Above 100K:', self.page)
         self.assertIn('No verified score for this variant', self.page)
         self.assertIn('per segment', models['gemini-4-neon-high']['api']['output'])
-        self.assertEqual(models['claude-fable-5-2']['benchmarks'][0],
-                         dict(test='Terminal-Bench 4.1', percent=68.0))
+        self.assertEqual(models['claude-fable-5-2']['benchmarks'][0]['test'], 'Terminal-Bench 4.1')
         for name, facts in models.items():
             start = self.page.index('<code>' + name + '</code>', self.page.index('class="radar-row"'))
             item = self.page[start:self.page.index('</li>', start)]
@@ -226,6 +244,7 @@ class ReleaseRefresh(unittest.TestCase):
         page = (radar.RADAR / 'index.html').read_text(encoding='utf-8')
         dates = [self.data['releasesCheckedOn'], radar.catalog(self.data)['observedOn'],
                  json.loads((radar.RADAR / 'models.json').read_text())['apiCheckedOn']]
+        dates.append(json.loads((radar.RADAR / 'models.json').read_text())['benchmarksCheckedOn'])
         old = '"dateModified":"' + max(dates) + '"'
         self.assertEqual(page.count(old), 1)
         self.assertEqual(radar.render(page.replace(old, '"dateModified":"2000-01-01"'), self.data), page)

@@ -136,6 +136,19 @@ def change_api(mid, old, pages):
     return new
 
 
+def candidates(pages):
+    """Return local review hints from public pages, never CLI aliases or availability claims."""
+    links = re.findall(r'/models/([a-z]{2,24})-[0-9]+(?:-[0-9]+)?/overview', pages['claude'])
+    known = {mid.split('-')[1] for mid in CLAUDE}
+    hints = {'claude-' + family for family in set(links) - known}
+    for mid in GPT:
+        hints.update(re.findall(r'/api/docs/models/(gpt-[0-9]{1,2}(?:\.[0-9]{1,2})?-[a-z]{2,24})(?=[/\s)#?])', pages[mid]))
+    def order(mid):
+        version = re.match(r'gpt-([0-9]+)(?:\.([0-9]+))?', mid)
+        return (-int(version[1]), -int(version[2] or 0), mid) if version else (0, 0, mid)
+    return sorted(hints - set(GPT), key=order)
+
+
 def discover(pages, run):
     config = pages['claude-config']
     names = one(r'^\| Anthropic API \| Opus ([0-9]+(?:\.[0-9]+)?) \| Sonnet ([0-9]+(?:\.[0-9]+)?) \| Haiku ([0-9]+(?:\.[0-9]+)?) \|$', config)
