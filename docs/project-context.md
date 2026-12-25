@@ -269,6 +269,22 @@ duplicate and an explicit opt-out. No product or routing change.
 [Report and limits](../evals/opus-56-review/2026-12-22/results.md) ·
 [Scoring and replay](../evals/opus-56-review/2026-12-22/scoring.md)
 
+[PR #28](https://github.com/jaredchu/agents-collab/pull/28) merged as `5427b9c`.
+[Deployment](https://github.com/jaredchu/agents-collab/actions/runs/50961795508)
+shipped the [article](https://agents-collab.com/experiments/#opus-56-review).
+The [run table](../evals/opus-56-review/2026-12-22/runs.csv) separates the
+12 matched calls from the earlier checks. The evidence IDs below identify
+internal records; the table uses case names.
+
+- `opus56-eval-20261222`: the four Shelf and Dock replies imported on the
+  first attempt. Both follow-ups cited both prior findings. The Shelf follow-up
+  found another defect; Dock passed after repair. Most of Dock’s input was
+  generated examples, not implementation code.
+- `opus56-bench-20261222`: eight historical 5.6 replays matched the earlier
+  5.5 outcomes; Astra was not rerun. The shared-record pilot stopped before
+  either follow-up. See [earlier cases and limits](../evals/opus-56-review/2026-12-22/scoring.md#earlier-runs-in-the-table).
+  High effort was requested, not independently verified.
+
 ### Paired Opus and Astra review workflows
 
 On December 11, 2026, Claude Code with Opus 5.5 and FreeHand with GPT-6.2
