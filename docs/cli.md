@@ -11,9 +11,9 @@ Claude turn when the user explicitly requests a quota refresh.
 
 The skill includes a reusable adapter and offline archive installer. Installing
 the skill alone keeps the manual workflow. The
-[preview.17 downloads](releases/v0.2.0-preview.17.md#downloads)
+[preview.18 downloads](releases/v0.2.0-preview.18.md#downloads)
 include CLI `0.1.12` for macOS arm64. Verify the archive SHA-256 against that
-release's `SHA256SUMS`, not the website download list. Use the preview.17
+release's `SHA256SUMS`, not the website download list. Use the preview.18
 skill with CLI `0.1.12`, not the `0.1.11` archive shared by previews 15 and 16.
 Do not reuse a `0.1.10` archive: preview.13 and preview.14 used that same
 filename for different bytes.
@@ -23,13 +23,13 @@ for `finding_identity: 1` and the selected transport.
 Earlier versions introduced Grok Build review (v0.1.3), Antigravity review
 (v0.1.2), automatic chunking and subscription status/watch (v0.1.7), and the
 [single-turn stream check](#check-a-single-turn-antigravity-stream) (v0.1.8).
-These are historical milestones, not upgrade targets. For preview.17, check
+These are historical milestones, not upgrade targets. For preview.18, check
 that each external transport is listed, and require `agy_auto_chunks` for
 automatic Antigravity chunking.
 
 For [FreeHand reviewing](#import-a-freehand-review-with-its-event-stream)
 or [FreeHand writing](#complete-a-freehand-writer-with-its-event-stream), use
-the preview.17 pair. Live delegated edits remain on hold. The experimental
+the preview.18 pair. Live delegated edits remain on hold. The experimental
 route expects a separately installed FreeHand CLI 0.1.5 and host-supervised
 execution.
 Older backends cannot open FreeHand writer records in format 9.
@@ -1116,11 +1116,11 @@ Independent review and normal task completion remain required.
 
 ### Run and complete an authenticated Grok writer proposal
 
-The preview.17 CLI advertises `grok_writer: 2`. Configure a separate
+The preview.18 CLI advertises `grok_writer: 2`. Configure a separate
 writer agent with `transport: grok-build-writer`, `model: grok-4.7` and
 `reasoning: medium`. Select it explicitly in a task with an independent
 reviewer, named host checks, and up to eight exact UTF-8 files of at most
-4 KiB each. The preview.17 adapter accepts Grok Build 1.0.106 and 1.0.116 on
+4 KiB each. The preview.18 adapter accepts Grok Build 1.0.106 and 1.0.116 on
 macOS arm64. The older preview.15 package accepts only 1.0.106. The host must
 keep the same version throughout an assignment, including recovery. The
 adapter checks the allowlist at each launch but does not bind a version to
