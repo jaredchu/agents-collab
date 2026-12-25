@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Check Antigravity chunk compatibility before recording launch intent and
+  again at dispatch. Add [bounded 1.6.4 review](docs/tickets/transport-03-antigravity-chunks.md#december-25-client-recheck).
+- Keep the whole skill description visible in Freehand 0.1.6 and document
+  [dual credit for Codex models in Freehand](skills/agents-collab/references/commit-attribution.md#codex-models-in-freehand).
+
 - Point the setup guides, website and checksums to preview.17. Installation
   links in its source tag still refer to preview.16.
 

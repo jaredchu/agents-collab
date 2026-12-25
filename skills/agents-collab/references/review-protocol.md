@@ -255,7 +255,9 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    before recording launch intent. The 170,000 UTF-8 byte limit includes the
    instructions, witnesses, and end marker. Above that limit, preflight
    records automatic chunking when the record CLI advertises `agy_auto_chunks`.
-   The frozen packet stays the same. `agy-dispatch` checks the per-turn limit
+   The frozen packet stays the same. For automatic or forced chunks, both
+   preflight and dispatch check `agy_chunk_import` and the version of the
+   trusted `agy` on `PATH`. `agy-dispatch` checks the per-turn limit
    for all recorded intents. If preflight or dispatch refuses the request,
    preserve the frozen packet and record the blocker. For a recorded intent,
    verify that no worker started before recording the blocked launch.
@@ -283,7 +285,8 @@ preflight chooses single-turn or chunked Antigravity dispatch.
    `"agy_single_turn_check": true`, use it after the process exits. It was
    written for the nested event format of Antigravity CLI 1.5.24 and 1.5.25,
    with a live one-turn check on 1.5.25. A live wrapped strict single-turn
-   capture on 1.5.30 and two on 1.5.31 also passed it. Save stdout unchanged in a private `host/`
+   capture on 1.5.30, two on 1.5.31 and one on 1.6.4 also passed it.
+   Save stdout unchanged in a private `host/`
    file. Write a private request with the observed process exit code.
    `invocation` is `null` or the expected conversation UUID. `effort` may be
    `null`.
@@ -359,8 +362,8 @@ exceeds 170,000 UTF-8 bytes. To select it at any size, add `--agy-chunks` when
 sealing the review packet. Use a record CLI that advertises `agy_chunk_import`
 and the same authentication, empty private working directory, and strict tool
 policy as an ordinary Antigravity
-review. The prototype dispatch accepts `agy` 1.5.24, 1.5.25, 1.5.30 and 1.5.31 and
-turns off credit fallback for the process. It refuses every other version,
+review. The prototype dispatch accepts `agy` 1.5.24, 1.5.25, 1.5.30,
+1.5.31 and 1.6.4 and requests no credit fallback. It refuses every other version,
 including 1.5.29, which passed only a single-turn review.
 
 1. Before sealing, remind the reviewer in the packet instructions to return
@@ -421,6 +424,12 @@ including 1.5.29, which passed only a single-turn review.
    original streams private and reconcile a failed attempt before any retry.
 
 This check uses the local database layout verified on each supported version.
+On 1.6.4 the wrapped route imported a forced two-turn control and an
+automatic four-turn review of 384,662 source bytes. After a separate planned
+stop, the client repeated the previous acknowledgement with status `ERROR`.
+Never accept the text without checking status. Keep the wrapper: on 1.6.4
+it still blocked access to shared skills visible to an ordinary process.
+
 On 1.5.31 the wrapped route imported an explicitly chunked two-turn control
 and a four-turn review of 384,662 source bytes. In a separate trial stopped
 after two acknowledgements, cancellation repeated the second acknowledgement

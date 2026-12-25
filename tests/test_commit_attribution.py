@@ -77,6 +77,19 @@ class CommitAttribution(unittest.TestCase):
         self.assertEqual(final.strip(), (original + additions).strip())
         self.assertEqual(self.plan(*args, draft=final).stdout, "")
 
+    def test_codex_in_freehand_adds_only_missing_credits(self):
+        self.enable()
+        args = ("--authored-by", "Codex", "--authored-by", "Freehand", "--reviewed-by", "Claude")
+        codex = "Co-authored-by: Codex <noreply@openai.com>\n"
+        freehand = "Assisted-by: Freehand\n"
+        review = "Reviewed-by: Claude\n"
+        self.assertEqual(self.plan("--authored-by", "Freehand").stdout, freehand)
+        self.assertEqual(self.plan(*args).stdout, codex + freehand + review)
+        for existing, missing in ((freehand, codex), (codex, freehand), (codex + freehand, "")):
+            with self.subTest(existing=existing):
+                draft = "Write a change\n\n" + existing + review
+                self.assertEqual(self.plan(*args, draft=draft).stdout, missing)
+
     def test_deduplicates_account_aliases_and_preserves_unrelated_human(self):
         self.enable()
         draft = (

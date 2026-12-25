@@ -176,8 +176,8 @@ distinct from the debug gate and from live provider checks.
 The [CLI checks workflow](../.github/workflows/check-cli.yml) runs on pull
 requests, pushes to `main`, and manual dispatch. It installs Rust 1.99.1 and
 Python 3.14 on a macOS arm64 runner, checks non-reaping `waitid` support
-before compiling, fetches locked Cargo dependencies, and
-runs the regression gate below. The gate runs the full Rust suite and the
+before compiling, installs the Radar conversion test dependencies, fetches
+locked Cargo dependencies and runs the regression gate below. The gate runs the full Rust suite and the
 Python suite against the freshly built CLI, including the subscription
 status, quota capture, and terminal dashboard regressions.
 
@@ -192,6 +192,19 @@ For a no-skip run, put `node` on `PATH` for the [website tests](../tests/test_si
 Use a Python build that exposes `os.waitid`, `P_PID`, `WEXITED`, `WNOHANG`
 and `WNOWAIT` for the [scheduled-worker tests](../tests/test_scheduled_worker.py).
 The gate script can start on Python 3.9 even when those tests cannot run.
+
+Before the offline gate, install the [Radar conversion test](../tests/test_radar_render.py)
+dependencies in the same Python environment you will use for the gate. From
+the checkout root, in an activated virtual environment (Python 3.14 in CI):
+
+```sh
+python3 -m pip install --only-binary=:all: -c scripts/radar-requirements.txt beautifulsoup4 markdownify
+```
+
+`-c` uses the [operator pins](../scripts/radar-requirements.txt) as constraints,
+not as a list of packages to install. The fixtures convert local HTML without
+Playwright or a browser. Without these libraries, two fixtures skip and the
+no-skip gate fails. The gate itself does not install packages.
 
 Cargo runs offline. Fetch the locked public crates once beforehand, into a cache
 you select (setting `CARGO_HOME` per command changes no global configuration):
