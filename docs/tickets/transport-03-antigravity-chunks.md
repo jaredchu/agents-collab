@@ -1,14 +1,14 @@
 # 03. Qualify Antigravity chunked review on current clients
 
-**Status** Local source admits 1.5.31 for [bounded experimental review](#december-15-batch-controls)
+**Status** Local source adds [1.6.4](#december-25-client-recheck) and retains 1.5.31 for [bounded experimental review](#december-15-batch-controls)
 after a separate [rejected response](#december-15-client-recheck). No writer
 support follows from this result. The [December 12 live qualification on 1.5.30](#december-12-live-qualification-on-1530) passed for one three-turn review of about 200 KB and one forced small two-turn control. Both independent follow-up reviews passed, and the collaboration record verified as complete at revision 58. Longer turn sequences, the client's behavior on real quota exhaustion and the planned stop after an acknowledged middle chunk remain untested on 1.5.30. The interruption trial used a different shape, recorded [below](#procedure-as-practiced).
 
-The [chunked procedure](../../skills/agents-collab/references/review-protocol.md#experimental-chunked-antigravity-review) admits `agy` 1.5.24, 1.5.25, 1.5.30 and 1.5.31. Single-turn success on 1.5.29 leaves chunk compatibility unverified, so 1.5.29 stays blocked.
+The [chunked procedure](../../skills/agents-collab/references/review-protocol.md#experimental-chunked-antigravity-review) admits `agy` 1.5.24, 1.5.25, 1.5.30, 1.5.31 and 1.6.4. Single-turn success on 1.5.29 leaves chunk compatibility unverified, so 1.5.29 stays blocked.
 
 ## Support boundary
 
-- `agy_chunks.SUPPORTED_VERSIONS` admits only 1.5.24, 1.5.25, 1.5.30 and 1.5.31. Chunked dispatch refuses every other version before rendering turns. The record CLI's import does not check the client version.
+- `agy_chunks.SUPPORTED_VERSIONS` admits only 1.5.24, 1.5.25, 1.5.30, 1.5.31 and 1.6.4. Chunked dispatch refuses every other version before rendering turns. The record CLI's import does not check the client version.
 - A historical 1.5.25 live trial sent turns of 140,345, 140,377, 123,801 and 3,866 bytes and verified a format 7 record.
 - On 1.5.30, the Ticket 02 wrapped strict single-turn clean capture with Gemini 4 Neon verified. A read-only SQLite check matched the conversation metadata. Its sole generation, at idx 0, contained the exact 6,211-byte input. This covers one turn. The chunked trials below cover a three-turn sequence and its `num_turns` ordering.
 - On 1.5.30 the tested chunked sizes are framed turns of 140,452, 55,825 and 3,868 UTF-8 bytes, about 200 KB in total, and a forced small control of 3,185 and 3,868 bytes. Sequences with more data turns, such as the historical 400 KB, four-turn shape, remain unverified on 1.5.30.
@@ -138,10 +138,49 @@ and the focused follow-up cited the advisory with no new findings. The patch
 review verified as completed at revision 19. The [combined regression](transport-08-release-regression.md#december-15-chunk-qualification)
 matched the tested source. This is not a release or a change to daily installs.
 
+## December 25 client recheck
+
+On macOS arm64 the installed adapter rejected 1.6.4 at chunked dispatch,
+after recording intent. A private variant changed only the version list.
+Each synthetic review used a fresh wrapped process, Gemini Neon at requested
+High effort, strict permission mode and tool denials, with remaining quota
+and credit fallback requested off. No tool steps were observed. CLI 0.1.12
+imported both unedited schema 1 reviews with their original streams.
+
+| Case | Framed bytes per turn | Result |
+| --- | --- | --- |
+| Forced clean control | 3,163 + 3,864 | One acknowledgement, three file markers, pass. |
+| Automatic, 384,662 source bytes | 140,478 + 140,478 + 108,207 + 3,866 | Three acknowledgements. Found the planted exclusion of six items at the inclusive threshold. |
+| Planned stop after two acknowledgements | 140,477 + 140,477 sent | Exit 1. An `ERROR` repeated the last acknowledgement. Importing that text failed JSON parsing without changing the record. No final review or retry. |
+
+In each case only the last local generation contained all sent inputs in
+order. No pending WAL was observed. The interrupted process was confirmed
+absent. This does not attest provider receipt, effort, billing behavior or
+support for more than four turns. Keep the wrapper and status checks until
+[discovery](transport-02-antigravity-review.md#december-25-single-turn-control)
+and interruption controls pass without the respective workaround.
+
+The integrated adapter now checks chunk import capability and `agy --version`
+before new or recovered launch intent and again at dispatch. A synthetic CLI
+upgrade to an unlisted version left the sealed and launched records unchanged
+at their respective refusals. Single-turn assignment skips the chunk probe.
+
+### Version probe cleanup on macOS
+
+On macOS arm64 27.3.1 an oversized, rapidly exiting shell probe masked the
+output-limit error with `PermissionError` in 80 of 80 runs. The probe now
+closes stdout and tolerates Darwin's group termination refusal only when a
+bounded process listing shows the sole member is the exited, unreaped leader.
+All 80 repeats returned the original limit error and reaped the child.
+A live group member, absent leader or failed inspection still blocks. Before
+removing this exception, repeat the fast-exit and still-running timeout and
+overflow cases without it and require the original error, closed pipe and
+reaped leader on the affected macOS versions.
+
 ## Pending checks
 
 - The client's real status and event shape when quota is exhausted, and its credit-fallback behavior. The offline test uses a synthetic status, and the host preflight made no model call.
-- More than four turns on 1.5.31, or more than three turns on 1.5.30.
+- More than four turns on 1.6.4 or 1.5.31, or more than three turns on 1.5.30.
 - Removal of the 1.5.31 empty-array reminder after repeated clean imports.
 - The planned interruption on 1.5.30: a stop after an acknowledged chunk 2 of a run with three or more data turns, with process absence, stream and generation reconciliation, and refused import.
 

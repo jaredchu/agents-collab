@@ -1,6 +1,6 @@
 ---
 name: agents-collab
-description: For interactive Freehand sessions, use proactively at the start of substantial coding (sustained multi-file work, shared logic or interface changes), consequential work (security, privacy, safety boundaries, data integrity, production behavior, external claims), or requested multi-model or independent review. Routes through the user's configured collaboration profile. Skip small routine changes the lead can verify alone. Claude CLI can collaborate. Antigravity and Grok Build CLIs can review when their transports are available. FreeHand can write or review experimentally with CLI records. Use the commit attribution reference for requested AI commit credit.
+description: In interactive Freehand, use before starting substantial coding (shared logic, interfaces or multi-file work), any consequential change even if small (security, privacy, safety, data integrity, production behavior or external claims), or requested delegation, independent or multi-model review. Follow the configured profile. Skip routine solo edits. For AI commit credit alone, use only the attribution reference.
 ---
 
 # Agents Collab

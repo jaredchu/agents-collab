@@ -174,14 +174,14 @@ class AntigravityMarkerTests(unittest.TestCase):
             plan(b'x', 'é' * (chunk // 2 + 1), identity, chunk)
 
     def test_chunked_dispatch_reports_the_qualified_version_and_rejects_other_versions(self):
-        for version in ('1.5.24', '1.5.25', '1.5.30', '1.5.31'):
+        for version in ('1.5.24', '1.5.25', '1.5.30', '1.5.31', '1.6.4'):
             with self.subTest(version=version):
                 result = self.chunked_dispatch((version + '\n').encode())
                 self.assertEqual(result['agy_version'], version)
         # 1.5.29 passed only a single-turn review; it and untested neighbours stay blocked.
-        for version in (b'1.5.26\n', b'1.5.29\n', b'1.5.32\n'):
+        for version in (b'1.5.26\n', b'1.5.29\n', b'1.5.32\n', b'1.6.3\n', b'1.6.5\n'):
             with self.subTest(version=version):
-                with self.assertRaisesRegex(ValueError, r'requires agy 1\.5\.24 or 1\.5\.25 or 1\.5\.30 or 1\.5\.31$'):
+                with self.assertRaisesRegex(ValueError, r'requires agy 1\.5\.24 or 1\.5\.25 or 1\.5\.30 or 1\.5\.31 or 1\.6\.4$'):
                     self.chunked_dispatch(version)
         self.engine.mutation.assert_not_called()
 
@@ -453,6 +453,76 @@ class AntigravityMarkerTests(unittest.TestCase):
         self.engine.mutation.assert_not_called()
         self.assertNotIn('effort_resolution', self.engine.workflow_data)
 
+    def test_chunked_dispatch_rechecks_capability_and_path(self):
+        self.use('Review', [('source.txt', TAIL)], chunked=True)
+        with mock.patch.object(backend, 'read_capabilities', return_value={}) as caps, \
+                mock.patch.object(backend.shutil, 'which', return_value=None), \
+                mock.patch.object(backend, 'version_output') as probe:
+            with self.assertRaisesRegex(ValueError, 'verified chunked import'):
+                self.dispatch()
+            caps.return_value = {'agy_chunk_import': True}
+            with self.assertRaisesRegex(ValueError, 'agy on PATH'):
+                self.dispatch()
+            probe.assert_not_called()
+        self.engine.mutation.assert_not_called()
+
+    def test_overflow_cleanup_ignores_only_a_sole_exited_darwin_leader(self):
+        proc = mock.Mock(pid=12, returncode=None)
+        with mock.patch.object(backend.subprocess, 'Popen', return_value=proc), \
+                mock.patch.object(backend.selectors, 'DefaultSelector') as selector, \
+                mock.patch.object(backend.os, 'read', return_value=b'x' * (backend.VERSION_PROBE_LIMIT + 1)), \
+                mock.patch.object(backend.os, 'killpg', side_effect=PermissionError), \
+                mock.patch.object(backend.subprocess, 'check_output') as ps, \
+                mock.patch.object(backend.sys, 'platform', 'darwin'):
+            selector.return_value.__enter__.return_value.select.return_value = [True]
+            ps.return_value = b'12 12 Z+\n13 13 R\n'
+            with self.assertRaisesRegex(subprocess.SubprocessError, 'output limit'):
+                backend.version_output(['agy', '--version'])
+            proc.wait.assert_called_once_with()
+            proc.stdout.close.assert_called_once_with()
+            for rows in (b'', b'12 12 R', b'12 12 Z\n13 12 S', b'13 12 Z'):
+                ps.return_value = rows
+                with self.assertRaises(PermissionError):
+                    backend.version_output(['agy', '--version'])
+            with mock.patch.object(backend.sys, 'platform', 'linux'), self.assertRaises(PermissionError):
+                backend.version_output(['agy', '--version'])
+            proc.wait.assert_called_once_with()
+
+    def test_chunk_client_rejected_before_new_or_recovered_intent(self):
+        for forced in (False, True):
+            with self.subTest(forced=forced):
+                data = b'small' if forced else b'x' * 170_000
+                self.use('Review', [('source.txt', data)], chunked=forced)
+                assignment = self.prepare('gemini-example', 'high')
+                self.state['spec'] = {}
+                self.state['profile'] = {'agents': {'reviewer': assignment['requested']}}
+                args = argparse.Namespace(command='assignment', id='review-1', packet=self.packet,
+                                          agent='reviewer', role='reviewer', lead_effort=None,
+                                          output_destination=assignment['spec']['output_destination'])
+                caps = {'agy_auto_chunks': True, 'agy_chunk_import': True}
+                with mock.patch.object(backend, 'read_capabilities', return_value=caps), \
+                        mock.patch.object(backend.shutil, 'which', return_value=sys.executable) as which, \
+                        mock.patch.object(backend, 'version_output', return_value=b'9.9.9') as probe:
+                    self.state['assignments'] = []
+                    with self.assertRaisesRegex(ValueError, 'requires agy 1'):
+                        backend.run_bound(self.engine, args, self.state)
+                    probe.side_effect = subprocess.TimeoutExpired('agy', 1)
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        backend.run_bound(self.engine, args, self.state)
+                    probe.side_effect = None
+                    self.state['assignments'] = [assignment]
+                    with self.assertRaisesRegex(ValueError, 'requires agy 1'):
+                        self.observe_launching(None)
+                    which.return_value = None
+                    with self.assertRaisesRegex(ValueError, 'agy on PATH'):
+                        self.observe_launching(None)
+                    caps['agy_chunk_import'] = False
+                    with self.assertRaisesRegex(ValueError, 'verified chunked import'):
+                        self.observe_launching(None)
+                    self.assertEqual(probe.call_count, 3)
+                self.engine.mutation.assert_not_called()
+                self.assertEqual((assignment['state'], assignment['observations']), ('prepared', []))
+
     def test_recovered_launch_chunks_only_above_complete_utf8_message_limit(self):
         # Leaves room under the limit for the measured overhead, which includes the review contract,
         # and has as many checkpoint spans as the sized sources below.
@@ -470,8 +540,12 @@ class AntigravityMarkerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, '170001 UTF-8 bytes'):
                     self.dispatch()
             assignment = self.prepare('gemini-example', 'high')
-            with mock.patch.object(backend, 'read_capabilities', return_value={'agy_auto_chunks': True}) as caps:
+            capabilities = {'agy_auto_chunks': True, 'agy_chunk_import': True}
+            with mock.patch.object(backend, 'read_capabilities', return_value=capabilities) as caps, \
+                    mock.patch.object(backend.shutil, 'which', return_value=sys.executable), \
+                    mock.patch.object(backend, 'version_output', return_value=b'1.5.31') as probe:
                 self.observe_launching(None)
+                self.assertEqual(probe.call_count, int(delta > 0))
             intent = self.engine.mutation.call_args.args[2]
             if delta <= 0:
                 caps.assert_not_called()
@@ -550,13 +624,19 @@ class AntigravityChunkImportTests(unittest.TestCase):
         home = root / 'home #%'
         home.mkdir()
         executable = root / 'agy'
-        executable.write_text('#!/bin/sh\n[ "$1" = --version ] && printf "1.5.24\\n"\n')
-        executable.chmod(0o755)
+        def install(version):
+            executable.write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo "{version}"\n')
+            executable.chmod(0o755)
+
         env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'], 'HOME': str(home)}
 
-        def invoke(*args):
+        def invoke(*args, refused=False):
             result = subprocess.run([sys.executable, '-B', str(SCRIPTS / 'backend.py'), '--config', str(config),
                                      '--profile', str(profile_path), *map(str, args)], env=env, capture_output=True)
+            if refused:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b'chunked dispatch requires agy', result.stderr)
+                return
             self.assertEqual(result.returncode, 0, result.stderr.decode())
             return json.loads(result.stdout)
 
@@ -575,12 +655,22 @@ class AntigravityChunkImportTests(unittest.TestCase):
         self.assertNotEqual(sealed['packets'][0]['spec']['access_policy'], backend.agy_chunks.ACCESS_POLICY)
         output = host / 'result.json'
         assign = ('--assignment', 'review-1')
-        invoke('assignment', *rec, '--id', 'review-1', '--packet', packet['packet'], '--agent', 'reviewer',
-               '--role', 'reviewer', '--output-destination', output)
+        prepare = ('assignment', *rec, '--id', 'review-1', '--packet', packet['packet'],
+                   '--agent', 'reviewer', '--role', 'reviewer', '--output-destination', output)
+        install('9.9.9')
+        invoke(*prepare, refused=True)
+        self.assertEqual(invoke('show', *rec)['record'], sealed)
+        install('1.6.4')
+        invoke(*prepare)
         launched = invoke('show', *rec)['record']
         self.assertEqual(launched['schema_version'], 7)
         self.assertEqual(launched['packets'], sealed['packets'])
         self.assertIs(launched['assignments'][0]['observations'][0]['receipt']['agy_chunks'], True)
+        # Recheck at dispatch even if assignment passed with another executable.
+        install('9.9.9')
+        invoke('agy-dispatch', *rec, *assign, refused=True)
+        self.assertEqual(invoke('show', *rec)['record'], launched)
+        install('1.5.24')
         dispatch = invoke('agy-dispatch', *rec, *assign)
         self.assertEqual(dispatch['mode'], 'agy-chunks-v1')
         turns = dispatch['turns']

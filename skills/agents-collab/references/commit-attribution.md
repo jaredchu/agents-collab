@@ -32,18 +32,42 @@ git config --local agents-collab.attribution false
   final contents again after splitting or squashing unpublished commits, and
   preserve applicable existing credit. Leave published history intact.
 
+### Codex models in Freehand
+
+When the commit includes work written by a Codex model in Freehand, credit
+**both**: Codex for authorship and Freehand for assistance. Confirm the model
+from the session or the user. This includes OpenAI models shared with Codex
+when selected in Freehand. The credit does not imply that Codex CLI ran.
+
+Freehand alone does not identify the model. For another model, use its own
+identity, not Codex. If only the client is known, credit Freehand alone.
+For a qualifying review without retained writing, use `--reviewed-by Codex`
+for the Codex model, not the authorship pair.
+
 ## Prepare the commit
 
 Run the helper from the target repository, with Python 3.9+ and Git. Pass a
 draft commit message on stdin and repeat each role flag as needed. Use the
-contributor names shown in the table. Check the effective preference with
-`git config --type=bool --get agents-collab.attribution` to distinguish a
+mapped names in the table and `Freehand` for the client. Check the preference
+with `git config --type=bool --get agents-collab.attribution` to distinguish a
 disabled helper from an empty result. Apply any binding repository rule directly
 when the helper is disabled.
 
+Pass both names explicitly. The helper does not detect the session model.
+This example also includes a qualifying Claude review; omit `--reviewed-by
+Claude` if Claude did not qualify.
+
 ```sh
 python3 ~/.agents/skills/agents-collab/scripts/commit_attribution.py \
-  --authored-by Codex --reviewed-by Gemini --reviewed-by Grok < draft-message.txt
+  --authored-by Codex --authored-by Freehand --reviewed-by Claude < draft-message.txt
+```
+
+For an enabled repository and a draft without existing credits, this prints:
+
+```text
+Co-authored-by: Codex <noreply@openai.com>
+Assisted-by: Freehand
+Reviewed-by: Claude
 ```
 
 The output contains only missing trailers. Add them to the final trailer

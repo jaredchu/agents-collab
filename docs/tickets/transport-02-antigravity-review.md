@@ -1,6 +1,6 @@
 # 02. Verify Antigravity single-turn review fidelity
 
-**Status** The live single-turn stdout path and offline recovery checks passed on December 12, 2026. The [1.5.31 recheck](#december-15-single-turn-recheck) passed with the macOS discovery wrapper. Keep the wrapper. Native discovery equivalence remains unverified.
+**Status** The live single-turn stdout path and offline recovery checks passed on December 12, 2026. The [1.5.31 recheck](#december-15-single-turn-recheck) passed with the macOS discovery wrapper. The [1.6.4 control](#december-25-single-turn-control) also passed. Keep the wrapper. Native discovery equivalence remains unverified.
 
 A single-turn review worked with `agy` 1.5.29. The cause of reported export or import trouble remains unknown. Investigate transport fidelity separately from finding identity and position witnesses.
 
@@ -48,6 +48,23 @@ Only input and response steps were observed. Strict mode did not mean an empty
 tool catalog. This does not verify native discovery equivalence, runtime effort,
 [chunked review](transport-03-antigravity-chunks.md#december-15-client-recheck)
 or writer eligibility.
+
+## December 25 single-turn control
+
+On macOS arm64 a fresh wrapped Antigravity CLI 1.6.4 session used the installed
+review path with Gemini Neon (High requested) and CLI 0.1.12. The old harness
+expected schema 1. It stopped before launching a reviewer; the corrected
+harness reused the same packet and assignment. The 6,903-byte input appeared
+in the sole local generation. The original stream passed the single-turn
+checker, and the exact schema 2 response passed import on a clean three-file
+boundary fixture. Only input and response steps were observed.
+
+The wrapper denied a shared skill directory listing that succeeded without it.
+Wrapped plugin and MCP listings were denied, not verified empty. This does not
+establish the interactive inventory, isolation or the effect of removing the
+wrapper. Repeat the inventory comparison and authenticated control before
+retiring it. The [separate chunk trials](transport-03-antigravity-chunks.md#december-25-client-recheck)
+cover a planted failure; no single-turn repair cycle was run on this version.
 
 ## Next action
 

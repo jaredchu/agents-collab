@@ -44,6 +44,21 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Local skill candidate (December 25, not released)
+
+The [1.6.4 single-turn control](tickets/transport-02-antigravity-review.md#december-25-single-turn-control)
+and [two- and four-turn checks](tickets/transport-03-antigravity-chunks.md#december-25-client-recheck)
+cover packet-only review, not writing. The adapter checks chunk compatibility
+before launch intent and again at dispatch. The candidate includes the shorter
+Freehand trigger and [dual credit](../skills/agents-collab/references/commit-attribution.md#codex-models-in-freehand).
+CLI 0.1.12, profiles and published downloads are unchanged.
+
+The [CLI checks workflow](../.github/workflows/check-cli.yml) now requests the
+[conversion dependencies](cli.md#local-regression-gate) before the offline
+gate. A clean Python 3.14 environment skipped both Radar HTML conversion
+fixtures without them. This was a local reproduction; the earlier hosted job
+had no runner and did not reach the tests. Verify the next hosted run.
+
 ### Agents Radar (December 24)
 
 The [source audit](radar.md) and [static snapshot](../website/radar/latest.json)
@@ -143,6 +158,62 @@ packet-only proposal or independent review. No runner or policy is distributed.
 [Offline tests](../tests/test_scheduled_worker.py) use synthetic workers only;
 they do not qualify a live client, isolation or unattended execution. Interactive
 review requirements and the record engine's timing limits remain unchanged.
+
+### Freehand discovery check (December 21, local source)
+
+Freehand 0.1.6 normalizes whitespace and shows 500 characters per skill at
+startup. Preview.17's 663-character description cut off the attribution cue.
+The 414-character candidate keeps the triggers and drops the provider list.
+Only `SKILL.md` changed in the candidate skill archive. Recheck the length
+budget against the actual startup context when the client changes.
+
+Ten fresh macOS arm64 Freehand CLI sessions used matched trusted disposable
+projects, one per prompt per version. All five candidate starts showed the
+whole description; all five baseline starts clipped it. Both versions routed
+all five prompts as expected: a typo edit stayed solo, commit credit used the
+reference without dispatch, and planning a shared refactor or a one-line
+privacy fix consulted the profile. The privacy fix required review. Neither
+planning prompt authorized implementation. Each independent review request
+used a separate tool-free Claude CLI session with manual records; both caught
+lost duplicates in the same patch.
+
+The fixture restricted shell access. Some output attempts failed in both
+arms and recovered within the same sessions. This small check establishes
+visibility, not a routing improvement, reliable automatic activation or a
+speed comparison. The published package is unchanged.
+
+### Shorter lead guide trial (December 21, not adopted)
+
+Keep the local discovery candidate above as the baseline. A disposable variant
+put the solo exit first in `SKILL.md` and showed a Freehand writer with a
+configured Claude reviewer in `references/backend.md`. Both changes were tested
+together. Both versions used the same 414-character description. Each planning
+prompt requested no dispatch and ran once per version in fresh Freehand 0.1.6
+CLI sessions. The variant delivered fewer estimated instruction bytes in
+**one of three** cases. The metric and two-case minimum were set before testing:
+count the startup entry plus nonblank skill and reference lines matched in tool
+output, including repeats.
+
+| Planning task | Baseline | Variant |
+| --- | ---: | ---: |
+| Shared refactor | 29,286 | 31,489 |
+| Production log privacy | 29,598 | 38,727 |
+| Approval boundary | 45,552 | 34,241 |
+
+More matched reference output outweighed the shorter skill body on two
+prompts. Both groups recovered from blocked shell reads within the same
+sessions. This estimate measures neither general reliability nor model token
+use. A next trial could separate routing guidance from dispatch details.
+
+Separately, a current-session writer exercised both packages on the same
+synthetic three-file ledger fixture. In each version the reviewer caught a
+planted failure to trim account names. An independent assertion failed before
+the repair and passed afterward; both follow-up reviews and both clean controls
+passed. The variant also passed a configured non-Claude review and a paired
+review. After one paired import completion stayed blocked. A new coordinator
+process retained that receipt and imported the other original result without
+redispatch. This tested coordinator handoff, not worker termination. These
+host-driven checks do not demonstrate implicit activation or delegated writing.
 
 ### Freehand lead checks
 
@@ -1013,6 +1084,10 @@ which passed 132 Rust and 309 Python tests.
   Claude Code created its fixture commit. The host committed Codex's draft
   after the workspace sandbox denied the Git index write. Both commits
   preserved the human author.
+- [x] December 24, local source: the owner chose [dual credit for Codex
+  writing in Freehand](../skills/agents-collab/references/commit-attribution.md#codex-models-in-freehand).
+  Freehand-only credit omitted the model. Pass both names to the existing
+  helper; the client alone is not evidence of Codex use. No release change.
 - [x] Ship the Antigravity size guard and Grok Build startup check in
   [preview.4](releases/v0.2.0-preview.4.md). The Antigravity renderer refuses
   messages above 170,000 UTF-8 bytes, with headroom below the intact
