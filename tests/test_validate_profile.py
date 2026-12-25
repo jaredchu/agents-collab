@@ -580,6 +580,13 @@ class PackageContents(unittest.TestCase):
         self.assertIn("name: agents-collab", front)
         self.assertRegex(front, r"\ndescription: \S")
 
+    def test_freehand_displays_the_whole_skill_description(self):
+        # Freehand 0.1.6 session.skills clips after whitespace normalization.
+        front = (PACKAGE / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1]
+        description, = (line.removeprefix("description:") for line in front.splitlines()
+                        if line.startswith("description:"))
+        self.assertLessEqual(len(" ".join(description.split())), 500)
+
 
 if __name__ == "__main__":
     unittest.main()
