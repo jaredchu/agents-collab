@@ -2,13 +2,21 @@
 
 ## Unreleased
 
+- Point the setup guides, website and checksums to preview.18. Installation
+  links in its source tag still refer to preview.17.
+
+## v0.2.0-preview.18
+
 - Check Antigravity chunk compatibility before recording launch intent and
   again at dispatch. Add [bounded 1.6.4 review](docs/tickets/transport-03-antigravity-chunks.md#december-25-client-recheck).
 - Keep the whole skill description visible in Freehand 0.1.6 and document
   [dual credit for Codex models in Freehand](skills/agents-collab/references/commit-attribution.md#codex-models-in-freehand).
+- Keep the exact preview.17 CLI `0.1.12` archive. No profile migration is needed.
+- Preserve the output-limit error when a fast macOS version probe has already exited.
+- Include the earlier update pointing the setup guides to preview.17. Installation
+  links in the preview.17 tag still refer to preview.16.
 
-- Point the setup guides, website and checksums to preview.17. Installation
-  links in its source tag still refer to preview.16.
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.18.md)
 
 ## v0.2.0-preview.17
 

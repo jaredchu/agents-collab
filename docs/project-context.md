@@ -44,20 +44,25 @@ invocation remains the supported fallback.
 
 ## Current status
 
-### Local skill candidate (December 25, not released)
+### Preview.18 prerelease (December 25)
+
+[Preview.18](releases/v0.2.0-preview.18.md) updates the skill and retains the
+exact preview.17 CLI archive. Use the [current guide](guide.md#freehand-setup);
+the source tag still pins the preview.17 ZIP.
 
 The [1.6.4 single-turn control](tickets/transport-02-antigravity-review.md#december-25-single-turn-control)
 and [two- and four-turn checks](tickets/transport-03-antigravity-chunks.md#december-25-client-recheck)
 cover packet-only review, not writing. The adapter checks chunk compatibility
-before launch intent and again at dispatch. The candidate includes the shorter
+before launch intent and again at dispatch. The skill includes the shorter
 Freehand trigger and [dual credit](../skills/agents-collab/references/commit-attribution.md#codex-models-in-freehand).
-CLI 0.1.12, profiles and published downloads are unchanged.
+CLI 0.1.12 and existing profiles need no migration.
 
 The [CLI checks workflow](../.github/workflows/check-cli.yml) now requests the
 [conversion dependencies](cli.md#local-regression-gate) before the offline
 gate. A clean Python 3.14 environment skipped both Radar HTML conversion
 fixtures without them. This was a local reproduction; the earlier hosted job
-had no runner and did not reach the tests. Verify the next hosted run.
+had no runner and did not reach the tests. The subsequent [hosted gate](https://github.com/jaredchu/agents-collab/actions/runs/51710751581)
+passed the new dependency step and no-skip suite on the reviewed PR head.
 
 ### Agents Radar (December 24)
 
