@@ -156,12 +156,15 @@ Read these before relying on it:
 | [`Implicit-activation study`](docs/plans/implicit-activation-study.md) | Draft protocol for the next activation measurement; not executed |
 | [`docs/project-context.md`](docs/project-context.md) | Current facts, limits and progress |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution and evidence guidelines |
-| `tests/` | Dependency-free unit and repository checks |
+| `tests/` | Unit and repository checks, including optional integration fixtures |
 | `website/`, `scripts/build_website.py` | Static website sources and build |
 
 ## Checks
 
-Python 3.9+ with the standard library only; no network, credentials or model calls.
+The basic checks run with Python 3.9+ and the standard library, without
+network access, credentials or model calls. Some tests skip without their
+prerequisites, including two Radar HTML conversion fixtures. For a run with
+no skips, follow the [local regression gate](docs/cli.md#local-regression-gate).
 
 ```sh
 python3 -m unittest discover -s tests -v

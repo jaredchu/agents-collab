@@ -808,7 +808,16 @@ uses a fresh `agy` process. `assignment` and `observe --state launching`
 measure the complete rendered message. At or below 170,000 UTF-8 bytes the
 dispatch uses one stdin user event. Above that limit, a CLI advertising
 `agy_auto_chunks` supports selecting and recording the chunked mode in the
-launch receipt. On a preflight refusal, a new assignment remains unregistered
+launch receipt. For forced or automatic chunks, put a trusted `agy` on `PATH`
+**before assignment**. Before sealing with `--agy-chunks`, check the client
+against the list below: sealing checks the backend, not the client, and a
+sealed packet cannot simply be replaced. Preflight requires `agy_chunk_import` and runs
+`agy --version` before recording launch intent. Dispatch checks both again;
+a client change can still block a recorded launch. Single-turn reviews do
+not run this version probe. Keep the dispatch `agy_version` and resolved
+executable path with the attempt. If launch is delayed, recheck that exact
+executable before sending input; stop on a mismatch. The receipt does not
+pin a client binary. On a preflight refusal, a new assignment remains unregistered
 and a prepared assignment keeps its observations. Recovery requires the
 assignment in the checked record snapshot. Inspect `show` if it is absent.
 Follow the [Antigravity review procedure](review-protocol.md#fresh-antigravity-cli-review)
@@ -818,7 +827,8 @@ does not launch a process. CLI 0.1.2 or newer is required for an Antigravity pro
 The [experimental chunked path](review-protocol.md#experimental-chunked-antigravity-review)
 uses the recorded automatic launch selection or the explicit packet policy
 set by `context --agy-chunks`. `agy-dispatch` returns strictly bounded `turns` for `agy`
-1.5.24, 1.5.25, 1.5.30 and 1.5.31. The adapter submits the private result and streams to the CLI's
+1.5.24, 1.5.25, 1.5.30, 1.5.31 and 1.6.4. The adapter submits the private
+result and streams to the CLI's
 `review import-chunked` operation. The CLI reconstructs the plan from the
 sealed source, checks the original sent and received streams, verifies the
 byte-exact final local generation record and position witnesses, and commits

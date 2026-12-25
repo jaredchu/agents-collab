@@ -1361,14 +1361,26 @@ def version_output(argv, *, cwd=None, env=None):
             raise subprocess.SubprocessError("version probe returned a nonzero exit")
         return bytes(output)
     finally:
+        proc.stdout.close()
         if proc.returncode is None:
             # The group leader is still unreaped, so its ID cannot be reused.
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            except PermissionError:
+                # Darwin may return EPERM for a sole zombie. As in the scheduled
+                # worker, fail closed if any group member might still be live.
+                if sys.platform != "darwin":
+                    raise
+                rows = subprocess.check_output(["/bin/ps", "-A", "-o", "pid=,pgid=,stat="],
+                                               timeout=1, env={"LC_ALL": "C"}).splitlines()
+                target = str(proc.pid).encode()
+                members = [(pid, status[:1]) for pid, group, status in
+                           (row.split() for row in rows) if group == target]
+                if members != [(target, b"Z")]:
+                    raise
             proc.wait()
-        proc.stdout.close()
 
 
 def grok_version_token(banner):
@@ -1693,6 +1705,21 @@ def render_dispatch_message(backend, assignment, packet_id, artifact_id, transpo
     return message
 
 
+def agy_chunk_client(capabilities):
+    """Probe before launch intent and again at dispatch; PATH or the client can change."""
+    if capabilities.get("agy_chunk_import") is not True:
+        raise ValueError("Antigravity chunked dispatch requires a record CLI with verified chunked import support")
+    executable = shutil.which("agy")
+    if executable is None:
+        raise ValueError("Antigravity chunked dispatch requires agy on PATH")
+    path = str(Path(executable).resolve(strict=True))
+    version = version_output([path, "--version"], cwd="/").strip()
+    if version not in {supported.encode() for supported in agy_chunks.SUPPORTED_VERSIONS}:
+        supported = " or ".join(agy_chunks.SUPPORTED_VERSIONS)
+        raise ValueError(f"Antigravity chunked dispatch requires agy {supported}")
+    return path, version.decode("ascii")
+
+
 def check_agy_launch(backend, state, assignment, requested, effort):
     """Validate preflight and return whether the launch must record automatic chunking."""
     agy_launch_arguments(requested, effort)
@@ -1700,6 +1727,7 @@ def check_agy_launch(backend, state, assignment, requested, effort):
     spec = assignment["spec"]
     artifact_id = packet["artifact"]
     if packet.get("access_policy") == agy_chunks.ACCESS_POLICY:
+        agy_chunk_client(read_capabilities(backend.binary))
         agy_chunk_plan(backend, assignment, packet_id, artifact_id)
         return False
     _, _, instructions = output_contract(spec["role"], spec["id"], packet_id, artifact_id,
@@ -1708,8 +1736,10 @@ def check_agy_launch(backend, state, assignment, requested, effort):
         render_dispatch_message(backend, assignment, packet_id, artifact_id, validator.AGY_TRANSPORT,
                                 AGY_DISPATCH_TITLE, "", instructions)
     except AgyMessageTooLarge as exc:
-        if read_capabilities(backend.binary).get("agy_auto_chunks") is not True:
+        capabilities = read_capabilities(backend.binary)
+        if capabilities.get("agy_auto_chunks") is not True:
             raise ValueError(f"{exc} Automatic chunking requires a record CLI with agy_auto_chunks support.") from None
+        agy_chunk_client(capabilities)
         agy_chunk_plan(backend, assignment, packet_id, artifact_id)
         return True
     return False
@@ -1763,20 +1793,11 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
                                                  assignment["spec"]["editable_scope"])
     effort = assignment_effort(backend, state, assignment)
     if agy and is_chunked_agy(state, assignment):
-        if read_capabilities(backend.binary).get("agy_chunk_import") is not True:
-            raise ValueError("Antigravity chunked dispatch requires a record CLI with verified chunked import support")
         backend.output_path(assignment["spec"]["output_destination"], registered=True)
         argv = agy_launch_arguments(requested, effort)
-        executable = shutil.which(argv[0])
-        if executable is None:
-            raise ValueError("Antigravity chunked dispatch requires agy on PATH")
-        argv[0] = str(Path(executable).resolve(strict=True))
-        version = version_output([argv[0], "--version"], cwd="/").strip()
-        if version not in {supported.encode() for supported in agy_chunks.SUPPORTED_VERSIONS}:
-            supported = " or ".join(agy_chunks.SUPPORTED_VERSIONS)
-            raise ValueError(f"Antigravity chunked dispatch requires agy {supported}")
+        argv[0], version = agy_chunk_client(read_capabilities(backend.binary))
         return {"assignment": args.assignment, "packet": packet_id, "artifact": artifact_id, "role": role,
-                "mode": "agy-chunks-v1", "agy_version": version.decode("ascii"), "argv": agy_reviewer_argv(argv),
+                "mode": "agy-chunks-v1", "agy_version": version, "argv": agy_reviewer_argv(argv),
                 "turns": agy_chunk_plan(backend, assignment, packet_id, artifact_id),
                 "final_output": {"contract": contract, "template": template}, "requested": requested,
                 **({"effort_resolution": effort} if effort is not None else {}),
