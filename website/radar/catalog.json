@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedOn": "2026-12-24",
+  "observedOn": "2026-12-27",
   "agents": {
     "freehand": {
       "version": "0.1.6",
@@ -12,7 +12,7 @@
       ]
     },
     "codex": {
-      "version": "0.179.0",
+      "version": "0.180.0",
       "ids": [
         "gpt-6-luna",
         "gpt-6.1-terra",
