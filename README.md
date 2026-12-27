@@ -202,6 +202,37 @@ after bounded retries.
 Deployment uses the repository secrets `CLOUDFLARE_API_TOKEN` (account-scoped Pages
 Write only) and `CLOUDFLARE_ACCOUNT_ID`; no DNS credential belongs in CI.
 
+### Release download verification
+
+Publish the GitHub release before promoting its ZIP link on the homepage.
+On a `main` push that changes the advertised ZIP tag, the workflow checks
+that the published GitHub asset matches the build **before** deploying.
+After deployment and the second freshness check it purges only
+`/downloads/agents-collab-skill.zip` and `/downloads/SHA256SUMS` on
+`agents-collab.com`. Cloudflare must confirm success. One unconditional
+stable ZIP download must then return HTTP 200 and match the release SHA-256.
+The usual site comparison still checks the manifest but does not retry the ZIP.
+
+Before promoting a release, configure `CLOUDFLARE_ZONE_ID` and a separate
+`CLOUDFLARE_PURGE_TOKEN` as repository secrets. Limit the token to Cache Purge
+on this zone only; do not broaden the Pages token. A post-deploy failure
+leaves the deployment in place. The remaining site checks still run, but
+the workflow fails.
+
+**Recover or revert a failed or superseded promotion promptly.** Detection
+compares the tags before and after a push, not the last successful deployment.
+A later same-tag push or ordinary Radar run can publish the unverified link.
+These runs check the site against its build, not against the GitHub release.
+
+For recovery, run **Site checks and deploy** on current `main` with
+`verify_release` enabled. This redeploys only if the package still matches
+the advertised release. Otherwise restore the matching package or publish
+and promote a new release. Ordinary manual and Radar runs leave the option
+off. Keep the manual two-download check until a qualifying live release
+passes the automated check.
+
+### Radar
+
 [Agents Radar](https://agents-collab.com/radar/) checks six CLI release channels
 daily. The [release workflow](.github/workflows/radar.yml) publishes changed
 versions through the same site deployment. A separate operator checks supported
