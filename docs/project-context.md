@@ -44,6 +44,17 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Release download verification (December 27)
+
+The [site workflow](../.github/workflows/deploy-site.yml) now checks a change
+to the homepage release ZIP tag against the published GitHub asset. After a
+current `main` deployment it requires a targeted two-file purge and one
+matching full ZIP download. Ordinary site builds still compare the checked
+files. [Setup and recovery](../README.md#release-download-verification)
+cover the separate purge credential and manual release recheck. Implementation
+is not live validation: keep the two-download manual check until a qualifying
+release records purge success and matching expected and observed digests.
+
 ### Preview.18 prerelease (December 25)
 
 [Preview.18](releases/v0.2.0-preview.18.md) updates the skill and retains the
