@@ -44,6 +44,30 @@ invocation remains the supported fallback.
 
 ## Current status
 
+### Freehand lead cycle (December 28, source only)
+
+The [initial cycle](../skills/agents-collab/references/backend.md#initial-cycle)
+uses the lead session and one configured Claude reviewer, not native delegation.
+The old command string failed in default zsh (exit 127); the shell function
+preserved arguments in Bash and zsh. A delivered `changes_required` review
+still blocks completion. Neither CLI 0.1.12 nor the preview.18 ZIP changed.
+
+Claude Code 2.1.358 still listed built-in tools in safe mode, as in the
+[earlier check](tickets/transport-08-release-regression.md#december-16-claude-packet-only-controls).
+For packet-only review, the [skill adapter](../skills/agents-collab/references/review-protocol.md#fresh-claude-cli-review)
+now renders the additional controls on explicit request. Keep checking the
+startup event and stream. Reconsider the extra flags only if supported clients
+provide equivalent controls without them, including no session persistence.
+
+One isolated Freehand 0.2.0 exercise on macOS arm64 used the candidate adapter
+and CLI 0.1.12. A Claude reviewer flagged joined shell arguments and inadequate
+tests. The lead reproduced the failure, repaired both files and checked five
+cases in each shell. The follow-up passed. Both fresh processes reported empty
+tool, skill and MCP inventories, with no observed tool use. A separate host
+process recovered and imported the original responses without a relaunch.
+This was not worker termination, a filesystem isolation test or a measured
+workflow speedup. Keep the [earlier shorter-guide decision](#shorter-lead-guide-trial-december-21-not-adopted).
+
 ### Release download verification (December 27)
 
 The [site workflow](../.github/workflows/deploy-site.yml) now checks a change
