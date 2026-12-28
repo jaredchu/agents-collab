@@ -59,6 +59,12 @@ def markdown(html, url):
     doc = BeautifulSoup(html, 'html.parser')
     for link in doc.select('a[href]'):
         link['href'] = urljoin(url, link['href'])
+    if url == 'https://platform.claude.com/docs/en/models/overview':
+        # Markdown loses icon-only access labels. Keep visible notices too.
+        for badge in doc.select('td a[href*="/models/mythos-"] + button[aria-label]'):
+            for icon in badge.select('[aria-hidden=true][data-cds=Icon]'):
+                icon.decompose()
+            badge.insert_before(' ' + badge['aria-label'])
     if url == REDIRECTS[PRICING]:
         doc = standard_panel(doc)
     if url.startswith('https://www.anthropic.com/claude/'):
