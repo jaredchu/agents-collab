@@ -142,13 +142,22 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
 1. Check the installed CLI's own help for its print/non-interactive mode, model
    option and effort option. Do not assume option names from this document or
    another version. If a required effort option is unavailable, follow `effort_check`.
+   For a packet-only review also check `--tools` (empty list),
+   `--permission-mode dontAsk` and `--no-session-persistence`. If those
+   controls are unavailable, stop before recording launch intent. Do not
+   silently switch to a reviewer with tools.
 2. Keep the user's existing CLI login. Do not supply API keys or tokens. An API
    key already in the environment may change which account or billing the CLI
    uses. Under `existing-subscriptions`, resolve that with the user before
    dispatch; do not run it silently.
 3. For an ordinary CLI-backed reviewer, after recorded launch intent run
-   `backend.py claude-dispatch --record RECORD --assignment ID`. Start one new
-   process per reviewer using the returned `argv` and existing login. It
+   `backend.py claude-dispatch --record RECORD --assignment ID`. Append
+   `--packet-only` when reviewing the frozen packet without tools. This
+   **renderer** option adds `--tools "" --permission-mode dontAsk
+   --no-session-persistence` to Claude's launch arguments. Keep the empty
+   string as its own argument. It does not change the packet or bind the
+   launch policy to the record. Keep the same controls on any approved retry.
+   Start one new process per reviewer using the returned `argv` and existing login. It
    selects safe mode, disables slash commands and uses an explicitly empty
    MCP configuration. In manual mode, use the same controls on the fresh
    Claude process. For `auto` or
@@ -165,6 +174,10 @@ The lead runs these steps itself. No bundled script dispatches reviewers.
    `host/` directory for packet-only review. Use the frozen snapshot or project when
    repository inspection is required. Check the system initialization event
    for empty `skills` and `mcp_servers` arrays before accepting the result.
+   Safe mode alone does not remove built-in tools. For packet-only review
+   also require an empty `tools` array at startup and no tool activity in
+   the stream. If controls are missing, ignored or contradicted, stop and
+   reconcile; do not accept the review. Check this separately from import.
    Built-in plugins can still appear. Do not add permission-bypass or
    "skip permissions" options. Use only the tool and permission options the
    task permits. If a required tool is denied, report it rather than widening

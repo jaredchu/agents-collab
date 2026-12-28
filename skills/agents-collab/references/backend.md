@@ -28,6 +28,15 @@ optional `claude_quota_snapshot`. Install or enable it only with explicit
 authorization. Installation does not edit the profile, shell or project
 instructions.
 
+For the shell examples below, set `SKILL_DIR` to the absolute path of the
+installed `agents-collab` skill. Define this function in each shell that
+uses it. A string containing both Python and the script path is not a
+command in default zsh; this also preserves spaces in paths in Bash.
+
+```sh
+ac_backend() { python3 -B "${SKILL_DIR:?Set SKILL_DIR}/scripts/backend.py" "$@"; }
+```
+
 ## Installation
 
 Install a trusted macOS arm64 archive with its expected SHA-256:
@@ -210,8 +219,8 @@ writer recipe. First run the read-only planner, which works with either backend
 mode. Model access, launcher isolation and effort support are host checks.
 
 ```sh
-$B writer-plan --writer-recipe E-Team --writer-effort high
-$B start --repository "$REPO" --project demo --task editorial-1 \
+ac_backend writer-plan --writer-recipe E-Team --writer-effort high
+ac_backend start --repository "$REPO" --project demo --task editorial-1 \
   --writer-recipe E-Team --writer-effort high --reviewer independent-reviewer \
   --scope article.md --criterion "C1=Draft satisfies the source brief" \
   --boundary "Only the assigned draft is editable"
@@ -230,7 +239,7 @@ If the selected candidate becomes unavailable after `start` but before launch
 intent, keep the record and run:
 
 ```sh
-$B writer-next --record "$RECORD" --unavailable primary-writer \
+ac_backend writer-next --record "$RECORD" --unavailable primary-writer \
   --reason "Host verified this candidate has no authorized access and no invocation began"
 ```
 
@@ -263,50 +272,85 @@ for the effective model and effort before dispatch.
 
 ## Initial cycle
 
-This example records a current-session writer and a native reviewer. For a
-different reviewer transport, use its
-[dispatch and import procedure](#dispatch-a-recorded-assignment), including
-any required witness inputs.
+In interactive Freehand the current session writes. This example uses one
+configured `claude-cli` reviewer who needs only the sealed packet. Use the
+[matching procedure](#dispatch-a-recorded-assignment) instead for another
+transport. Native review requires a host with native delegation tools.
+
+These are checkpoints, **not a script**. Use the [shell function](#select-the-backend)
+above. Set `REPO` to the canonical checkout, `TASK` to a fresh task ID and
+`REVIEWER` to the selected profile alias. Check access, model, effort, timing
+and [Claude controls](review-protocol.md#fresh-claude-cli-review) before
+recording intent. If a delegate inherits effort, pass the verified
+`--lead-effort` on its assignment. Stop on any failure. Verify both private
+paths from `storage` before `start`. Use the returned `record` and `host`
+for `RECORD` and `HOST`. Keep briefs and results private.
 
 ```sh
-B="python3 <skill-dir>/scripts/backend.py"
-$B start --repository "$REPO" --project demo --task guide-fix-1 \
-  --writer current-session --reviewer reviewer-a --scope docs/guide.md --scope tests \
+ac_backend storage --repository "$REPO" --project demo --task "$TASK"
+ac_backend start --repository "$REPO" --project demo --task "$TASK" \
+  --writer current-session --reviewer "$REVIEWER" --scope docs/guide.md --scope tests \
   --requirement "R1=Keep documented commands accurate" \
   --criterion "C1=Unit tests pass" --boundary "No publication" --check unit-tests
-# -> {"record": RECORD, "host": HOST, ...}
-
-# Optional recorded writing; skip when the change already exists.
-$B context --record "$RECORD" --purpose writer_context --round 0 \
-  --paths docs/guide.md --omit-other-paths "Unrelated to this edit" \
-  --quiescence "No writer active" --instructions "$HOST/write.txt" \
-  --output "$HOST/write-context.txt"            # -> packet WRITER_PACKET
-$B assignment --record "$RECORD" --id write-1 --packet "$WRITER_PACKET" \
-  --agent current-session --role writer --output-destination "$HOST/write-1.txt"
-# Launch only after assignment succeeds, then attach the real invocation:
-$B observe --record "$RECORD" --assignment write-1 --state completed \
-  --invocation "$SESSION" --boundary-observations "Lead session; no isolation"
-
-# Initial review on the finished source (neutral instructions only); select every
-# changed scoped path, e.g. the edited guide and the writer's new test.
-$B context --record "$RECORD" --purpose review --round 0 --paths docs/guide.md \
-  --paths tests/test_guide.py \
-  --omit-other-paths "Unrelated to this edit" --quiescence "Writer stopped" \
-  --instructions "$HOST/review.txt" --output "$HOST/review-0.txt"   # -> ARTIFACT, PACKET
-$B assignment --record "$RECORD" --id review-1 --packet "$PACKET" \
-  --agent reviewer-a --role reviewer --output-destination "$HOST/review-1.json"
-# Dispatch the native reviewer and retain its terminal result.
-# Add --exit-code only when the host exposes an actual code; native hosts may not.
-$B observe --record "$RECORD" --assignment review-1 --state completed \
-  --invocation "$REVIEW_SESSION" \
-  --boundary-observations "$ACTUAL_REVIEW_BOUNDARIES"
-$B import-review --record "$RECORD" --input "$HOST/review-1.json"
 ```
 
-Use the [recorded transport procedure](#dispatch-a-recorded-assignment) for each
-delegated writer or reviewer, between recording launch intent and observing
-the invocation. A current-session writer stays with the lead and uses the
-local `observe` step above.
+**Write and check.** Skip this block for an existing change under review.
+Otherwise prepare the writer brief, record the assignment, then do the work
+in the lead session. Set `WRITER_PACKET` from the `context` result's `packet`.
+Run `observe` only after finishing the work, checking it and stopping.
+Use the actual session ID and observed boundaries.
+
+```sh
+ac_backend context --record "$RECORD" --purpose writer_context --round 0 \
+  --paths docs/guide.md --omit-other-paths "Unrelated to this edit" \
+  --quiescence "No writer active" --instructions "$HOST/write.txt" \
+  --output "$HOST/write-context.txt"
+ac_backend assignment --record "$RECORD" --id write-1 --packet "$WRITER_PACKET" \
+  --agent current-session --role writer --output-destination "$HOST/write-1.txt"
+ac_backend observe --record "$RECORD" --assignment write-1 --state completed \
+  --invocation "$SESSION" --boundary-observations "$WRITER_BOUNDARIES"
+```
+
+**Freeze and review.** Prepare a neutral brief. Include every changed path
+and enough supporting files. For a requested pair declare both reviewers at
+`start`, then use distinct assignments on the same review packet. Use the
+review context's `packet` for `PACKET`. Before rendering, check `show` for
+the launching `claude-cli` reviewer. Save the returned JSON privately.
+
+```sh
+ac_backend context --record "$RECORD" --purpose review --round 0 --paths docs/guide.md \
+  --paths tests/test_guide.py --omit-other-paths "Unrelated to this edit" \
+  --quiescence "Writer stopped" --instructions "$HOST/review.txt" \
+  --output "$HOST/review-0.txt"
+ac_backend assignment --record "$RECORD" --id review-1 --packet "$PACKET" \
+  --agent "$REVIEWER" --role reviewer --output-destination "$HOST/review-1.json"
+ac_backend show --record "$RECORD"
+ac_backend claude-dispatch --record "$RECORD" --assignment review-1 --packet-only
+```
+
+**The renderer has not launched a worker.** Follow [Claude dispatch](#claude-dispatch):
+start one fresh process with the returned `argv` and exact UTF-8 `message` on
+stdin. Verify startup, supervise the invocation and retain the terminal result
+at the assigned destination. If interrupted, [reconcile](#observations-and-retries)
+before retrying. A launch intent alone does not prove the worker never ran.
+The following example assumes verified exit zero. Record actual observations;
+omit any unobserved interface fields.
+
+```sh
+ac_backend observe --record "$RECORD" --assignment review-1 --state completed \
+  --invocation "$REVIEW_SESSION" --exit-code 0 \
+  --interface-model "$ACCEPTED_MODEL" --interface-effort "$ACCEPTED_EFFORT" \
+  --boundary-observations "$ACTUAL_REVIEW_BOUNDARIES"
+ac_backend import-review --record "$RECORD" --input "$HOST/review-1.json"
+ac_backend check --record "$RECORD"
+```
+
+Confirm every required import before sharing findings. For a review-only
+request, report findings and any blockers without editing the source. A
+`changes_required` review can be delivered but does **not** approve the
+artifact or complete the record. For authorized repairs, use the same record
+and [follow-up round](#follow-up-round); otherwise preserve it for handoff.
+[Completion](#dispositions-and-completion) requires passing reviews and evidence.
 
 Writer context consumes no review round. Keep initial review packets neutral: no
 writer transcript, persuasive report or other initial findings. Select enough
@@ -415,21 +459,23 @@ a task; it enforces selection of the change set Git reports.
 
 ## Follow-up round
 
-After every required reviewer has a recorded result on the current packet:
+After every required reviewer has a recorded result on the current packet,
+use the writer context's `packet` for `FIX_PACKET`. Write the fix and record
+the completed writer observation **before** freezing the changed source.
+Use the new review context's `packet` for `PACKET`.
 
 ```sh
-$B context --record "$RECORD" --purpose writer_context --round 1 ... \
-  --output "$HOST/fix-context.txt"              # -> FIX_PACKET
-$B assignment --record "$RECORD" --id fix-1 --packet "$FIX_PACKET" \
+ac_backend context --record "$RECORD" --purpose writer_context --round 1 ... \
+  --output "$HOST/fix-context.txt"
+ac_backend assignment --record "$RECORD" --id fix-1 --packet "$FIX_PACKET" \
   --agent current-session --role writer --output-destination "$HOST/fix-1.txt"
-# Write the fix, observe fix-1 completed, then freeze the changed source:
-$B context --record "$RECORD" --purpose review --round 1 ... \
-  --output "$HOST/review-r1.txt"                # -> new ARTIFACT, PACKET
-$B assignment --record "$RECORD" --id review-2 --packet "$PACKET" \
-  --agent reviewer-a --role reviewer --output-destination "$HOST/review-2.json"
+ac_backend context --record "$RECORD" --purpose review --round 1 ... \
+  --output "$HOST/review-r1.txt"
+ac_backend assignment --record "$RECORD" --id review-2 --packet "$PACKET" \
+  --agent "$REVIEWER" --role reviewer --output-destination "$HOST/review-2.json"
 ```
 
-Replace `...` with choices for this round. Refresh review `--paths` against the
+Replace `...` with choices for this round. Keep the same reviewer aliases. Refresh review `--paths` against the
 **current full change set**, including newly added or edited docs and tests;
 copying the initial selection can omit the fix's work. Select every changed
 scoped path and enough additional source for review. Use `--unrelated-changes`
@@ -465,7 +511,7 @@ current effective limit reported by `show`:
 ```
 
 ```sh
-$B --actor lead extend-review --record "$RECORD" --input "$HOST/extension.json"
+ac_backend --actor lead extend-review --record "$RECORD" --input "$HOST/extension.json"
 ```
 
 The low-level command is `task extend-review` with the ordinary `--actor`,
@@ -527,7 +573,7 @@ labelled continuation, never an original matched result.
    rewrites saved defaults, the frozen profile or an existing alias. Each new
    task-local identity is unique; another handoff must not redefine it. Use a
    distinct output destination to preserve every original partial result.
-4. Run `$B handoff --record "$RECORD" --input "$HOST/handoff.json"`. This is a
+4. Run `ac_backend handoff --record "$RECORD" --input "$HOST/handoff.json"`. This is a
    single CAS mutation and records a new assignment ID linked to the old logical
    slot, original requested model, exact packet/artifact, evidence and timing.
    Inspect `show` after any uncertain response; never repeat the whole workflow
@@ -559,9 +605,9 @@ against the saved destination of the replacement assignment immediately before
 starting the fresh invocation.
 
 ```sh
-$B observe --record "$RECORD" --assignment "$NEW_ID" --state launching \
+ac_backend observe --record "$RECORD" --assignment "$NEW_ID" --state launching \
   --boundary-observations "Replacement launch intent recorded"
-$B check-replacement-output --record "$RECORD" --assignment "$NEW_ID"
+ac_backend check-replacement-output --record "$RECORD" --assignment "$NEW_ID"
 ```
 
 On success, use the returned `output_destination` for that assignment. The
@@ -787,6 +833,15 @@ preserved. The existing continuation procedure remains authoritative.
 
 #### Claude dispatch
 
+For a Claude reviewer restricted to the frozen packet, add `--packet-only` to
+`claude-dispatch`. This changes the returned launch options only, not the
+assignment or message. Omit it for an authorized checkout inspection.
+The option refuses writer assignments. Retain the original `argv` and
+`message` privately. Rendering requires a launching assignment with no
+recorded invocation. After a recorded interruption, use the verified original
+payload and controls only if the [retry procedure](#retrying-an-assignment)
+permits relaunch. If the original inputs cannot be verified, stop.
+
 For an ordinary `claude-cli` reviewer or writer, `claude-dispatch --record RECORD
 --assignment ID` applies the same state, identity and immutable-context
 checks with the Claude transport. Pass the `message` verbatim on stdin. It
@@ -967,7 +1022,7 @@ For a writer, use a backend advertising `freehand_writer`. Save the exact
 original stdout stream with the completion observation:
 
 ```sh
-$B observe --record "$RECORD" --assignment "$WRITER_ID" --state completed \
+ac_backend observe --record "$RECORD" --assignment "$WRITER_ID" --state completed \
   --invocation "$SESSION" --interface-model "$MODEL" --interface-effort "$EFFORT" \
   --exit-code 0 --freehand-events "$STREAM" --boundary-observations "$ACTUAL_BOUNDARIES"
 ```
@@ -1024,7 +1079,7 @@ second launch intent and does not prove that a worker is gone. Without host
 bookkeeping or a supervisor that can do both steps below, do not relaunch: the
 retry stays blocked.
 
-1. Record the old state, for example `$B observe --record "$RECORD"
+1. Record the old state, for example `ac_backend observe --record "$RECORD"
    --assignment write-1 --state interrupted --invocation session-a
    --boundary-observations "Lead session; no isolation"`.
 2. Establish from the host or supervisor that `session-a` is actually gone. If
@@ -1078,7 +1133,7 @@ Use the same command to create `write-1.attempt-2.launched.json`, for example
 Only after both steps, attach the replacement:
 
 ```sh
-$B observe --record "$RECORD" --assignment write-1 --state running \
+ac_backend observe --record "$RECORD" --assignment write-1 --state running \
   --invocation session-b --reconciled --absence-established \
   --reason "Attempt write-1.attempt-2: supervisor log and process list show session-a exited before relaunch" \
   --boundary-observations "Lead session; no isolation"
@@ -1261,8 +1316,8 @@ through the generic command with this `disposition.json`:
 ```
 
 ```sh
-$B command --record "$RECORD" --entity finding --action resolve --input "$HOST/disposition.json"
-$B complete --record "$RECORD" --evidence "$EVIDENCE_HASH" --reason "Criteria and checks covered"
+ac_backend command --record "$RECORD" --entity finding --action resolve --input "$HOST/disposition.json"
+ac_backend complete --record "$RECORD" --evidence "$EVIDENCE_HASH" --reason "Criteria and checks covered"
 ```
 
 `finding` is the full key from `finding_keys` in `show` and selects exactly one
@@ -1313,7 +1368,7 @@ stdout and stderr. Before continuing:
    re-record the intent:
 
    ```sh
-   $B observe --record "$RECORD" --assignment write-1 --state launching \
+   ac_backend observe --record "$RECORD" --assignment write-1 --state launching \
      --boundary-observations "Host dispatch has not occurred"
    ```
 
