@@ -75,7 +75,7 @@ fixtures without them. This was a local reproduction; the earlier hosted job
 had no runner and did not reach the tests. The subsequent [hosted gate](https://github.com/jaredchu/agents-collab/actions/runs/51710751581)
 passed the new dependency step and no-skip suite on the reviewed PR head.
 
-### Agents Radar (December 24)
+### Agents Radar (December 28)
 
 The [source audit](radar.md) and [static snapshot](../website/radar/latest.json)
 cover five clients and 20 entries, including Fable 5.2. [Freehand guidance](../website/radar/freehand.json)
@@ -92,6 +92,9 @@ sources and API terms for 15 supported IDs, with an at-most-once Telegram
 digest after verified deployment. [Observed IDs](../website/radar/catalog.json)
 are distinct from tested recommendations. Unknown families, account access,
 changed benchmark methods and billing changes outside supported formats need review.
+The [reviewed Mythos hint](radar.md#catalog-and-api-operator) is suppressed in
+source only while the reviewed index evidence matches and the Claude Code
+configuration guide has no mention. No Mythos listing or access claim.
 [External scores](radar.md#external-score-refresh) refresh 30 mapped observations
 across eight provider reports. Provisional first-task suggestions are low-confidence
 estimates, separate from measured performance and reviewed Freehand roles.
