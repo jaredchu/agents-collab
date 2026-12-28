@@ -17,16 +17,16 @@ Grok Build 1.0.106 and 1.0.116 on macOS arm64.
 
 ![Codex says, “Team, check the patch.” Claude types and Gemini peers through a magnifying glass. Grok Build lifts a rubber duck, reveals a bug, and says, “The bug was undercover.”](website/assets/agents-collab-undercover-bug.jpg)
 
-> **[Freehand preview · v0.2.0-preview.18](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.18)** ·
-> [Release notes and downloads](docs/releases/v0.2.0-preview.18.md) ·
+> **[Freehand preview · v0.2.0-preview.19](https://github.com/jaredchu/agents-collab/releases/tag/v0.2.0-preview.19)** ·
+> [Release notes and downloads](docs/releases/v0.2.0-preview.19.md) ·
 > [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 ## Quick start
 
 ### Freehand
 
-1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.18/agents-collab-skill.zip) and
-   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.18/SHA256SUMS). Follow the
+1. Download the [skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.19/agents-collab-skill.zip) and
+   [release checksums](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.19/SHA256SUMS). Follow the
    [Freehand setup](docs/guide.md#freehand-setup) to verify and copy the skill
    into `.agents/skills/agents-collab` in a trusted project. Check `freehand skills`.
 2. Keep your existing profile or create one with Python 3.9+ from the project root:
@@ -38,7 +38,7 @@ Grok Build 1.0.106 and 1.0.116 on macOS arm64.
 
    Keep the current lead as writer. For manual records, choose one `claude-cli`
    reviewer with existing authorized access. A separate Freehand reviewer needs
-   the [matching preview.18 CLI](docs/cli.md#optional-backend-installation).
+   the [matching preview.19 CLI](docs/cli.md#optional-backend-installation).
    Use CLI `0.1.12` and verify `finding_identity: 1` and the selected transport.
    Do not reuse CLI `0.1.11` from preview.15 or preview.16, or either
    `0.1.10` archive from preview.13 or preview.14. Grok proposal retry
@@ -52,8 +52,8 @@ Grok Build 1.0.106 and 1.0.116 on macOS arm64.
 A review can deliver useful findings without approving a change. With CLI
 records, `changes_required` prevents completion. Report the findings and
 preserve the record; a review-only request does not authorize repairs.
-[Freehand lead example](skills/agents-collab/references/backend.md#initial-cycle)
-(source checkout; the new `--packet-only` option is not in preview.18)
+The [Freehand lead example](skills/agents-collab/references/backend.md#initial-cycle)
+includes the optional `claude-dispatch --packet-only` controls for reviewers.
 
 The lead is not its own independent reviewer. Delegated writing and the
 [scheduled helper](skills/agents-collab/references/scheduled-worker.md) remain

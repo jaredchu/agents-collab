@@ -38,8 +38,8 @@ DOC_EXAMPLE = REPO / "docs" / "examples" / "writer-review.profile.example.json"
 PAGES = ("index.html", "guide/index.html", "research/index.html",
          "radar/index.html", "experiments/index.html", "story/index.html")
 INSTALL_PAGES = ("index.html", "guide/index.html")
-PREVIEW = "v0.2.0-preview.18"
-PREVIEW_ZIP_SHA256 = "b060c104fb189716c478aa42864a49a4958dad3cc1b5094b910f8673226b3b60"
+PREVIEW = "v0.2.0-preview.19"
+PREVIEW_ZIP_SHA256 = "a1730948d128ac9fc060459b475d4c2a7f2a0baae1247ba8a4acc7c41bd91b7d"
 PREVIEW_CLI = "agents-collab-0.1.12-darwin-arm64.tar.gz"
 PREVIEW_CLI_SHA256 = "c918963661cf89a235ddcc7540bbeab86e804610dcdc7f2c41dfbfed3d613652"
 INSTALL_WRAPPER = re.compile(
@@ -378,7 +378,7 @@ class Website(unittest.TestCase):
         self.assertIn('href="guide/#install"', self.read("index.html"))
         guide = self.read("guide/index.html")
         self.assertIn(downloads + PREVIEW_CLI, guide)
-        previous = (REPO / "docs/releases/v0.2.0-preview.17.md").read_text(encoding="utf-8")
+        previous = (REPO / "docs/releases/v0.2.0-preview.18.md").read_text(encoding="utf-8")
         if PREVIEW_CLI_SHA256 in previous:
             self.assertNotIn("Both archives changed.", guide)
         self.assertIn("/blob/main/docs/guide.md#add-an-experimental-grok-build-writer", guide)

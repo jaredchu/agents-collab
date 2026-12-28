@@ -44,13 +44,18 @@ invocation remains the supported fallback.
 
 ## Current status
 
-### Freehand lead cycle (December 28, source only)
+### Preview.19 prerelease (December 28)
+
+[Preview.19](releases/v0.2.0-preview.19.md) updates the skill and retains the
+preview.18 CLI `0.1.12` archive. No profile migration is needed. Use the
+[current ZIP instructions](guide.md#from-the-release-zip), not the preview.18
+checksum in the tagged guide.
 
 The [initial cycle](../skills/agents-collab/references/backend.md#initial-cycle)
 uses the lead session and one configured Claude reviewer, not native delegation.
 The old command string failed in default zsh (exit 127); the shell function
 preserved arguments in Bash and zsh. A delivered `changes_required` review
-still blocks completion. Neither CLI 0.1.12 nor the preview.18 ZIP changed.
+still blocks completion. The review does not authorize repairs.
 
 Claude Code 2.1.358 still listed built-in tools in safe mode, as in the
 [earlier check](tickets/transport-08-release-regression.md#december-16-claude-packet-only-controls).
