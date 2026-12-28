@@ -505,6 +505,14 @@ Read the agents-collab skill and request an independent review of docs/proposal.
 Check the frozen change, findings and receipt. Interrupted work stays
 incomplete. Reconcile the original invocation before considering a retry.
 
+For a review-only request, return the findings and stop. A valid review
+with `changes_required` is a delivered review, not an approved artifact.
+With CLI records, keep the record open. If the owner authorizes a repair,
+use the same record and remaining follow-up allowance. Do not change files
+just to unlock completion. See the [recorded Freehand example](../skills/agents-collab/references/backend.md#initial-cycle)
+in source. Its `--packet-only` option requires the updated skill, not the
+preview.18 ZIP. No record CLI upgrade is needed from 0.1.12.
+
 ### Explicit-review beta
 
 The following instructions apply to the earlier preview.13 Codex workflow.

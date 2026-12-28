@@ -1321,7 +1321,7 @@ def agy_reviewer_argv(argv):
     return [str(sandbox), "-p", policy, *argv]
 
 
-def claude_reviewer_argv(requested, effort):
+def claude_reviewer_argv(requested, effort, *, packet_only=False):
     """Render clean startup controls without changing the writer entry point."""
     argv = ["claude", "-p", "--verbose", "--output-format", "stream-json",
             "--safe-mode", "--disable-slash-commands", "--strict-mcp-config",
@@ -1329,6 +1329,8 @@ def claude_reviewer_argv(requested, effort):
     level = effort["resolved"] if effort else requested["reasoning"]
     if level != validator.INTERFACE_DEFAULT:
         argv.extend(["--effort", level])
+    if packet_only:
+        argv.extend(["--tools", "", "--permission-mode", "dontAsk", "--no-session-persistence"])
     # This variadic option must be last when the host supplies the prompt on stdin.
     return argv + ["--mcp-config", '{"mcpServers":{}}']
 
@@ -1767,6 +1769,9 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     if requested.get("transport") != transport:
         raise ValueError(f"{label} supports only a configured {transport} assignment")
     role = assignment["spec"]["role"]
+    packet_only = getattr(args, "packet_only", False)
+    if packet_only and (transport != "claude-cli" or role != "reviewer"):
+        raise ValueError("--packet-only requires a Claude reviewer assignment")
     if (agy or grok) and role != "reviewer":
         raise ValueError(f"{label} renderer supports only reviewer assignments")
     freehand_writer_role = freehand and role == "writer"
@@ -1854,9 +1859,14 @@ def render_dispatch(backend, args, state, transport, *, prepared_assignment=None
     else:
         title = "Agents Collab Claude CLI dispatch v1"
         transport_header = ""
-        transport_fields = {"argv": claude_reviewer_argv(requested, effort)} if role == "reviewer" else {}
+        transport_fields = {}
+        if role == "reviewer":
+            transport_fields["argv"] = claude_reviewer_argv(requested, effort, packet_only=packet_only)
         launch = ("Pass message verbatim as UTF-8 on standard input to a fresh Claude CLI process "
                   "with the requested controls. Retain the CLI-reported terminal message exactly.")
+        if packet_only:
+            launch += (" Verify empty tools, skills and MCP servers at startup and no tool activity. "
+                       "These launch options are not recorded policy or proof of isolation.")
     backend.output_path(assignment["spec"]["output_destination"], registered=True)
     message = render_dispatch_message(backend, assignment, packet_id, artifact_id, transport,
                                       title, transport_header, instructions)
@@ -2797,6 +2807,9 @@ def parser():
         elif name in ("native-dispatch", "claude-dispatch", "agy-dispatch", "grok-dispatch",
                       "freehand-dispatch", "grok-writer-run", "check-replacement-output"):
             p.add_argument("--assignment", required=True, metavar="ID")
+            if name == "claude-dispatch":
+                p.add_argument("--packet-only", action="store_true",
+                               help="reviewer only: request no tools, no permission prompts or session persistence")
             if name == "grok-writer-run":
                 p.add_argument("--timeout-seconds", type=int, default=120,
                                help="proposal limit in seconds (1..600; default 120), capped at original deadline")
