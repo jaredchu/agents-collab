@@ -49,6 +49,12 @@ Grok Build 1.0.106 and 1.0.116 on macOS arm64.
    Read the agents-collab skill and request an independent review of docs/proposal.md using my profile. Report findings without editing the project.
    ```
 
+A review can deliver useful findings without approving a change. With CLI
+records, `changes_required` prevents completion. Report the findings and
+preserve the record; a review-only request does not authorize repairs.
+[Freehand lead example](skills/agents-collab/references/backend.md#initial-cycle)
+(source checkout; the new `--packet-only` option is not in preview.18)
+
 The lead is not its own independent reviewer. Delegated writing and the
 [scheduled helper](skills/agents-collab/references/scheduled-worker.md) remain
 experimental. The skill supplies no runner or permission policy.
