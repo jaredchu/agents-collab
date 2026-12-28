@@ -9,9 +9,9 @@ See the [README](../README.md#what-it-is-not) for the current limits.
 
 ### Freehand setup
 
-Choose the [preview.18 ZIP](#from-the-release-zip) or the tagged checkout
+Choose the [preview.19 ZIP](#from-the-release-zip) or the tagged checkout
 below. Install the skill only once. For a checkout, set `source_root` to the
-absolute path of the `v0.2.0-preview.18` checkout and run this from a trusted target project.
+absolute path of the `v0.2.0-preview.19` checkout and run this from a trusted target project.
 Use Python 3.9+ and [Freehand CLI](https://github.com/microsoft/FreeHand).
 For an upgrade, stop active workers. Verify the new package first, then move
 the existing skill folder to a backup outside skill discovery directories.
@@ -83,13 +83,13 @@ for that release’s guarded copy. The command does not create or overwrite
 
 For this older installation, follow the user-level instructions under
 [profile setup](#2-create-or-keep-a-profile). Do not pair its skill with a
-preview.14, preview.15, preview.16, preview.17 or preview.18 backend.
+preview.14, preview.15, preview.16, preview.17, preview.18 or preview.19 backend.
 
 ### Optional executable backend
 
 The manual workflow needs no executable backend. To enable local snapshots,
 sealed packets and structural lifecycle records, use the separately packaged
-[preview.18 Rust backend and installer](cli.md#optional-backend-installation)
+[preview.19 Rust backend and installer](cli.md#optional-backend-installation)
 with the matching skill. Its setting
 is `~/.config/agents-collab/backend.json`; installation and enablement preserve
 the collaboration profile. This does not add automatic model dispatch or make
@@ -110,8 +110,8 @@ source repository is https://github.com/jaredchu/agents-collab
 
 ### From the release ZIP
 
-Save the [preview.18 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.18/agents-collab-skill.zip).
-Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.18/SHA256SUMS).
+Save the [preview.19 skill ZIP](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.19/agents-collab-skill.zip).
+Check its entry in the [release SHA256SUMS](https://github.com/jaredchu/agents-collab/releases/download/v0.2.0-preview.19/SHA256SUMS).
 From your trusted project root, run the following command. Adjust the first
 line to match the download location. It checks the ZIP digest before copying
 and refuses an existing destination, including a symlink.
@@ -122,9 +122,9 @@ import hashlib, io, shutil, sys, tempfile, zipfile
 from pathlib import Path
 
 archive = Path(sys.argv[1]).read_bytes()
-expected = "b060c104fb189716c478aa42864a49a4958dad3cc1b5094b910f8673226b3b60"
+expected = "a1730948d128ac9fc060459b475d4c2a7f2a0baae1247ba8a4acc7c41bd91b7d"
 if hashlib.sha256(archive).hexdigest() != expected:
-    raise SystemExit("Not the preview.18 skill ZIP; nothing copied")
+    raise SystemExit("Not the preview.19 skill ZIP; nothing copied")
 dest = Path(".agents/skills/agents-collab")
 if dest.exists() or dest.is_symlink():
     raise SystemExit("Existing skill left unchanged")
@@ -140,7 +140,7 @@ selection. A profile and an existing provider login are separate from the skill.
 
 ### From a repository checkout
 
-Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.18`
+Use the [Freehand project copy](#freehand-setup) with the `v0.2.0-preview.19`
 checkout instead of the ZIP.
 
 ### Copy to the user skills directory
@@ -349,7 +349,7 @@ already in your profile. For example, ask “Use Agents Collab and the
 `two-reviewers` recipe to review this change.”
 
 Antigravity review requires the [optional backend](cli.md#optional-backend-installation)
-to be enabled. Pair preview.18 with CLI `0.1.12`. Check `agents-collab backend
+to be enabled. Pair preview.19 with CLI `0.1.12`. Check `agents-collab backend
 capabilities --json` for `finding_identity: 1` and `antigravity-cli`. Chunked
 review needs `agy_chunk_import`; automatic selection also needs `agy_auto_chunks`.
 Put a trusted, supported `agy` on `PATH` before assignment. `start`
@@ -389,7 +389,7 @@ covers the sandbox check, prompt file and terminal-stream import.
 
 ### Add an experimental Grok Build writer
 
-Use the preview.18 skill with the verified macOS arm64 CLI `0.1.12`.
+Use the preview.19 skill with the verified macOS arm64 CLI `0.1.12`.
 Check `agents-collab backend capabilities --json`
 for `grok_writer: 2` and, before resuming an interrupted file turn,
 `grok_writer_recovery: 1`. Proposal retry is different: it requires
@@ -417,7 +417,7 @@ runs separate acceptance checks and requests independent review. Follow the
 ### Add an experimental FreeHand reviewer
 
 Use a compatible skill and backend pair. For [Freehand as lead](#freehand-setup),
-use the [preview.18 pair](cli.md#optional-backend-installation) with
+use the [preview.19 pair](cli.md#optional-backend-installation) with
 `finding_identity: 1`. The earlier preview.13 backend predates that change.
 Confirm that `backend capabilities --json` lists `freehand-cli` and advertises
 `freehand_artifact_reference` and `freehand_packet_reference` for short
@@ -442,7 +442,7 @@ covers dispatch, evidence capture and import.
 
 Live delegated editing is on hold pending tool and isolation checks. A
 capability is not evidence of isolation. For offline fixtures, use the
-matching preview.18 pair and confirm `freehand_writer: true`
+matching preview.19 pair and confirm `freehand_writer: true`
 in `backend capabilities --json`. Define an agent using the
 [`freehand-cli` profile entry above](#add-an-experimental-freehand-reviewer).
 Select the agent explicitly with `start --writer AGENT` or put it in an
@@ -510,8 +510,9 @@ with `changes_required` is a delivered review, not an approved artifact.
 With CLI records, keep the record open. If the owner authorizes a repair,
 use the same record and remaining follow-up allowance. Do not change files
 just to unlock completion. See the [recorded Freehand example](../skills/agents-collab/references/backend.md#initial-cycle)
-in source. Its `--packet-only` option requires the updated skill, not the
-preview.18 ZIP. No record CLI upgrade is needed from 0.1.12.
+for `claude-dispatch --packet-only` in preview.19. Check the actual startup
+inventory and event stream; disabling tools is not filesystem isolation.
+No record CLI upgrade is needed from 0.1.12.
 
 ### Explicit-review beta
 
