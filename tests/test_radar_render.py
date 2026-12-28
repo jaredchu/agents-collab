@@ -67,6 +67,29 @@ class Renderer(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec('markdownify') and importlib.util.find_spec('bs4'),
                      'install renderer dependencies for conversion fixtures')
 class Documents(unittest.TestCase):
+    def test_mythos_access_label_survives_conversion(self):
+        url = sources.URLS['claude']
+        rows = []
+        for version, cost in [('5.2', 8), ('5.1', 10), ('5', 10)]:
+            slug = version.replace('.', '-')
+            rows.append(
+                f'<tr><td><span><a href="/docs/en/models/mythos-{slug}/overview">Claude Mythos {version}</a>'
+                f'<button aria-label="Claude Mythos {version} (Verification required)">'
+                '<span aria-hidden="true" data-cds="Icon">glyph</span></button></span></td>'
+                '<td>1M <small>tokens</small></td><td>128K tokens</td>'
+                f'<td>${cost} / MTok</td><td>${cost * 5} / MTok</td></tr>')
+        html = '<table>' + ''.join(rows) + '</table><p>"mythos"</p>'
+        pages = {mid: '' for mid in sources.GPT}
+        pages.update({'claude-config': 'Fable 5.2', 'claude': renderer.markdown(html, url)})
+        self.assertNotIn('glyph', pages['claude'])
+        self.assertNotIn('claude-mythos', sources.candidates(pages))
+        for changed in (html.replace('Verification required', 'Public', 1), html.replace('aria-label', 'title', 1),
+                        html.replace('</button>', 'Now public</button>', 1)):
+            pages['claude'] = renderer.markdown(changed, url)
+            self.assertIn('claude-mythos', sources.candidates(pages))
+        other = html.replace('mythos', 'opus').replace('Mythos', 'Opus')
+        self.assertNotIn('Verification required', renderer.markdown(other, url))
+
     def test_pricing_tier_must_be_bound_and_unambiguous(self):
         url = renderer.REDIRECTS[renderer.PRICING]
         html = '<div><h2>Gemini 4</h2>'

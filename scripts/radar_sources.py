@@ -137,11 +137,33 @@ def change_api(mid, old, pages):
     return new
 
 
+# Reviewed Dec 28, 2026. Only these model-index rows, not the family in general.
+# A review is a source change, never an automatic acknowledgement on first sight.
+REVIEWED_MYTHOS = [
+    f'| [Claude Mythos {version}](https://platform.claude.com/docs/en/models/mythos-{version.replace(".", "-")}/overview)'
+    f' Claude Mythos {version} (Verification required) | 1M tokens | 128K tokens | ${price} / MTok | ${output} / MTok |'
+    for version, price, output in [('5', 10, 50), ('5.1', 10, 50), ('5.2', 8, 40)]
+]
+
+
+def mythos_unchanged(pages):
+    config = pages.get('claude-config', '').strip().lower()
+    # Ignore the standalone API enum, not prose. Keep duplicates for comparison.
+    mentions = [line.strip() for line in pages['claude'].splitlines()
+                if 'mythos' in line.lower() and line.strip() != '"mythos"']
+    return bool(config) and 'mythos' not in config and sorted(mentions) == sorted(REVIEWED_MYTHOS)
+
+
 def candidates(pages):
     """Return local review hints from public pages, never CLI aliases or availability claims."""
     links = re.findall(r'/models/([a-z]{2,24})-[0-9]+(?:-[0-9]+)?/overview', pages['claude'])
     known = {mid.split('-')[1] for mid in CLAUDE}
     hints = {'claude-' + family for family in set(links) - known}
+    if mythos_unchanged(pages):
+        hints.discard('claude-mythos')
+    elif 'claude-config' in pages:
+        # A removal or a changed URL format can also eliminate every link.
+        hints.add('claude-mythos')
     for mid in GPT:
         hints.update(re.findall(r'/api/docs/models/(gpt-[0-9]{1,2}(?:\.[0-9]{1,2})?-[a-z]{2,24})(?=[/\s)#?])', pages[mid]))
     def order(mid):

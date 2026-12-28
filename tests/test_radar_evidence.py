@@ -138,6 +138,33 @@ class Evidence(unittest.TestCase):
         self.assertEqual(len(src.candidates(pages)), 51)
         self.assertFalse(radar.newest(['gpt-7-light'], 'codex'))
 
+    def test_mythos_requires_exact_reviewed_evidence(self):
+        rows = [
+            f'| [Claude Mythos {v}](https://platform.claude.com/docs/en/models/{slug}/overview) '
+            f'Claude Mythos {v} (Verification required) | 1M tokens | 128K tokens | {cost} |'
+            for v, slug, cost in [('5.2', 'mythos-5-2', '$8 / MTok | $40 / MTok'),
+                                  ('5.1', 'mythos-5-1', '$10 / MTok | $50 / MTok'),
+                                  ('5', 'mythos-5', '$10 / MTok | $50 / MTok')]
+        ]
+        index = '\n'.join(rows + ['"mythos"', '/models/other-6/overview'])
+        pages = {mid: '' for mid in src.GPT}
+        pages.update({'claude': index, 'claude-config': 'Fable 5.2',
+                      src.GPT[0]: '/api/docs/models/gpt-7-light/'})
+        self.assertEqual(src.candidates(pages), ['gpt-7-light', 'claude-other'])
+        self.assertEqual(src.candidates(dict(pages, claude='\n'.join(reversed(rows)))), ['gpt-7-light'])
+        for changed in (index + '\n/models/mythos-5-3/overview', index.replace(rows[0], ''),
+                        index + '\n' + rows[0], index.replace('Verification required', 'Public', 1),
+                        index.replace('$8', '$9'), index.replace('128K', '256K'),
+                        index + '\nMythos is now public.', 'All links removed'):
+            with self.subTest(index=changed):
+                self.assertIn('claude-mythos', src.candidates(dict(pages, claude=changed)))
+        for config in ('Use `claude-mythos-5-2`', 'MYTHOS', ''):
+            pages['claude-config'] = config
+            self.assertIn('claude-mythos', src.candidates(pages))
+        del pages['claude-config']
+        self.assertIn('claude-mythos', src.candidates(pages))
+        self.assertFalse(any('mythos' in mid for mid in src.CLAUDE))
+
     def test_report_hold_keeps_verified_site_and_fails_slot(self):
         files = {k: (radar.RADAR / k).read_bytes() for k in op.FILES}
         data = radar.load()

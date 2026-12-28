@@ -146,6 +146,19 @@ require review. The operator lists candidate families from Claude documentation
 links and unfamiliar model IDs from GPT documentation links in its private log.
 These are pointers for inspection only, never client access claims.
 
+**Reviewed hint, December 28, 2026.** The [model index](https://platform.claude.com/docs/en/models/overview)
+linked Mythos 5, 5.1 and 5.2. [Mythos 5.2](https://platform.claude.com/docs/en/models/mythos-5-2/overview)
+requires verification. This is not a new tracked client entry. The collector
+suppresses the repeated family hint only for the reviewed rows (including
+access labels, limits and prices) and no Mythos mention in the nonempty
+[Claude Code configuration guide](https://code.claude.com/docs/en/model-config).
+Changed, missing or duplicate rows, additional mentions in these pages or
+new versions prompt review again. Order and the standalone API enum do not
+matter. This does not monitor linked detail pages or account entitlements.
+Recheck the sources before updating the baseline in `radar_sources.py`;
+remove the exception if the family enters the tracked catalog. No automatic
+acknowledgment, additional fetch or change to delivery.
+
 Provider pages use a [local Playwright renderer](../scripts/radar_render.py),
 not BrowserAct. Each request starts headless Chrome in a fresh context with
 a temporary home, no saved browser profile and no inherited account environment.
