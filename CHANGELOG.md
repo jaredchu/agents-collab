@@ -2,8 +2,20 @@
 
 ## Unreleased
 
-- Point the setup guides, website and checksums to preview.18. Installation
-  links in its source tag still refer to preview.17.
+- Point the setup guides, website and checksums to preview.19. Installation
+  links in its source tag still refer to preview.18.
+
+## v0.2.0-preview.19
+
+- Start the recorded Freehand example with one Claude reviewer and a shell
+  function that works in Bash and zsh. Separate review delivery from approval.
+- Add opt-in `claude-dispatch --packet-only` controls for reviewers. Check
+  the actual tools and event stream; this is not filesystem isolation.
+- Keep the exact preview.18 CLI `0.1.12` archive. No profile migration is needed.
+- Include the earlier setup update to preview.18. The preview.18 source
+  tag still refers to preview.17.
+
+[Prerelease notes and downloads](docs/releases/v0.2.0-preview.19.md)
 
 ## v0.2.0-preview.18
 
