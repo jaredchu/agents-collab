@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "checkedOn": "2026-12-22",
-  "releasesCheckedOn": "2026-12-27",
+  "releasesCheckedOn": "2026-12-29",
   "scope": "Release checks and catalog observations are separate. A listing is not a compatibility test. Recommendations and scores refer to the exact models reviewed.",
   "agents": {
     "freehand": {
       "name": "Freehand",
       "releases": {
         "PyPI": {
-          "version": "0.2.0",
+          "version": "0.2.1",
           "source": "https://pypi.org/project/freehand-ai/"
         }
       },
@@ -116,7 +116,7 @@
       "name": "Antigravity",
       "releases": {
         "macOS arm64": {
-          "version": "1.6.4",
+          "version": "1.6.5",
           "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json"
         }
       },
@@ -161,7 +161,7 @@
       "name": "Grok Build",
       "releases": {
         "Stable": {
-          "version": "1.0.116",
+          "version": "1.0.122",
           "source": "https://x.ai/cli/stable"
         }
       },
