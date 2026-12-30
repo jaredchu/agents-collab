@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedOn": "2026-12-29",
+  "observedOn": "2026-12-30",
   "agents": {
     "freehand": {
       "version": "0.2.0",
@@ -29,7 +29,7 @@
       ]
     },
     "agy": {
-      "version": "1.6.4",
+      "version": "1.6.5",
       "ids": [
         "claude-opus-5-5-high",
         "claude-sonnet-5-5-high",
